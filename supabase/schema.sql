@@ -1,0 +1,149 @@
+-- Supabase setup for Prism password auth, usernames, and per-user chat history.
+-- Run this in the Supabase SQL editor for the project configured in .env.
+
+create extension if not exists pgcrypto;
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  username text not null unique,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.conversations (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  title text not null,
+  source_type text not null default 'paste',
+  source_url text,
+  transcript text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.topic_cards (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  conversation_id uuid references public.conversations(id) on delete cascade,
+  title text not null,
+  content text not null,
+  source text not null default '',
+  color_index integer not null default 0,
+  position integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+alter table if exists public.topic_cards
+  add column if not exists conversation_id uuid references public.conversations(id) on delete cascade;
+
+create index if not exists conversations_user_created_idx
+  on public.conversations (user_id, created_at desc);
+
+create index if not exists topic_cards_conversation_position_idx
+  on public.topic_cards (conversation_id, position);
+
+alter table public.profiles enable row level security;
+alter table public.conversations enable row level security;
+alter table public.topic_cards enable row level security;
+
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.profiles to authenticated;
+grant select, insert, update, delete on public.conversations to authenticated;
+grant select, insert, update, delete on public.topic_cards to authenticated;
+
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists set_conversations_updated_at on public.conversations;
+create trigger set_conversations_updated_at
+  before update on public.conversations
+  for each row
+  execute function public.set_updated_at();
+
+create or replace function public.create_profile_for_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles (id, username)
+  values (
+    new.id,
+    coalesce(nullif(new.raw_user_meta_data->>'username', ''), split_part(new.email, '@', 1))
+  )
+  on conflict (id) do nothing;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists create_profile_after_signup on auth.users;
+create trigger create_profile_after_signup
+  after insert on auth.users
+  for each row
+  execute function public.create_profile_for_new_user();
+
+drop policy if exists "Profiles are viewable by their owners" on public.profiles;
+create policy "Profiles are viewable by their owners"
+  on public.profiles for select
+  using (id = auth.uid());
+
+drop policy if exists "Profiles are insertable by their owners" on public.profiles;
+create policy "Profiles are insertable by their owners"
+  on public.profiles for insert
+  with check (id = auth.uid());
+
+drop policy if exists "Profiles are updatable by their owners" on public.profiles;
+create policy "Profiles are updatable by their owners"
+  on public.profiles for update
+  using (id = auth.uid())
+  with check (id = auth.uid());
+
+drop policy if exists "Conversations are viewable by their owners" on public.conversations;
+create policy "Conversations are viewable by their owners"
+  on public.conversations for select
+  using (user_id = auth.uid());
+
+drop policy if exists "Conversations are insertable by their owners" on public.conversations;
+create policy "Conversations are insertable by their owners"
+  on public.conversations for insert
+  with check (user_id = auth.uid());
+
+drop policy if exists "Conversations are updatable by their owners" on public.conversations;
+create policy "Conversations are updatable by their owners"
+  on public.conversations for update
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+drop policy if exists "Conversations are deletable by their owners" on public.conversations;
+create policy "Conversations are deletable by their owners"
+  on public.conversations for delete
+  using (user_id = auth.uid());
+
+drop policy if exists "Topic cards are viewable by their owners" on public.topic_cards;
+create policy "Topic cards are viewable by their owners"
+  on public.topic_cards for select
+  using (user_id = auth.uid());
+
+drop policy if exists "Topic cards are insertable by their owners" on public.topic_cards;
+create policy "Topic cards are insertable by their owners"
+  on public.topic_cards for insert
+  with check (user_id = auth.uid());
+
+drop policy if exists "Topic cards are updatable by their owners" on public.topic_cards;
+create policy "Topic cards are updatable by their owners"
+  on public.topic_cards for update
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+drop policy if exists "Topic cards are deletable by their owners" on public.topic_cards;
+create policy "Topic cards are deletable by their owners"
+  on public.topic_cards for delete
+  using (user_id = auth.uid());
