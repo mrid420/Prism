@@ -46,12 +46,46 @@ body {
   background: rgba(255,255,255,0.015);
 }
 
+.history-panel-collapsed {
+  flex-basis: 52px;
+  overflow: hidden;
+  padding: 24px 10px;
+  display: flex;
+  justify-content: center;
+}
+
 .history-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 18px;
+}
+
+.history-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.history-arrow-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: rgba(255,255,255,0.72);
+  cursor: pointer;
+  font-family: system-ui, sans-serif;
+  font-size: 22px;
+  line-height: 1;
+  transition: color 0.2s;
+}
+
+.history-arrow-button:hover {
+  color: #f5f1e8;
 }
 
 .history-eyebrow {
@@ -175,11 +209,10 @@ body {
   gap: 10px;
 }
 
-.nav-logo-text {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  color: #f5f1e8;
+.nav-logo-image {
+  width: 120px;
+  height: auto;
+  object-fit: contain;
 }
 
 .nav-actions {
@@ -254,12 +287,22 @@ body {
   background: rgba(255,255,255,0.03);
 }
 
+.input-box-collapsed .input-header {
+  border-bottom: none;
+}
+
 .input-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
   border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+
+.input-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .input-label {
@@ -276,6 +319,36 @@ body {
   background: rgba(74,140,74,0.1);
   padding: 3px 8px;
   border-radius: 4px;
+}
+
+.input-collapse-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: rgba(255,255,255,0.55);
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.2s;
+}
+
+.input-collapse-button:hover {
+  color: #f5f1e8;
+}
+
+.input-collapse-chevron {
+  width: 8px;
+  height: 8px;
+  border-top: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+  transform: translateY(2px) rotate(45deg);
+}
+
+.input-collapse-chevron-down {
+  transform: translateY(-2px) rotate(225deg);
 }
 
 .input-textarea {
@@ -685,6 +758,14 @@ body {
     flex-basis: auto;
     border-right: none;
     border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .history-panel-collapsed {
+    min-height: 54px;
+    flex-basis: auto;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 12px 18px;
   }
 
   .history-list {

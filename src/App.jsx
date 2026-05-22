@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react"
+import prismLogo from "../assets/Prism_white.png"
 import { refract } from "./lib/refract"
 import {
   supabase,
@@ -22,13 +23,7 @@ const TOPIC_COLORS = [
 
 function PrismLogo() {
   return (
-    <svg width="20" height="20" viewBox="0 0 22 22" fill="none">
-      <polygon points="11,2 20,18 2,18" fill="none" stroke="#c8b89a" strokeWidth="1"/>
-      <line x1="11" y1="2" x2="8" y2="18" stroke="#c8b89a" strokeWidth="0.5" opacity="0.5"/>
-      <line x1="11" y1="2" x2="14" y2="18" stroke="#c8b89a" strokeWidth="0.5" opacity="0.5"/>
-      <line x1="11" y1="2" x2="5" y2="13" stroke="#c8b89a" strokeWidth="0.5" opacity="0.3"/>
-      <line x1="11" y1="2" x2="17" y2="13" stroke="#c8b89a" strokeWidth="0.5" opacity="0.3"/>
-    </svg>
+    <img className="nav-logo-image" src={prismLogo} alt="Prism" />
   )
 }
 
@@ -298,7 +293,34 @@ function AuthModal({ onClose }) {
   )
 }
 
-function HistoryPanel({ user, profile, conversations, activeId, loading, error, onNewChat, onSelectConversation }) {
+function HistoryPanel({
+  user,
+  profile,
+  conversations,
+  activeId,
+  loading,
+  error,
+  collapsed,
+  onToggleCollapsed,
+  onNewChat,
+  onSelectConversation,
+}) {
+  if (collapsed) {
+    return (
+      <aside className="history-panel history-panel-collapsed">
+        <button
+          className="history-arrow-button"
+          onClick={onToggleCollapsed}
+          aria-expanded="false"
+          aria-label="Open history panel"
+          title="Open history panel"
+        >
+          ›
+        </button>
+      </aside>
+    )
+  }
+
   return (
     <aside className="history-panel">
       <div className="history-header">
@@ -306,11 +328,22 @@ function HistoryPanel({ user, profile, conversations, activeId, loading, error, 
           <p className="history-eyebrow">History</p>
           <h2 className="history-title">Your chats</h2>
         </div>
-        {user && (
-          <button className="btn-card" onClick={onNewChat}>
-            New
+        <div className="history-header-actions">
+          {user && (
+            <button className="btn-card" onClick={onNewChat}>
+              New
+            </button>
+          )}
+          <button
+            className="history-arrow-button"
+            onClick={onToggleCollapsed}
+            aria-expanded="true"
+            aria-label="Collapse history panel"
+            title="Collapse history panel"
+          >
+            ‹
           </button>
-        )}
+        </div>
       </div>
 
       {user ? (
@@ -370,6 +403,8 @@ export default function App() {
   const [transcript, setTranscript] = useState("")
   const [modalSource, setModalSource] = useState("")
   const [modalOpen, setModalOpen] = useState(false)
+  const [inputCollapsed, setInputCollapsed] = useState(false)
+  const [inputCollapseEnabled, setInputCollapseEnabled] = useState(false)
 
   const [user, setUser] = useState(null)
   const [profile, setProfile] = useState(null)
@@ -379,6 +414,7 @@ export default function App() {
   const [activeConversationId, setActiveConversationId] = useState(null)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState("")
+  const [historyCollapsed, setHistoryCollapsed] = useState(false)
 
   async function fetchAccount() {
     setHistoryLoading(true)
@@ -433,6 +469,8 @@ export default function App() {
     setNoteColors({})
     setSaveMsg("")
     setActiveConversationId(null)
+    setInputCollapsed(false)
+    setInputCollapseEnabled(false)
 
     try {
       let text = input.trim()
@@ -490,6 +528,8 @@ export default function App() {
     setError(null)
     setSaveMsg("")
     setActiveConversationId(null)
+    setInputCollapsed(false)
+    setInputCollapseEnabled(false)
   }
 
   async function handleSelectConversation(id) {
@@ -515,6 +555,8 @@ export default function App() {
       setSearch("")
       setError(null)
       setSaveMsg("")
+      setInputCollapsed(true)
+      setInputCollapseEnabled(true)
     } catch (error) {
       setHistoryError(error.message)
     } finally {
@@ -534,6 +576,7 @@ export default function App() {
   }
 
   const inputIsUrl = isUrl(input.trim())
+  const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
 
   return (
     <div className="app">
@@ -548,7 +591,6 @@ export default function App() {
       <nav className="nav">
         <div className="nav-logo">
           <PrismLogo />
-          <span className="nav-logo-text">Prism</span>
         </div>
         <div className="nav-actions">
           {transcript && (
@@ -581,6 +623,8 @@ export default function App() {
           activeId={activeConversationId}
           loading={historyLoading}
           error={historyError}
+          collapsed={historyCollapsed}
+          onToggleCollapsed={() => setHistoryCollapsed(prev => !prev)}
           onNewChat={handleNewChat}
           onSelectConversation={handleSelectConversation}
         />
@@ -589,43 +633,60 @@ export default function App() {
 
         <div className="hero">
           <h1 className="hero-title">
-            Paste a chat. <em>Find the signal.</em>
+            Paste a chat.
           </h1>
           <p className="hero-subtitle">
             Paste a transcript or drop a share link — Prism splits it into clean topic notes.
           </p>
         </div>
 
-        <div className="input-box">
+        <div className={`input-box ${pasteBoxCollapsed ? "input-box-collapsed" : ""}`}>
           <div className="input-header">
             <span className="input-label">
               {inputIsUrl ? "Link detected" : "Paste transcript"}
             </span>
-            {inputIsUrl && (
-              <span className="input-link-badge">Will fetch automatically</span>
-            )}
+            <div className="input-header-actions">
+              {inputIsUrl && (
+                <span className="input-link-badge">Will fetch automatically</span>
+              )}
+              {inputCollapseEnabled && (
+                <button
+                  className="input-collapse-button"
+                  onClick={() => setInputCollapsed(prev => !prev)}
+                  aria-expanded={!pasteBoxCollapsed}
+                  aria-label={pasteBoxCollapsed ? "Expand paste transcript box" : "Collapse paste transcript box"}
+                  title={pasteBoxCollapsed ? "Expand paste transcript box" : "Collapse paste transcript box"}
+                >
+                  <span className={`input-collapse-chevron ${pasteBoxCollapsed ? "input-collapse-chevron-down" : ""}`} />
+                </button>
+              )}
+            </div>
           </div>
 
-          <textarea
-            className="input-textarea"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={"Paste your AI chat transcript here...\n\nOr paste a Claude.ai or ChatGPT share link."}
-          />
+          {!pasteBoxCollapsed && (
+            <>
+              <textarea
+                className="input-textarea"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={"Paste your AI chat transcript here...\n\nOr paste a Claude.ai or ChatGPT share link."}
+              />
 
-          <div className="input-footer">
-            <span className="input-char-count">
-              {input.length > 0 ? `${input.length} characters` : "Any AI conversation works"}
-            </span>
-            <button
-              className="btn-refract"
-              onClick={handleRefract}
-              disabled={loading || !input.trim()}
-            >
-              {loading && <span className="spinner" />}
-              {loading ? loadingMessage || "Refracting..." : "Refract"}
-            </button>
-          </div>
+              <div className="input-footer">
+                <span className="input-char-count">
+                  {input.length > 0 ? `${input.length} characters` : "Any AI conversation works"}
+                </span>
+                <button
+                  className="btn-refract"
+                  onClick={handleRefract}
+                  disabled={loading || !input.trim()}
+                >
+                  {loading && <span className="spinner" />}
+                  {loading ? loadingMessage || "Refracting..." : "Refract"}
+                </button>
+              </div>
+            </>
+          )}
         </div>
 
         {error && <div className="error-box">{error}</div>}
