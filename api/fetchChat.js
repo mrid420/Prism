@@ -20,9 +20,11 @@ function roleLabel(role, platform) {
   if (role === 'assistant' || role === 'ai') {
     if (platform === 'claude') return 'Claude'
     if (platform === 'gemini') return 'Gemini'
+    if (platform === 'meta') return 'Meta AI'
     return 'ChatGPT'
   }
   if (role === 'model' || role === 'gemini') return 'Gemini'
+  if (role === 'meta' || role === 'meta ai') return 'Meta AI'
   if (role === 'system') return 'System'
   return role ? role.charAt(0).toUpperCase() + role.slice(1) : 'Message'
 }
@@ -309,6 +311,90 @@ async function extractGeminiMessagesWithBrowser(url) {
   }
 }
 
+async function extractMetaMessagesWithBrowser(url) {
+  const puppeteer = await import('puppeteer')
+  const browser = await puppeteer.default.launch({
+    headless: 'new',
+    executablePath: await getPuppeteerExecutablePath(),
+    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+  })
+
+  try {
+    const page = await browser.newPage()
+    await page.setUserAgent(chatGptBrowserHeaders()['User-Agent'])
+    await page.goto(url, { waitUntil: 'networkidle2', timeout: 30000 })
+    await page.waitForFunction(
+      () => document.body?.innerText?.length > 100,
+      { timeout: 15000 }
+    ).catch(() => null)
+
+    const result = await page.evaluate(() => {
+      const clean = text => String(text || '')
+        .replace(/\bNew chat\b/gi, '')
+        .replace(/\bCreate\b/gi, '')
+        .replace(/\bLog in\b/gi, '')
+        .replace(/\bSign up\b/gi, '')
+        .replace(/\bGo home\b/gi, '')
+        .replace(/\bRefresh\b/gi, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+
+      const pageUnavailable = /This page is unavailable|link may be broken|privacy settings may have changed/i.test(document.body?.innerText || '')
+      const selectors = [
+        '[data-testid*="message"]',
+        '[data-testid*="prompt"]',
+        '[data-testid*="response"]',
+        '[class*="message"]',
+        '[class*="prompt"]',
+        '[class*="response"]',
+        '[role="article"]',
+      ].join(',')
+
+      const nodes = [...document.querySelectorAll(selectors)]
+      const seen = new Set()
+      const messages = []
+
+      for (const node of nodes) {
+        const hint = `${node.getAttribute('data-testid') || ''} ${node.getAttribute('aria-label') || ''} ${String(node.className || '')}`.toLowerCase()
+        const text = clean(node.innerText || node.textContent)
+        if (!text || text.length < 2) continue
+        if (/This page is unavailable|link may be broken|privacy settings may have changed/i.test(text)) continue
+
+        const role = hint.includes('user') || hint.includes('prompt') || hint.includes('human') ? 'User' : 'Meta AI'
+        const key = `${role}:${text.slice(0, 500)}`
+        if (!seen.has(key)) {
+          seen.add(key)
+          messages.push(`${role}: ${text}`)
+        }
+      }
+
+      return {
+        finalUrl: location.href,
+        title: document.title,
+        pageUnavailable,
+        bodyLength: document.body?.innerText?.length || 0,
+        candidateNodeCount: nodes.length,
+        messageCount: messages.length,
+        messages,
+      }
+    })
+
+    return {
+      messages: uniqueMessages(result.messages || []),
+      debug: {
+        finalUrl: result.finalUrl,
+        title: result.title,
+        pageUnavailable: result.pageUnavailable,
+        browserCandidateNodeCount: result.candidateNodeCount,
+        browserMessageCount: result.messageCount,
+        browserBodyLength: result.bodyLength,
+      },
+    }
+  } finally {
+    await browser.close()
+  }
+}
+
 function getChatGptUrlInfo(url) {
   try {
     const parsedUrl = new URL(url)
@@ -368,6 +454,20 @@ function chatGptBrowserHeaders(extra = {}) {
   }
 }
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 30000) {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
+
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    })
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
 async function fetchChatGptShareJson(url) {
   const { shareId, privateConversationId } = getChatGptUrlInfo(url)
 
@@ -391,12 +491,12 @@ async function fetchChatGptShareJson(url) {
     }
   }
 
-  const warmupResponse = await fetch(url, {
+  const warmupResponse = await fetchWithTimeout(url, {
     headers: chatGptBrowserHeaders(),
   })
   const cookieHeader = cookiesFromHeaders(warmupResponse.headers)
 
-  const response = await fetch(`https://chatgpt.com/backend-api/share/${shareId}`, {
+  const response = await fetchWithTimeout(`https://chatgpt.com/backend-api/share/${shareId}`, {
     headers: chatGptBrowserHeaders({
       Accept: 'application/json',
       Referer: url,
@@ -465,7 +565,7 @@ async function fetchClaudeSnapshotJson(url) {
     }
   }
 
-  const response = await fetch(`https://claude.ai/api/chat_snapshots/${shareId}`, {
+  const response = await fetchWithTimeout(`https://claude.ai/api/chat_snapshots/${shareId}`, {
     headers: chatGptBrowserHeaders({
       Accept: 'application/json',
       Referer: url,
@@ -516,9 +616,10 @@ export default async function handler(req, res) {
   const isClaude = url.includes('claude.ai')
   const isChatGPT = url.includes('chatgpt.com') || url.includes('chat.openai.com')
   const isGemini = url.includes('gemini.google.com') || url.includes('g.co/gemini')
+  const isMeta = url.includes('meta.ai') || url.includes('artifacts.meta.ai')
 
-  if (!isClaude && !isChatGPT && !isGemini) {
-    return res.status(400).json({ error: 'Only Claude.ai, ChatGPT, and Gemini share links are supported right now.' })
+  if (!isClaude && !isChatGPT && !isGemini && !isMeta) {
+    return res.status(400).json({ error: 'Only Claude.ai, ChatGPT, Gemini, and Meta AI share links are supported right now.' })
   }
 
   try {
@@ -540,7 +641,19 @@ export default async function handler(req, res) {
       }
     }
 
-    const response = await fetch(url, {
+    if (isMeta) {
+      const { messages: browserMessages, debug: browserDebug } = await extractMetaMessagesWithBrowser(url)
+      if (browserMessages.length > 0) {
+        return res.status(200).json({ transcript: browserMessages.join('\n\n') })
+      }
+
+      return res.status(400).json({
+        error: 'Could not extract messages from this Meta AI link. The conversation may be private, deleted, or unavailable. Try pasting the transcript directly instead.',
+        debug: { metaBrowserExtraction: browserDebug },
+      })
+    }
+
+    const response = await fetchWithTimeout(url, {
       headers: {
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'User-Agent': 'Mozilla/5.0 (compatible; Prism/1.0)'

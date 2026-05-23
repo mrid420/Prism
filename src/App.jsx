@@ -82,13 +82,13 @@ function ConversationModal({ transcript, onClose }) {
       }
     }
   }
-  // Legacy format: "Human:" / "Claude:" / "ChatGPT:" / "Gemini:" etc
-  else if (/^(Human|User|You|Claude|ChatGPT|Gemini|Assistant|AI)\s*:/m.test(transcript)) {
+  // Legacy format: "Human:" / "Claude:" / "ChatGPT:" / "Gemini:" / "Meta AI:" etc
+  else if (/^(Human|User|You|Claude|ChatGPT|Gemini|Meta AI|Assistant|AI)\s*:/m.test(transcript)) {
     const lines = transcript.split("\n")
     let current = null
     for (const line of lines) {
       const humanMatch = line.match(/^(Human|User|You)\s*:\s*(.*)/)
-      const aiMatch = line.match(/^(Claude|ChatGPT|Gemini|Assistant|AI)\s*:\s*(.*)/)
+      const aiMatch = line.match(/^(Claude|ChatGPT|Gemini|Meta AI|Assistant|AI)\s*:\s*(.*)/)
       if (humanMatch) {
         if (current) messages.push(current)
         current = { role: "human", text: humanMatch[2] }
@@ -597,6 +597,8 @@ function formatFetchChatDebug(debug) {
   const claudePageExtraction = debug.claudePageExtraction
   const geminiPageExtraction = debug.geminiPageExtraction
   const geminiBrowserExtraction = debug.geminiBrowserExtraction
+  const metaPageExtraction = debug.metaPageExtraction
+  const metaBrowserExtraction = debug.metaBrowserExtraction
 
   if (share?.urlType) details.push(`URL type: ${share.urlType}`)
   if (share?.detail) details.push(share.detail)
@@ -631,6 +633,17 @@ function formatFetchChatDebug(debug) {
     details.push(`Browser user nodes: ${geminiBrowserExtraction.browserUserNodeCount}`)
     details.push(`Browser response nodes: ${geminiBrowserExtraction.browserResponseNodeCount}`)
     details.push(`Browser messages: ${geminiBrowserExtraction.browserMessageCount}`)
+  }
+  if (metaPageExtraction) {
+    if (metaPageExtraction.finalUrl) details.push(`Final URL: ${metaPageExtraction.finalUrl}`)
+    details.push(`Meta candidate nodes: ${metaPageExtraction.candidateNodeCount}`)
+    details.push(`Meta messages: ${metaPageExtraction.messageCount}`)
+  }
+  if (metaBrowserExtraction) {
+    if (metaBrowserExtraction.finalUrl) details.push(`Browser final URL: ${metaBrowserExtraction.finalUrl}`)
+    if (metaBrowserExtraction.pageUnavailable) details.push("Meta page unavailable")
+    details.push(`Browser candidates: ${metaBrowserExtraction.browserCandidateNodeCount}`)
+    details.push(`Browser messages: ${metaBrowserExtraction.browserMessageCount}`)
   }
 
   return details.length ? `\n\nDebug: ${details.join(" · ")}` : ""
