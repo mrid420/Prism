@@ -1,5 +1,212 @@
 import * as cheerio from 'cheerio'
 
+function normalizeText(text) {
+  return String(text || '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+function contentPartsToText(content) {
+  if (!content) return ''
+  if (typeof content === 'string') return content
+  if (Array.isArray(content.parts)) return content.parts.filter(part => typeof part === 'string').join('\n')
+  if (Array.isArray(content)) return content.map(contentPartsToText).filter(Boolean).join('\n')
+  if (typeof content.text === 'string') return content.text
+  if (typeof content.result === 'string') return content.result
+  return ''
+}
+
+function roleLabel(role, platform) {
+  if (role === 'user' || role === 'human') return 'User'
+  if (role === 'assistant' || role === 'ai') return platform === 'claude' ? 'Claude' : 'ChatGPT'
+  if (role === 'system') return 'System'
+  return role ? role.charAt(0).toUpperCase() + role.slice(1) : 'Message'
+}
+
+function messageToTranscriptLine(message, platform) {
+  const role = message?.author?.role || message?.role || message?.sender
+  if (!role || role === 'system') return ''
+  if (message?.metadata?.is_visually_hidden_from_conversation) return ''
+
+  const text = normalizeText(contentPartsToText(message.content || message.text || message.message))
+  return text ? `${roleLabel(role, platform)}: ${text}` : ''
+}
+
+function extractMessagesFromJson(value, platform = 'chatgpt') {
+  if (!value || typeof value !== 'object') return []
+
+  if (Array.isArray(value.linear_conversation)) {
+    return value.linear_conversation
+      .map(item => messageToTranscriptLine(item?.message || item, platform))
+      .filter(Boolean)
+  }
+
+  if (value.mapping && typeof value.mapping === 'object') {
+    return Object.values(value.mapping)
+      .map(node => node?.message)
+      .filter(Boolean)
+      .sort((a, b) => (a.create_time || 0) - (b.create_time || 0))
+      .map(message => messageToTranscriptLine(message, platform))
+      .filter(Boolean)
+  }
+
+  if (Array.isArray(value.messages)) {
+    return value.messages
+      .map(message => messageToTranscriptLine(message, platform))
+      .filter(Boolean)
+  }
+
+  const children = Array.isArray(value) ? value : Object.values(value)
+  for (const child of children) {
+    const messages = extractMessagesFromJson(child, platform)
+    if (messages.length > 0) return messages
+  }
+
+  return []
+}
+
+function extractJsonObjectsFromHtml($, platform) {
+  const candidates = []
+
+  $('script').each((i, el) => {
+    const raw = $(el).html()?.trim()
+    if (!raw) return
+
+    if (raw.startsWith('{') || raw.startsWith('[')) {
+      candidates.push(raw)
+    }
+
+    const nextPushMatches = raw.matchAll(/self\.__next_f\.push\((\[.*?\])\)/gs)
+    for (const match of nextPushMatches) {
+      candidates.push(match[1])
+    }
+  })
+
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate)
+      const messages = extractMessagesFromJson(parsed, platform)
+      if (messages.length > 0) return messages
+    } catch {
+      // Some hydration chunks are not standalone JSON. Keep trying other scripts.
+    }
+  }
+
+  return []
+}
+
+function getChatGptUrlInfo(url) {
+  try {
+    const parsedUrl = new URL(url)
+    const shareMatch = parsedUrl.pathname.match(/\/share\/([^/?#]+)/)
+    const privateMatch = parsedUrl.pathname.match(/\/c\/([^/?#]+)/)
+
+    return {
+      path: parsedUrl.pathname,
+      shareId: shareMatch?.[1] || '',
+      privateConversationId: privateMatch?.[1] || '',
+    }
+  } catch {
+    return { path: '', shareId: '', privateConversationId: '' }
+  }
+}
+
+function getSetCookieValues(headers) {
+  if (typeof headers.getSetCookie === 'function') {
+    return headers.getSetCookie()
+  }
+
+  const setCookie = headers.get('set-cookie')
+  if (!setCookie) return []
+
+  return setCookie.split(/,(?=\s*[^;,=\s]+=[^;,]+)/g)
+}
+
+function cookiesFromHeaders(headers) {
+  return getSetCookieValues(headers)
+    .map(cookie => cookie.split(';')[0]?.trim())
+    .filter(Boolean)
+    .join('; ')
+}
+
+function chatGptBrowserHeaders(extra = {}) {
+  return {
+    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'en-US,en;q=0.9',
+    'Cache-Control': 'no-cache',
+    Pragma: 'no-cache',
+    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+    ...extra,
+  }
+}
+
+async function fetchChatGptShareJson(url) {
+  const { shareId, privateConversationId } = getChatGptUrlInfo(url)
+
+  if (privateConversationId && !shareId) {
+    return {
+      messages: [],
+      debug: {
+        urlType: 'private-conversation',
+        detail: 'ChatGPT /c/ links require the owner session. Create a public share link or upload/paste the transcript.',
+      },
+    }
+  }
+
+  if (!shareId) {
+    return {
+      messages: [],
+      debug: {
+        urlType: 'unsupported-chatgpt-url',
+        detail: 'Expected a public ChatGPT share URL like https://chatgpt.com/share/{id}.',
+      },
+    }
+  }
+
+  const warmupResponse = await fetch(url, {
+    headers: chatGptBrowserHeaders(),
+  })
+  const cookieHeader = cookiesFromHeaders(warmupResponse.headers)
+
+  const response = await fetch(`https://chatgpt.com/backend-api/share/${shareId}`, {
+    headers: chatGptBrowserHeaders({
+      Accept: 'application/json',
+      Referer: url,
+      Origin: 'https://chatgpt.com',
+      ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+    }),
+  })
+
+  const contentType = response.headers.get('content-type') || ''
+
+  if (!response.ok) {
+    return {
+      messages: [],
+      debug: {
+        urlType: 'share',
+        warmupStatus: warmupResponse.status,
+        warmupCookieCount: cookieHeader ? cookieHeader.split('; ').length : 0,
+        shareEndpointStatus: response.status,
+        shareEndpointContentType: contentType,
+      },
+    }
+  }
+
+  const data = await response.json().catch(() => null)
+  const messages = extractMessagesFromJson(data, 'chatgpt')
+
+  return {
+    messages,
+    debug: {
+      urlType: 'share',
+      warmupStatus: warmupResponse.status,
+      warmupCookieCount: cookieHeader ? cookieHeader.split('; ').length : 0,
+      shareEndpointStatus: response.status,
+      shareEndpointContentType: contentType,
+      topLevelKeys: data && typeof data === 'object' ? Object.keys(data).slice(0, 12) : [],
+      messageCount: messages.length,
+    },
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
@@ -20,8 +227,19 @@ export default async function handler(req, res) {
   }
 
   try {
+    let debug = {}
+
+    if (isChatGPT) {
+      const { messages: shareMessages, debug: shareDebug } = await fetchChatGptShareJson(url)
+      debug = { ...debug, chatgptShare: shareDebug }
+      if (shareMessages.length > 0) {
+        return res.status(200).json({ transcript: shareMessages.join('\n\n') })
+      }
+    }
+
     const response = await fetch(url, {
       headers: {
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'User-Agent': 'Mozilla/5.0 (compatible; Prism/1.0)'
       }
     })
@@ -33,6 +251,14 @@ export default async function handler(req, res) {
     const html = await response.text()
     const $ = cheerio.load(html)
     let messages = []
+    debug = {
+      ...debug,
+      pageFetch: {
+        status: response.status,
+        contentType: response.headers.get('content-type') || '',
+        htmlLength: html.length,
+      },
+    }
 
     if (isClaude) {
       // Claude.ai share page structure
@@ -55,22 +281,25 @@ export default async function handler(req, res) {
       // ChatGPT share page structure
       $('[data-message-author-role]').each((i, el) => {
         const role = $(el).attr('data-message-author-role') === 'user' ? 'User' : 'ChatGPT'
-        const text = $(el).text().trim()
+        const text = normalizeText($(el).text())
         if (text) messages.push(`${role}: ${text}`)
       })
 
-      // Fallback
+      // Fallback — ChatGPT often stores share data in embedded JSON/hydration scripts.
       if (messages.length === 0) {
-        $('div[class*="markdown"], div[class*="message"]').each((i, el) => {
-          const text = $(el).text().trim()
-          if (text && text.length > 20) messages.push(text)
-        })
+        messages = extractJsonObjectsFromHtml($, 'chatgpt')
+        debug.chatgptPageExtraction = {
+          dataMessageAuthorRoleCount: $('[data-message-author-role]').length,
+          scriptCount: $('script').length,
+          embeddedJsonMessageCount: messages.length,
+        }
       }
     }
 
     if (messages.length === 0) {
       return res.status(400).json({
-        error: 'Could not extract messages from this link. The conversation may be private or the format has changed. Try pasting the transcript directly instead.'
+        error: 'Could not extract messages from this link. The conversation may be private or the format has changed. Try pasting the transcript directly instead.',
+        debug,
       })
     }
 

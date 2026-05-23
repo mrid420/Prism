@@ -410,6 +410,14 @@ function getFileExtension(filename) {
   return filename.split(".").pop()?.toLowerCase() || ""
 }
 
+function getUrlHost(value) {
+  try {
+    return new URL(value.trim()).host
+  } catch {
+    return "Chat link"
+  }
+}
+
 function normalizeImportedText(text) {
   return text
     .replace(/\r\n?/g, "\n")
@@ -542,6 +550,41 @@ async function extractTextFromUpload(file) {
   return normalizeImportedText(await file.text())
 }
 
+async function readJsonResponse(response) {
+  const text = await response.text()
+  if (!text.trim()) return null
+
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error(`Expected JSON but received: ${text.slice(0, 120)}`)
+  }
+}
+
+function formatFetchChatDebug(debug) {
+  if (!debug) return ""
+
+  const details = []
+  const share = debug.chatgptShare
+  const page = debug.pageFetch
+  const pageExtraction = debug.chatgptPageExtraction
+
+  if (share?.urlType) details.push(`URL type: ${share.urlType}`)
+  if (share?.detail) details.push(share.detail)
+  if (share?.warmupStatus) details.push(`Warmup page: ${share.warmupStatus}`)
+  if (share?.warmupCookieCount !== undefined) details.push(`Cookies: ${share.warmupCookieCount}`)
+  if (share?.shareEndpointStatus) details.push(`Share endpoint: ${share.shareEndpointStatus}`)
+  if (share?.topLevelKeys?.length) details.push(`Response keys: ${share.topLevelKeys.join(", ")}`)
+  if (page?.status) details.push(`Page fetch: ${page.status}`)
+  if (page?.contentType) details.push(`Page content: ${page.contentType}`)
+  if (pageExtraction) {
+    details.push(`DOM role nodes: ${pageExtraction.dataMessageAuthorRoleCount}`)
+    details.push(`Embedded JSON messages: ${pageExtraction.embeddedJsonMessageCount}`)
+  }
+
+  return details.length ? `\n\nDebug: ${details.join(" · ")}` : ""
+}
+
 export default function App() {
   const [input, setInput] = useState("")
   const [notes, setNotes] = useState([])
@@ -638,8 +681,11 @@ export default function App() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ url: text })
         })
-        const data = await res.json()
-        if (!res.ok) throw new Error(data.error || "Failed to fetch conversation")
+        const data = await readJsonResponse(res)
+        if (!res.ok) {
+          throw new Error(`${data?.error || "Failed to fetch conversation"}${formatFetchChatDebug(data?.debug)}`)
+        }
+        if (!data?.transcript) throw new Error("The chat link response did not include a transcript.")
         text = data.transcript
       }
 
@@ -702,7 +748,7 @@ export default function App() {
     }
   }
 
-  function handleClearImportedFile() {
+  function handleClearInputSource() {
     setInput("")
     setTranscript("")
     setNotes([])
@@ -779,6 +825,8 @@ export default function App() {
   const importedFileName = inputSource.type === "file" ? inputSource.fileName : ""
   const importedFileExtension = importedFileName ? getFileExtension(importedFileName).toUpperCase() : ""
   const importedFileLineCount = importedFileName && input ? input.split("\n").filter(line => line.trim()).length : 0
+  const importedLinkUrl = !importedFileName && inputIsUrl ? input.trim() : ""
+  const importedLinkHost = importedLinkUrl ? getUrlHost(importedLinkUrl) : ""
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
 
   return (
@@ -839,17 +887,17 @@ export default function App() {
             Paste or upload a chat.
           </h1>
           <p className="hero-subtitle">
-            Paste a transcript, upload a chat file, or drop a share link — Prism splits it into clean topic notes.
+            Paste a transcript, paste an individual chat link, or upload a chat file — Prism splits it into clean topic notes.
           </p>
         </div>
 
         <div className={`input-box ${pasteBoxCollapsed ? "input-box-collapsed" : ""}`}>
           <div className="input-header">
             <span className="input-label">
-              {inputIsUrl ? "Link detected" : importedFileName ? "Uploaded file" : "Paste transcript"}
+              {importedLinkUrl ? "Chat link" : importedFileName ? "Uploaded file" : "Paste transcript"}
             </span>
             <div className="input-header-actions">
-              {inputIsUrl && (
+              {importedLinkUrl && (
                 <span className="input-link-badge">Will fetch automatically</span>
               )}
               {importedFileName && (
@@ -876,7 +924,7 @@ export default function App() {
                   <div className="uploaded-file-card" title={importedFileName}>
                     <button
                       className="uploaded-file-close"
-                      onClick={handleClearImportedFile}
+                      onClick={handleClearInputSource}
                       type="button"
                       aria-label="Remove uploaded file"
                       title="Remove uploaded file"
@@ -890,6 +938,24 @@ export default function App() {
                     <div className="uploaded-file-type">{importedFileExtension || "FILE"}</div>
                   </div>
                 </div>
+              ) : importedLinkUrl ? (
+                <div className="uploaded-file-preview">
+                  <div className="chat-link-card" title={importedLinkUrl}>
+                    <button
+                      className="uploaded-file-close"
+                      onClick={handleClearInputSource}
+                      type="button"
+                      aria-label="Remove chat link"
+                      title="Remove chat link"
+                    >
+                      ×
+                    </button>
+                    <div className="chat-link-icon" aria-hidden="true">URL</div>
+                    <div className="chat-link-title">Chat link</div>
+                    <div className="chat-link-host">{importedLinkHost}</div>
+                    <div className="chat-link-url">{importedLinkUrl}</div>
+                  </div>
+                </div>
               ) : (
                 <textarea
                   className="input-textarea"
@@ -898,7 +964,7 @@ export default function App() {
                     setInput(e.target.value)
                     setInputSource({ type: "paste", fileName: "" })
                   }}
-                  placeholder={"Paste your AI chat transcript here...\n\nOr paste a Claude.ai or ChatGPT share link, or upload txt, rtf, docx, sdoc, json, md, or doc."}
+                  placeholder={"Paste your AI chat transcript here...\n\nYou can also paste a Claude.ai or ChatGPT share link, or upload txt, rtf, docx, sdoc, json, md, or doc."}
                 />
               )}
 
