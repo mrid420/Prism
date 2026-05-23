@@ -9,6 +9,7 @@ import {
   saveConversationWithCards,
   loadConversations,
   loadConversation,
+  deleteConversation,
 } from "./lib/supabase"
 
 const TOPIC_COLORS = [
@@ -81,13 +82,13 @@ function ConversationModal({ transcript, onClose }) {
       }
     }
   }
-  // Legacy format: "Human:" / "Claude:" / "ChatGPT:" etc
-  else if (/^(Human|User|You|Claude|ChatGPT|Assistant|AI):/m.test(transcript)) {
+  // Legacy format: "Human:" / "Claude:" / "ChatGPT:" / "Gemini:" etc
+  else if (/^(Human|User|You|Claude|ChatGPT|Gemini|Assistant|AI)\s*:/m.test(transcript)) {
     const lines = transcript.split("\n")
     let current = null
     for (const line of lines) {
-      const humanMatch = line.match(/^(Human|User|You):\s*(.*)/)
-      const aiMatch = line.match(/^(Claude|ChatGPT|Assistant|AI):\s*(.*)/)
+      const humanMatch = line.match(/^(Human|User|You)\s*:\s*(.*)/)
+      const aiMatch = line.match(/^(Claude|ChatGPT|Gemini|Assistant|AI)\s*:\s*(.*)/)
       if (humanMatch) {
         if (current) messages.push(current)
         current = { role: "human", text: humanMatch[2] }
@@ -139,7 +140,7 @@ function ConversationModal({ transcript, onClose }) {
   )
 }
 
-function NoteCard({ title, content, source, colorIndex, onColorChange, onViewConversation }) {
+function NoteCard({ number, title, content, source, colorIndex, onColorChange, onViewConversation }) {
   const [copied, setCopied] = useState(false)
   const [contextMenu, setContextMenu] = useState(null)
   const color = TOPIC_COLORS[colorIndex % TOPIC_COLORS.length]
@@ -158,7 +159,7 @@ function NoteCard({ title, content, source, colorIndex, onColorChange, onViewCon
   return (
     <>
       <div className={`note-card ${color.colorClass}`} onContextMenu={handleRightClick}>
-        <span className={`note-tag ${color.tagClass}`}>Topic</span>
+        <span className={`note-tag ${color.tagClass}`}>{number}</span>
         <h2 className="note-title">{title}</h2>
         <p className="note-content">{content}</p>
         <div className="note-footer">
@@ -315,6 +316,7 @@ function HistoryPanel({
   onToggleCollapsed,
   onNewChat,
   onSelectConversation,
+  onDeleteConversation,
 }) {
   if (collapsed) {
     return (
@@ -375,17 +377,40 @@ function HistoryPanel({
 
           <div className="history-list">
             {conversations.map(conversation => (
-              <button
+              <div
                 key={conversation.id}
                 className={`history-item ${conversation.id === activeId ? "history-item-active" : ""}`}
-                onClick={() => onSelectConversation(conversation.id)}
               >
-                <span className="history-item-title">{conversation.title}</span>
-                <span className="history-item-meta">
-                  {conversation.source_type === "url" ? "Imported link" : conversation.source_type === "file" ? "Uploaded file" : "Pasted chat"} ·{" "}
-                  {formatHistoryTimestamp(conversation.created_at)}
-                </span>
-              </button>
+                <button className="history-item-main" onClick={() => onSelectConversation(conversation.id)}>
+                  <span className="history-item-title">{conversation.title}</span>
+                  <span className="history-item-meta">
+                    {conversation.source_type === "url" ? "Imported link" : conversation.source_type === "file" ? "Uploaded file" : "Pasted chat"} ·{" "}
+                    {formatHistoryTimestamp(conversation.created_at)}
+                  </span>
+                </button>
+                <button
+                  className="history-delete-button"
+                  onClick={() => onDeleteConversation(conversation)}
+                  aria-label={`Delete ${conversation.title}`}
+                  title="Delete chat"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M3 6h18" />
+                    <path d="M8 6V4h8v2" />
+                    <path d="M19 6l-1 14H6L5 6" />
+                    <path d="M10 11v5" />
+                    <path d="M14 11v5" />
+                  </svg>
+                </button>
+              </div>
             ))}
           </div>
         </>
@@ -566,8 +591,12 @@ function formatFetchChatDebug(debug) {
 
   const details = []
   const share = debug.chatgptShare
+  const claudeSnapshot = debug.claudeSnapshot
   const page = debug.pageFetch
   const pageExtraction = debug.chatgptPageExtraction
+  const claudePageExtraction = debug.claudePageExtraction
+  const geminiPageExtraction = debug.geminiPageExtraction
+  const geminiBrowserExtraction = debug.geminiBrowserExtraction
 
   if (share?.urlType) details.push(`URL type: ${share.urlType}`)
   if (share?.detail) details.push(share.detail)
@@ -575,11 +604,33 @@ function formatFetchChatDebug(debug) {
   if (share?.warmupCookieCount !== undefined) details.push(`Cookies: ${share.warmupCookieCount}`)
   if (share?.shareEndpointStatus) details.push(`Share endpoint: ${share.shareEndpointStatus}`)
   if (share?.topLevelKeys?.length) details.push(`Response keys: ${share.topLevelKeys.join(", ")}`)
+  if (claudeSnapshot?.urlType) details.push(`URL type: ${claudeSnapshot.urlType}`)
+  if (claudeSnapshot?.detail) details.push(claudeSnapshot.detail)
+  if (claudeSnapshot?.snapshotEndpointStatus) details.push(`Claude snapshot endpoint: ${claudeSnapshot.snapshotEndpointStatus}`)
+  if (claudeSnapshot?.topLevelKeys?.length) details.push(`Response keys: ${claudeSnapshot.topLevelKeys.join(", ")}`)
   if (page?.status) details.push(`Page fetch: ${page.status}`)
   if (page?.contentType) details.push(`Page content: ${page.contentType}`)
   if (pageExtraction) {
     details.push(`DOM role nodes: ${pageExtraction.dataMessageAuthorRoleCount}`)
     details.push(`Embedded JSON messages: ${pageExtraction.embeddedJsonMessageCount}`)
+  }
+  if (claudePageExtraction) {
+    details.push(`Claude human turns: ${claudePageExtraction.humanTurnCount}`)
+    details.push(`Claude AI turns: ${claudePageExtraction.aiTurnCount}`)
+    details.push(`Generic messages: ${claudePageExtraction.genericMessageCount}`)
+  }
+  if (geminiPageExtraction) {
+    if (geminiPageExtraction.finalUrl) details.push(`Final URL: ${geminiPageExtraction.finalUrl}`)
+    details.push(`Gemini user nodes: ${geminiPageExtraction.userQueryCount}`)
+    details.push(`Gemini response nodes: ${geminiPageExtraction.modelResponseCount}`)
+    details.push(`Gemini scripts: ${geminiPageExtraction.scriptCount}`)
+    details.push(`Gemini messages: ${geminiPageExtraction.messageCount}`)
+  }
+  if (geminiBrowserExtraction) {
+    if (geminiBrowserExtraction.finalUrl) details.push(`Browser final URL: ${geminiBrowserExtraction.finalUrl}`)
+    details.push(`Browser user nodes: ${geminiBrowserExtraction.browserUserNodeCount}`)
+    details.push(`Browser response nodes: ${geminiBrowserExtraction.browserResponseNodeCount}`)
+    details.push(`Browser messages: ${geminiBrowserExtraction.browserMessageCount}`)
   }
 
   return details.length ? `\n\nDebug: ${details.join(" · ")}` : ""
@@ -810,6 +861,23 @@ export default function App() {
     }
   }
 
+  async function handleDeleteConversation(conversation) {
+    const confirmed = window.confirm(`Delete "${conversation.title}" from your history?`)
+    if (!confirmed) return
+
+    setHistoryError("")
+    try {
+      await deleteConversation(conversation.id)
+      setConversations(prev => prev.filter(item => item.id !== conversation.id))
+
+      if (conversation.id === activeConversationId) {
+        handleNewChat()
+      }
+    } catch (error) {
+      setHistoryError(error.message)
+    }
+  }
+
   function handleExport() {
     const text = notes.map(n => `# ${n.title}\n\n${n.content}`).join("\n\n---\n\n")
     const blob = new Blob([text], { type: "text/plain" })
@@ -878,6 +946,7 @@ export default function App() {
           onToggleCollapsed={() => setHistoryCollapsed(prev => !prev)}
           onNewChat={handleNewChat}
           onSelectConversation={handleSelectConversation}
+          onDeleteConversation={handleDeleteConversation}
         />
 
         <main className="container">
@@ -1031,6 +1100,7 @@ export default function App() {
               {filteredNotes.map(({ note, index }) => (
                 <NoteCard
                   key={index}
+                  number={index + 1}
                   title={note.title}
                   content={note.content}
                   source={note.source}

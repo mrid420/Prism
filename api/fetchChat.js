@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio'
+import process from 'node:process'
 
 function normalizeText(text) {
   return String(text || '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
@@ -16,7 +17,12 @@ function contentPartsToText(content) {
 
 function roleLabel(role, platform) {
   if (role === 'user' || role === 'human') return 'User'
-  if (role === 'assistant' || role === 'ai') return platform === 'claude' ? 'Claude' : 'ChatGPT'
+  if (role === 'assistant' || role === 'ai') {
+    if (platform === 'claude') return 'Claude'
+    if (platform === 'gemini') return 'Gemini'
+    return 'ChatGPT'
+  }
+  if (role === 'model' || role === 'gemini') return 'Gemini'
   if (role === 'system') return 'System'
   return role ? role.charAt(0).toUpperCase() + role.slice(1) : 'Message'
 }
@@ -93,6 +99,216 @@ function extractJsonObjectsFromHtml($, platform) {
   return []
 }
 
+function cleanGeminiText(text) {
+  return normalizeText(text)
+    .replace(/\bExport to Docs\b/gi, '')
+    .replace(/\bDraft in Gmail\b/gi, '')
+    .replace(/\bGoogle it\b/gi, '')
+    .replace(/\bShare\b/gi, '')
+    .replace(/\bMore\b/gi, '')
+    .trim()
+}
+
+function uniqueMessages(messages) {
+  const seen = new Set()
+  return messages.filter(message => {
+    const key = normalizeText(message).slice(0, 500)
+    if (!key || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+function extractGeminiMessagesFromHtml($) {
+  const messages = []
+
+  const userSelectors = [
+    'user-query',
+    '[class*="user-query"]',
+    '[class*="query-text"]',
+    '[data-test-id*="user"]',
+  ].join(',')
+
+  const modelSelectors = [
+    'model-response',
+    '[class*="model-response"]',
+    '[class*="response-container"]',
+    '[class*="markdown"]',
+    '[data-test-id*="response"]',
+  ].join(',')
+
+  $(userSelectors).each((i, el) => {
+    const text = cleanGeminiText($(el).text())
+    if (text && text.length > 1) messages.push(`User: ${text}`)
+  })
+
+  $(modelSelectors).each((i, el) => {
+    const text = cleanGeminiText($(el).text())
+    if (text && text.length > 1) messages.push(`Gemini: ${text}`)
+  })
+
+  return uniqueMessages(messages)
+}
+
+function extractGeminiMessagesFromJson(value) {
+  if (!value || typeof value !== 'object') return []
+
+  if (Array.isArray(value)) {
+    const directPairs = value
+      .map(item => {
+        if (!Array.isArray(item)) return ''
+        const role = item.find(part => part === 'user' || part === 'model' || part === 'human' || part === 'assistant')
+        const text = item.find(part => typeof part === 'string' && part.trim().length > 12 && part !== role)
+        return role && text ? `${roleLabel(role, 'gemini')}: ${cleanGeminiText(text)}` : ''
+      })
+      .filter(Boolean)
+
+    if (directPairs.length > 1) return uniqueMessages(directPairs)
+  }
+
+  if (Array.isArray(value.messages) || Array.isArray(value.turns)) {
+    const messages = value.messages || value.turns
+    return uniqueMessages(messages
+      .map(message => messageToTranscriptLine({
+        ...message,
+        author: { role: message.role || message.sender || message.author?.role },
+      }, 'gemini'))
+      .filter(Boolean))
+  }
+
+  const children = Array.isArray(value) ? value : Object.values(value)
+  for (const child of children) {
+    const messages = extractGeminiMessagesFromJson(child)
+    if (messages.length > 0) return messages
+  }
+
+  return []
+}
+
+function extractGeminiJsonObjectsFromHtml($) {
+  const candidates = []
+
+  $('script').each((i, el) => {
+    const raw = $(el).html()?.trim()
+    if (!raw) return
+
+    const initMatches = raw.matchAll(/AF_initDataCallback\((\{.*?\})\);/gs)
+    for (const match of initMatches) {
+      candidates.push(match[1])
+    }
+
+    if (raw.startsWith('{') || raw.startsWith('[')) {
+      candidates.push(raw)
+    }
+  })
+
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate)
+      const messages = extractGeminiMessagesFromJson(parsed)
+      if (messages.length > 0) return messages
+    } catch {
+      // Gemini scripts often contain JS object literals rather than strict JSON.
+    }
+  }
+
+  return []
+}
+
+async function getPuppeteerExecutablePath() {
+  if (process.env.PUPPETEER_EXECUTABLE_PATH) return process.env.PUPPETEER_EXECUTABLE_PATH
+  return undefined
+}
+
+async function extractGeminiMessagesWithBrowser(url) {
+  const puppeteer = await import('puppeteer')
+  const browser = await puppeteer.default.launch({
+    headless: 'new',
+    executablePath: await getPuppeteerExecutablePath(),
+    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+  })
+
+  try {
+    const page = await browser.newPage()
+    await page.setUserAgent(chatGptBrowserHeaders()['User-Agent'])
+    await page.goto(url, { waitUntil: 'networkidle2', timeout: 30000 })
+    await page.waitForFunction(
+      () => document.querySelector('user-query, model-response, [class*="user-query"], [class*="model-response"], [class*="response-container"]'),
+      { timeout: 15000 }
+    ).catch(() => null)
+
+    const result = await page.evaluate(() => {
+      const clean = text => String(text || '')
+        .replace(/^You said\s*/i, '')
+        .replace(/\bExport to Docs\b/gi, '')
+        .replace(/\bDraft in Gmail\b/gi, '')
+        .replace(/\bGoogle it\b/gi, '')
+        .replace(/\bShare\b/gi, '')
+        .replace(/\bMore\b/gi, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+
+      const classify = node => {
+        const tag = node.tagName?.toLowerCase() || ''
+        const className = String(node.className || '').toLowerCase()
+        const testId = String(node.getAttribute?.('data-test-id') || '').toLowerCase()
+
+        if (tag.includes('user') || className.includes('user') || className.includes('query') || testId.includes('user')) return 'User'
+        if (tag.includes('model') || className.includes('model') || className.includes('response') || testId.includes('response')) return 'Gemini'
+        return ''
+      }
+
+      const primarySelectors = 'user-query, model-response, response-container'
+      const fallbackSelectors = [
+        '[class*="user-query"]',
+        '[class*="query-text"]',
+        '[class*="model-response"]',
+        '[class*="response-container"]',
+        '[data-test-id*="user"]',
+        '[data-test-id*="response"]',
+      ].join(',')
+      const nodes = document.querySelectorAll(primarySelectors).length > 0
+        ? document.querySelectorAll(primarySelectors)
+        : document.querySelectorAll(fallbackSelectors)
+
+      const seen = new Set()
+      const messages = []
+
+      for (const node of nodes) {
+        const role = classify(node)
+        const text = clean(node.innerText || node.textContent)
+        const key = `${role}:${text.slice(0, 500)}`
+        if (role && text && !seen.has(key)) {
+          seen.add(key)
+          messages.push(`${role}: ${text}`)
+        }
+      }
+
+      return {
+        finalUrl: location.href,
+        messageCount: messages.length,
+        userNodeCount: document.querySelectorAll('user-query, [class*="user-query"], [class*="query-text"], [data-test-id*="user"]').length,
+        responseNodeCount: document.querySelectorAll('model-response, [class*="model-response"], [class*="response-container"], [data-test-id*="response"]').length,
+        bodyLength: document.body?.innerText?.length || 0,
+        messages,
+      }
+    })
+
+    return {
+      messages: uniqueMessages(result.messages || []),
+      debug: {
+        finalUrl: result.finalUrl,
+        browserMessageCount: result.messageCount,
+        browserUserNodeCount: result.userNodeCount,
+        browserResponseNodeCount: result.responseNodeCount,
+        browserBodyLength: result.bodyLength,
+      },
+    }
+  } finally {
+    await browser.close()
+  }
+}
+
 function getChatGptUrlInfo(url) {
   try {
     const parsedUrl = new URL(url)
@@ -106,6 +322,20 @@ function getChatGptUrlInfo(url) {
     }
   } catch {
     return { path: '', shareId: '', privateConversationId: '' }
+  }
+}
+
+function getClaudeUrlInfo(url) {
+  try {
+    const parsedUrl = new URL(url)
+    const shareMatch = parsedUrl.pathname.match(/\/share\/([^/?#]+)/)
+
+    return {
+      path: parsedUrl.pathname,
+      shareId: shareMatch?.[1] || '',
+    }
+  } catch {
+    return { path: '', shareId: '' }
   }
 }
 
@@ -207,6 +437,70 @@ async function fetchChatGptShareJson(url) {
   }
 }
 
+function extractClaudeSnapshotMessages(data) {
+  const messages = Array.isArray(data?.chat_messages)
+    ? data.chat_messages
+    : Array.isArray(data?.messages)
+      ? data.messages
+      : []
+
+  return messages
+    .map(message => messageToTranscriptLine({
+      ...message,
+      author: { role: message.sender || message.role || message.author?.role },
+    }, 'claude'))
+    .filter(Boolean)
+}
+
+async function fetchClaudeSnapshotJson(url) {
+  const { shareId } = getClaudeUrlInfo(url)
+
+  if (!shareId) {
+    return {
+      messages: [],
+      debug: {
+        urlType: 'unsupported-claude-url',
+        detail: 'Expected a public Claude share URL like https://claude.ai/share/{id}.',
+      },
+    }
+  }
+
+  const response = await fetch(`https://claude.ai/api/chat_snapshots/${shareId}`, {
+    headers: chatGptBrowserHeaders({
+      Accept: 'application/json',
+      Referer: url,
+      Origin: 'https://claude.ai',
+    }),
+  })
+
+  const contentType = response.headers.get('content-type') || ''
+
+  if (!response.ok) {
+    return {
+      messages: [],
+      debug: {
+        urlType: 'share',
+        snapshotEndpointStatus: response.status,
+        snapshotEndpointContentType: contentType,
+      },
+    }
+  }
+
+  const data = await response.json().catch(() => null)
+  const messages = extractClaudeSnapshotMessages(data)
+
+  return {
+    messages,
+    debug: {
+      urlType: 'share',
+      snapshotEndpointStatus: response.status,
+      snapshotEndpointContentType: contentType,
+      topLevelKeys: data && typeof data === 'object' ? Object.keys(data).slice(0, 12) : [],
+      messageCount: messages.length,
+    },
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
@@ -221,9 +515,10 @@ export default async function handler(req, res) {
   // Detect platform
   const isClaude = url.includes('claude.ai')
   const isChatGPT = url.includes('chatgpt.com') || url.includes('chat.openai.com')
+  const isGemini = url.includes('gemini.google.com') || url.includes('g.co/gemini')
 
-  if (!isClaude && !isChatGPT) {
-    return res.status(400).json({ error: 'Only Claude.ai and ChatGPT share links are supported right now.' })
+  if (!isClaude && !isChatGPT && !isGemini) {
+    return res.status(400).json({ error: 'Only Claude.ai, ChatGPT, and Gemini share links are supported right now.' })
   }
 
   try {
@@ -234,6 +529,14 @@ export default async function handler(req, res) {
       debug = { ...debug, chatgptShare: shareDebug }
       if (shareMessages.length > 0) {
         return res.status(200).json({ transcript: shareMessages.join('\n\n') })
+      }
+    }
+
+    if (isClaude) {
+      const { messages: snapshotMessages, debug: snapshotDebug } = await fetchClaudeSnapshotJson(url)
+      debug = { ...debug, claudeSnapshot: snapshotDebug }
+      if (snapshotMessages.length > 0) {
+        return res.status(200).json({ transcript: snapshotMessages.join('\n\n') })
       }
     }
 
@@ -274,6 +577,11 @@ export default async function handler(req, res) {
           const text = $(el).text().trim()
           if (text && text.length > 20) messages.push(text)
         })
+        debug.claudePageExtraction = {
+          humanTurnCount: $('[data-testid="human-turn"]').length,
+          aiTurnCount: $('[data-testid="ai-turn"]').length,
+          genericMessageCount: messages.length,
+        }
       }
     }
 
@@ -293,6 +601,28 @@ export default async function handler(req, res) {
           scriptCount: $('script').length,
           embeddedJsonMessageCount: messages.length,
         }
+      }
+    }
+
+    if (isGemini) {
+      messages = extractGeminiMessagesFromHtml($)
+
+      if (messages.length === 0) {
+        messages = extractGeminiJsonObjectsFromHtml($)
+      }
+
+      debug.geminiPageExtraction = {
+        finalUrl: response.url,
+        userQueryCount: $('user-query, [class*="user-query"], [class*="query-text"]').length,
+        modelResponseCount: $('model-response, [class*="model-response"], [class*="response-container"]').length,
+        scriptCount: $('script').length,
+        messageCount: messages.length,
+      }
+
+      if (messages.length === 0) {
+        const { messages: browserMessages, debug: browserDebug } = await extractGeminiMessagesWithBrowser(url)
+        messages = browserMessages
+        debug.geminiBrowserExtraction = browserDebug
       }
     }
 
