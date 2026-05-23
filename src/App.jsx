@@ -293,6 +293,17 @@ function AuthModal({ onClose }) {
   )
 }
 
+function formatHistoryTimestamp(value) {
+  return new Intl.DateTimeFormat(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(value))
+}
+
 function HistoryPanel({
   user,
   profile,
@@ -371,8 +382,8 @@ function HistoryPanel({
               >
                 <span className="history-item-title">{conversation.title}</span>
                 <span className="history-item-meta">
-                  {conversation.source_type === "url" ? "Imported link" : "Pasted chat"} ·{" "}
-                  {new Date(conversation.created_at).toLocaleDateString()}
+                  {conversation.source_type === "url" ? "Imported link" : conversation.source_type === "file" ? "Uploaded file" : "Pasted chat"} ·{" "}
+                  {formatHistoryTimestamp(conversation.created_at)}
                 </span>
               </button>
             ))}
@@ -392,6 +403,145 @@ function isUrl(str) {
   } catch { return false }
 }
 
+const SUPPORTED_UPLOAD_EXTENSIONS = ["txt", "rtf", "docx", "sdoc", "json", "md", "doc"]
+const CHAT_UPLOAD_ACCEPT = SUPPORTED_UPLOAD_EXTENSIONS.map(ext => `.${ext}`).join(",")
+
+function getFileExtension(filename) {
+  return filename.split(".").pop()?.toLowerCase() || ""
+}
+
+function normalizeImportedText(text) {
+  return text
+    .replace(/\r\n?/g, "\n")
+    .replace(/\n{4,}/g, "\n\n\n")
+    .trim()
+}
+
+function stripRtf(text) {
+  return normalizeImportedText(
+    text
+      .replace(/\\'([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+      .replace(/\\par[d]?|\\line/g, "\n")
+      .replace(/\{\\\*[^{}]*\}/g, "")
+      .replace(/[{}]/g, "")
+      .replace(/\\[a-zA-Z]+-?\d* ?/g, "")
+      .replace(/\\./g, "")
+  )
+}
+
+function contentPartsToText(content) {
+  if (!content) return ""
+  if (typeof content === "string") return content
+  if (Array.isArray(content.parts)) return content.parts.filter(part => typeof part === "string").join("\n")
+  if (Array.isArray(content)) return content.map(contentPartsToText).filter(Boolean).join("\n")
+  if (typeof content.text === "string") return content.text
+  return ""
+}
+
+function roleLabel(role) {
+  if (role === "user" || role === "human") return "User"
+  if (role === "assistant" || role === "ai" || role === "system") return role === "system" ? "System" : "ChatGPT"
+  return role ? role.charAt(0).toUpperCase() + role.slice(1) : "Message"
+}
+
+function extractMessagesFromJson(value) {
+  if (value?.mapping && typeof value.mapping === "object") {
+    return Object.values(value.mapping)
+      .map(node => node?.message)
+      .filter(Boolean)
+      .sort((a, b) => (a.create_time || 0) - (b.create_time || 0))
+      .map(message => {
+        const text = contentPartsToText(message.content).trim()
+        return text ? `${roleLabel(message.author?.role)}: ${text}` : ""
+      })
+      .filter(Boolean)
+      .join("\n\n")
+  }
+
+  if (Array.isArray(value?.messages)) {
+    return value.messages
+      .map(message => {
+        const role = message.role || message.author?.role || message.sender
+        const text = contentPartsToText(message.content || message.text || message.message).trim()
+        return text ? `${roleLabel(role)}: ${text}` : ""
+      })
+      .filter(Boolean)
+      .join("\n\n")
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(extractMessagesFromJson).filter(Boolean).join("\n\n")
+  }
+
+  return ""
+}
+
+function flattenJsonStrings(value, seen = new WeakSet()) {
+  if (typeof value === "string") return [value]
+  if (!value || typeof value !== "object") return []
+  if (seen.has(value)) return []
+  seen.add(value)
+
+  const children = Array.isArray(value) ? value : Object.values(value)
+  return children.flatMap(child => flattenJsonStrings(child, seen))
+}
+
+async function extractJsonText(file) {
+  const raw = await file.text()
+  const parsed = JSON.parse(raw)
+  const messages = extractMessagesFromJson(parsed)
+  if (messages) return normalizeImportedText(messages)
+
+  return normalizeImportedText(flattenJsonStrings(parsed).join("\n\n"))
+}
+
+function extractPrintableText(buffer) {
+  const bytes = new Uint8Array(buffer)
+  let text = ""
+  let chunk = ""
+
+  for (const byte of bytes) {
+    if (byte === 9 || byte === 10 || byte === 13 || (byte >= 32 && byte <= 126)) {
+      chunk += String.fromCharCode(byte)
+    } else {
+      if (chunk.length > 3) text += `${chunk}\n`
+      chunk = ""
+    }
+  }
+  if (chunk.length > 3) text += chunk
+
+  return normalizeImportedText(text)
+}
+
+async function extractDocxText(file) {
+  const mammoth = await import("mammoth")
+  const extractRawText = mammoth.default?.extractRawText || mammoth.extractRawText
+  const result = await extractRawText({ arrayBuffer: await file.arrayBuffer() })
+  return normalizeImportedText(result.value)
+}
+
+async function extractTextFromUpload(file) {
+  const extension = getFileExtension(file.name)
+
+  if (!SUPPORTED_UPLOAD_EXTENSIONS.includes(extension)) {
+    throw new Error(`Unsupported file type. Upload one of: ${SUPPORTED_UPLOAD_EXTENSIONS.join(", ")}.`)
+  }
+
+  if (extension === "docx") {
+    return extractDocxText(file)
+  }
+
+  if (extension === "json") return extractJsonText(file)
+
+  if (extension === "rtf") return stripRtf(await file.text())
+
+  if (extension === "doc" || extension === "sdoc") {
+    return extractPrintableText(await file.arrayBuffer())
+  }
+
+  return normalizeImportedText(await file.text())
+}
+
 export default function App() {
   const [input, setInput] = useState("")
   const [notes, setNotes] = useState([])
@@ -405,6 +555,8 @@ export default function App() {
   const [modalOpen, setModalOpen] = useState(false)
   const [inputCollapsed, setInputCollapsed] = useState(false)
   const [inputCollapseEnabled, setInputCollapseEnabled] = useState(false)
+  const [inputSource, setInputSource] = useState({ type: "paste", fileName: "" })
+  const fileInputRef = useRef(null)
 
   const [user, setUser] = useState(null)
   const [profile, setProfile] = useState(null)
@@ -474,10 +626,10 @@ export default function App() {
 
     try {
       let text = input.trim()
-      let sourceType = "paste"
-      let sourceUrl = null
+      let sourceType = inputSource.type === "file" ? "file" : "paste"
+      let sourceUrl = sourceType === "file" ? inputSource.fileName : null
 
-      if (isUrl(text)) {
+      if (sourceType !== "file" && isUrl(text)) {
         sourceType = "url"
         sourceUrl = text
         setLoadingMessage("Fetching conversation...")
@@ -519,6 +671,49 @@ export default function App() {
     }
   }
 
+  async function handleFileUpload(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    setLoading(true)
+    setLoadingMessage("Importing file...")
+    setError(null)
+    setSaveMsg("")
+
+    try {
+      const text = await extractTextFromUpload(file)
+      if (!text) throw new Error("Could not extract any readable text from this file.")
+
+      setInput(text)
+      setTranscript("")
+      setNotes([])
+      setNoteColors({})
+      setSearch("")
+      setActiveConversationId(null)
+      setInputCollapsed(false)
+      setInputCollapseEnabled(false)
+      setInputSource({ type: "file", fileName: file.name })
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+      setLoadingMessage("")
+      event.target.value = ""
+    }
+  }
+
+  function handleClearImportedFile() {
+    setInput("")
+    setTranscript("")
+    setNotes([])
+    setNoteColors({})
+    setSearch("")
+    setError(null)
+    setSaveMsg("")
+    setActiveConversationId(null)
+    setInputSource({ type: "paste", fileName: "" })
+  }
+
   function handleNewChat() {
     setInput("")
     setTranscript("")
@@ -530,6 +725,7 @@ export default function App() {
     setActiveConversationId(null)
     setInputCollapsed(false)
     setInputCollapseEnabled(false)
+    setInputSource({ type: "paste", fileName: "" })
   }
 
   async function handleSelectConversation(id) {
@@ -549,7 +745,7 @@ export default function App() {
 
       setActiveConversationId(conversation.id)
       setTranscript(conversation.transcript)
-      setInput(conversation.source_url || conversation.transcript)
+      setInput(conversation.source_type === "url" ? conversation.source_url || conversation.transcript : conversation.transcript)
       setNotes(restoredNotes)
       setNoteColors(restoredColors)
       setSearch("")
@@ -557,6 +753,10 @@ export default function App() {
       setSaveMsg("")
       setInputCollapsed(true)
       setInputCollapseEnabled(true)
+      setInputSource({
+        type: conversation.source_type === "file" ? "file" : "paste",
+        fileName: conversation.source_type === "file" ? conversation.source_url || "Uploaded chat file" : "",
+      })
     } catch (error) {
       setHistoryError(error.message)
     } finally {
@@ -576,6 +776,9 @@ export default function App() {
   }
 
   const inputIsUrl = isUrl(input.trim())
+  const importedFileName = inputSource.type === "file" ? inputSource.fileName : ""
+  const importedFileExtension = importedFileName ? getFileExtension(importedFileName).toUpperCase() : ""
+  const importedFileLineCount = importedFileName && input ? input.split("\n").filter(line => line.trim()).length : 0
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
 
   return (
@@ -633,21 +836,24 @@ export default function App() {
 
         <div className="hero">
           <h1 className="hero-title">
-            Paste a chat.
+            Paste or upload a chat.
           </h1>
           <p className="hero-subtitle">
-            Paste a transcript or drop a share link — Prism splits it into clean topic notes.
+            Paste a transcript, upload a chat file, or drop a share link — Prism splits it into clean topic notes.
           </p>
         </div>
 
         <div className={`input-box ${pasteBoxCollapsed ? "input-box-collapsed" : ""}`}>
           <div className="input-header">
             <span className="input-label">
-              {inputIsUrl ? "Link detected" : "Paste transcript"}
+              {inputIsUrl ? "Link detected" : importedFileName ? "Uploaded file" : "Paste transcript"}
             </span>
             <div className="input-header-actions">
               {inputIsUrl && (
                 <span className="input-link-badge">Will fetch automatically</span>
+              )}
+              {importedFileName && (
+                <span className="input-file-badge">{importedFileName}</span>
               )}
               {inputCollapseEnabled && (
                 <button
@@ -665,17 +871,60 @@ export default function App() {
 
           {!pasteBoxCollapsed && (
             <>
-              <textarea
-                className="input-textarea"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder={"Paste your AI chat transcript here...\n\nOr paste a Claude.ai or ChatGPT share link."}
-              />
+              {importedFileName ? (
+                <div className="uploaded-file-preview">
+                  <div className="uploaded-file-card" title={importedFileName}>
+                    <button
+                      className="uploaded-file-close"
+                      onClick={handleClearImportedFile}
+                      type="button"
+                      aria-label="Remove uploaded file"
+                      title="Remove uploaded file"
+                    >
+                      ×
+                    </button>
+                    <div className="uploaded-file-name">{importedFileName}</div>
+                    <div className="uploaded-file-meta">
+                      {importedFileLineCount} line{importedFileLineCount === 1 ? "" : "s"}
+                    </div>
+                    <div className="uploaded-file-type">{importedFileExtension || "FILE"}</div>
+                  </div>
+                </div>
+              ) : (
+                <textarea
+                  className="input-textarea"
+                  value={input}
+                  onChange={(e) => {
+                    setInput(e.target.value)
+                    setInputSource({ type: "paste", fileName: "" })
+                  }}
+                  placeholder={"Paste your AI chat transcript here...\n\nOr paste a Claude.ai or ChatGPT share link, or upload txt, rtf, docx, sdoc, json, md, or doc."}
+                />
+              )}
 
               <div className="input-footer">
-                <span className="input-char-count">
-                  {input.length > 0 ? `${input.length} characters` : "Any AI conversation works"}
-                </span>
+                <div className="input-footer-left">
+                  <input
+                    ref={fileInputRef}
+                    className="file-input"
+                    type="file"
+                    accept={CHAT_UPLOAD_ACCEPT}
+                    onChange={handleFileUpload}
+                  />
+                  <button
+                    className="btn-upload"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={loading}
+                    type="button"
+                    aria-label="Upload chat file"
+                    title="Upload chat file"
+                  >
+                    <span aria-hidden="true">+</span>
+                  </button>
+                  <span className="input-char-count">
+                    {input.length > 0 ? `${input.length} characters` : "Any AI conversation works"}
+                  </span>
+                </div>
                 <button
                   className="btn-refract"
                   onClick={handleRefract}
