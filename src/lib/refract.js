@@ -62,7 +62,7 @@ export async function refract(transcript) {
     body: JSON.stringify({
       model: 'gpt-4o',
       input: transcript,
-      instructions: 'Split the chat transcript into topic-based notes. For each note, include a "source" field containing only the exact portions of the original conversation that relate to that topic. Return only the structured JSON that matches the schema.',
+      instructions: 'Split the chat transcript into topic-based notes. The transcript is speaker-labelled with turns such as "User:" and assistant names. For each note, include a "source" field containing only the smallest relevant contiguous turn excerpts from the original conversation. Do not duplicate turns, do not include repeated UI labels, and do not include the entire conversation unless the entire conversation is truly about that topic. Return only the structured JSON that matches the schema.',
       text: {
         format: {
           type: 'json_schema',

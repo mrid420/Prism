@@ -502,10 +502,19 @@ body {
   width: 240px;
   min-height: 150px;
   box-sizing: border-box;
-  padding: 18px;
+  padding: 18px 18px 46px;
   border: 1px solid rgba(122,186,122,0.22);
   border-radius: 16px;
   background: rgba(74,140,74,0.055);
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.chat-link-card:hover,
+.chat-link-card:focus-visible {
+  border-color: rgba(122,186,122,0.4);
+  background: rgba(74,140,74,0.09);
+  outline: none;
 }
 
 .chat-link-icon {
@@ -543,6 +552,38 @@ body {
   line-height: 1.45;
   color: rgba(255,255,255,0.3);
   word-break: break-all;
+}
+
+.chat-link-copy {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border: 1px solid rgba(122,186,122,0.16);
+  border-radius: 7px;
+  background: rgba(13,13,13,0.24);
+  color: rgba(122,186,122,0.78);
+  cursor: pointer;
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  line-height: 1;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.chat-link-copy svg {
+  width: 13px;
+  height: 13px;
+}
+
+.chat-link-copy:hover,
+.chat-link-copy:focus-visible {
+  border-color: rgba(122,186,122,0.34);
+  background: rgba(122,186,122,0.08);
+  color: rgba(245,241,232,0.82);
+  outline: none;
 }
 
 .input-footer {

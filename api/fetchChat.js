@@ -103,6 +103,7 @@ function extractJsonObjectsFromHtml($, platform) {
 
 function cleanGeminiText(text) {
   return normalizeText(text)
+    .replace(/^You said\s*/i, '')
     .replace(/\bExport to Docs\b/gi, '')
     .replace(/\bDraft in Gmail\b/gi, '')
     .replace(/\bGoogle it\b/gi, '')
@@ -111,14 +112,126 @@ function cleanGeminiText(text) {
     .trim()
 }
 
-function uniqueMessages(messages) {
-  const seen = new Set()
-  return messages.filter(message => {
-    const key = normalizeText(message).slice(0, 500)
-    if (!key || seen.has(key)) return false
-    seen.add(key)
-    return true
+const SPEAKER_LABEL_PATTERN = '(Human|User|You|Claude|ChatGPT|Gemini|Meta AI|Assistant|AI)'
+
+function isConversationDateSeparator(text) {
+  const normalized = normalizeText(text)
+  return /^(today|yesterday)$/i.test(normalized) ||
+    /^(monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i.test(normalized) ||
+    /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(,\s*\d{4})?$/i.test(normalized)
+}
+
+function stripLeadingSpeakerLabels(text) {
+  let cleaned = normalizeText(text)
+  let matched = true
+
+  while (matched) {
+    matched = false
+    cleaned = cleaned.replace(new RegExp(`^${SPEAKER_LABEL_PATTERN}\\s*:\\s*`, 'i'), () => {
+      matched = true
+      return ''
+    })
+  }
+
+  return normalizeText(cleaned)
+}
+
+function splitSpeakerLabelledMessage(message) {
+  const normalized = normalizeText(message)
+  const speakerMatch = normalized.match(new RegExp(`^${SPEAKER_LABEL_PATTERN}\\s*:\\s*([\\s\\S]*)$`))
+  if (!speakerMatch) return [{ role: '', text: stripLeadingSpeakerLabels(normalized) }]
+
+  const outerRole = speakerMatch[1]
+  const body = speakerMatch[2].trim()
+  const labelledTurns = body.split(new RegExp(`(?=^${SPEAKER_LABEL_PATTERN}\\s*:)`, 'gm'))
+    .map(turn => turn.trim())
+    .filter(Boolean)
+
+  if (labelledTurns.length <= 1) {
+    const innerMatch = body.match(new RegExp(`^${SPEAKER_LABEL_PATTERN}\\s*:\\s*([\\s\\S]*)$`))
+    if (innerMatch && innerMatch[1] !== outerRole) {
+      return [{ role: innerMatch[1], text: stripLeadingSpeakerLabels(innerMatch[2]) }]
+    }
+
+    return [{ role: outerRole, text: stripLeadingSpeakerLabels(body) }]
+  }
+
+  return labelledTurns.map(turn => {
+    const match = turn.match(new RegExp(`^${SPEAKER_LABEL_PATTERN}\\s*:\\s*([\\s\\S]*)$`))
+    return match
+      ? { role: match[1], text: normalizeText(match[2]) }
+      : { role: outerRole, text: normalizeText(turn) }
   })
+}
+
+function isUserRole(role) {
+  return /^(Human|User|You)$/i.test(role)
+}
+
+function isAssistantRole(role) {
+  return /^(Claude|ChatGPT|Gemini|Meta AI|Assistant|AI)$/i.test(role)
+}
+
+function rebalanceAllAssistantMessages(messages) {
+  if (messages.length <= 1 || messages.some(message => isUserRole(message.role))) return messages
+  if (!messages.every(message => isAssistantRole(message.role))) return messages
+
+  const assistantRole = messages.find(message => isAssistantRole(message.role))?.role || 'AI'
+  return messages.map((message, index) => ({
+    ...message,
+    role: index % 2 === 0 ? 'User' : assistantRole,
+  }))
+}
+
+function uniqueMessages(messages) {
+  const parsed = messages
+    .flatMap(splitSpeakerLabelledMessage)
+    .filter(message => message.text && !isConversationDateSeparator(message.text))
+
+  const deduped = []
+
+  for (const message of parsed) {
+    const key = `${message.role}:${message.text.toLowerCase().replace(/\s+/g, ' ')}`
+    const exactIndex = deduped.findIndex(item => item.key === key)
+    if (exactIndex >= 0) continue
+
+    const normalizedText = message.text.toLowerCase().replace(/\s+/g, ' ')
+    const containedIndex = deduped.findIndex(item => {
+      const itemText = item.text.toLowerCase().replace(/\s+/g, ' ')
+      return item.role === message.role &&
+        itemText.length > 80 &&
+        normalizedText.length > 80 &&
+        (itemText.includes(normalizedText) || normalizedText.includes(itemText))
+    })
+
+    if (containedIndex >= 0) {
+      if (message.text.length > deduped[containedIndex].text.length) {
+        deduped[containedIndex] = { ...message, key }
+      }
+      continue
+    }
+
+    deduped.push({ ...message, key })
+  }
+
+  const withoutContainers = deduped.filter((message, index) => {
+    const normalizedText = message.text.toLowerCase().replace(/\s+/g, ' ')
+    if (normalizedText.length < 160) return true
+
+    const containedTurnCount = deduped.filter((other, otherIndex) => {
+      if (index === otherIndex || other.text.length < 40) return false
+      return normalizedText.includes(other.text.toLowerCase().replace(/\s+/g, ' '))
+    }).length
+
+    return containedTurnCount < 2
+  })
+
+  return rebalanceAllAssistantMessages(withoutContainers)
+    .map(message => message.role ? `${message.role}: ${message.text}` : message.text)
+}
+
+function transcriptFromMessages(messages) {
+  return uniqueMessages(messages).join('\n\n')
 }
 
 function extractGeminiMessagesFromHtml($) {
@@ -272,11 +385,13 @@ async function extractGeminiMessagesWithBrowser(url) {
       const nodes = document.querySelectorAll(primarySelectors).length > 0
         ? document.querySelectorAll(primarySelectors)
         : document.querySelectorAll(fallbackSelectors)
+      const selectorUsed = document.querySelectorAll(primarySelectors).length > 0 ? primarySelectors : fallbackSelectors
 
       const seen = new Set()
       const messages = []
 
       for (const node of nodes) {
+        if ([...node.querySelectorAll(selectorUsed)].some(child => child !== node)) continue
         const role = classify(node)
         const text = clean(node.innerText || node.textContent)
         const key = `${role}:${text.slice(0, 500)}`
@@ -355,6 +470,7 @@ async function extractMetaMessagesWithBrowser(url) {
       const messages = []
 
       for (const node of nodes) {
+        if ([...node.querySelectorAll(selectors)].some(child => child !== node)) continue
         const hint = `${node.getAttribute('data-testid') || ''} ${node.getAttribute('aria-label') || ''} ${String(node.className || '')}`.toLowerCase()
         const text = clean(node.innerText || node.textContent)
         if (!text || text.length < 2) continue
@@ -629,7 +745,7 @@ export default async function handler(req, res) {
       const { messages: shareMessages, debug: shareDebug } = await fetchChatGptShareJson(url)
       debug = { ...debug, chatgptShare: shareDebug }
       if (shareMessages.length > 0) {
-        return res.status(200).json({ transcript: shareMessages.join('\n\n') })
+        return res.status(200).json({ transcript: transcriptFromMessages(shareMessages) })
       }
     }
 
@@ -637,14 +753,14 @@ export default async function handler(req, res) {
       const { messages: snapshotMessages, debug: snapshotDebug } = await fetchClaudeSnapshotJson(url)
       debug = { ...debug, claudeSnapshot: snapshotDebug }
       if (snapshotMessages.length > 0) {
-        return res.status(200).json({ transcript: snapshotMessages.join('\n\n') })
+        return res.status(200).json({ transcript: transcriptFromMessages(snapshotMessages) })
       }
     }
 
     if (isMeta) {
       const { messages: browserMessages, debug: browserDebug } = await extractMetaMessagesWithBrowser(url)
       if (browserMessages.length > 0) {
-        return res.status(200).json({ transcript: browserMessages.join('\n\n') })
+        return res.status(200).json({ transcript: transcriptFromMessages(browserMessages) })
       }
 
       return res.status(400).json({
@@ -746,7 +862,7 @@ export default async function handler(req, res) {
       })
     }
 
-    const transcript = messages.join('\n\n')
+    const transcript = transcriptFromMessages(messages)
     return res.status(200).json({ transcript })
 
   } catch (err) {

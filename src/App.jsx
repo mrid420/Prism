@@ -56,6 +56,125 @@ function ContextMenu({ x, y, onSelectColor, onClose }) {
   )
 }
 
+function dedupeConversationMessages(messages) {
+  const deduped = []
+
+  for (const message of messages) {
+    const text = message.text.trim()
+    if (!text || isConversationDateSeparator(text)) continue
+
+    const key = `${message.role}:${text.toLowerCase().replace(/\s+/g, " ")}`
+    const exactMatch = deduped.some(item => item.key === key)
+    if (exactMatch) continue
+
+    const normalizedText = text.toLowerCase().replace(/\s+/g, " ")
+    const containedIndex = deduped.findIndex(item => {
+      const itemText = item.text.toLowerCase().replace(/\s+/g, " ")
+      return item.role === message.role &&
+        itemText.length > 80 &&
+        normalizedText.length > 80 &&
+        (itemText.includes(normalizedText) || normalizedText.includes(itemText))
+    })
+
+    if (containedIndex >= 0) {
+      if (text.length > deduped[containedIndex].text.length) {
+        deduped[containedIndex] = { ...message, text, key }
+      }
+      continue
+    }
+
+    deduped.push({ ...message, text, key })
+  }
+
+  return deduped
+    .filter((message, index) => {
+      const normalizedText = message.text.toLowerCase().replace(/\s+/g, " ")
+      if (normalizedText.length < 160) return true
+
+      const containedTurnCount = deduped.filter((other, otherIndex) => {
+        if (index === otherIndex || other.text.length < 40) return false
+        return normalizedText.includes(other.text.toLowerCase().replace(/\s+/g, " "))
+      }).length
+
+      return containedTurnCount < 2
+    })
+    .map(item => ({ role: item.role, text: item.text }))
+}
+
+function rebalanceAllAiConversation(messages) {
+  if (messages.length <= 1 || messages.some(message => message.role === "human")) return messages
+
+  return messages.map((message, index) => ({
+    ...message,
+    role: index % 2 === 0 ? "human" : "ai",
+  }))
+}
+
+function isConversationDateSeparator(text) {
+  const normalized = text.trim()
+  return /^(today|yesterday)$/i.test(normalized) ||
+    /^(monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i.test(normalized) ||
+    /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(,\s*\d{4})?$/i.test(normalized)
+}
+
+function stripLeadingConversationLabels(text) {
+  let cleaned = text.trim()
+  let matched = true
+
+  while (matched) {
+    matched = false
+    cleaned = cleaned.replace(new RegExp(`^${CONVERSATION_SPEAKER_PATTERN}\\s*:\\s*`, "i"), () => {
+      matched = true
+      return ""
+    })
+  }
+
+  return cleaned.trim()
+}
+
+function cleanConversationMessageText(text) {
+  const cleaned = stripLeadingConversationLabels(text
+    .replace(/^You said\s*/i, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim())
+
+  return isConversationDateSeparator(cleaned) ? "" : cleaned
+}
+
+const CONVERSATION_SPEAKER_PATTERN = "(Human|User|You|Claude|ChatGPT|Gemini|Meta AI|Assistant|AI)"
+
+function parseSpeakerLabelledTranscript(transcript) {
+  const turns = transcript
+    .split(new RegExp(`(?=^${CONVERSATION_SPEAKER_PATTERN}\\s*:)`, "gm"))
+    .map(turn => turn.trim())
+    .filter(Boolean)
+
+  return turns.flatMap(turn => {
+    const match = turn.match(new RegExp(`^${CONVERSATION_SPEAKER_PATTERN}\\s*:\\s*([\\s\\S]*)$`))
+    if (!match) return []
+
+    const speaker = match[1]
+    const rawBody = match[2].trim()
+    const nestedTurns = rawBody.split(new RegExp(`(?=^${CONVERSATION_SPEAKER_PATTERN}\\s*:)`, "gm"))
+      .map(turn => turn.trim())
+      .filter(Boolean)
+    const innerMatch = rawBody.match(new RegExp(`^${CONVERSATION_SPEAKER_PATTERN}\\s*:`))
+
+    if (innerMatch && (nestedTurns.length > 1 || innerMatch[1] !== speaker)) {
+      return parseSpeakerLabelledTranscript(rawBody)
+    }
+
+    const text = cleanConversationMessageText(rawBody)
+    if (!text) return []
+
+    if (/^(Human|User|You)$/.test(speaker)) {
+      return [{ role: "human", text }]
+    }
+
+    return [{ role: "ai", text }]
+  })
+}
+
 function ConversationModal({ transcript, onClose }) {
   useEffect(() => {
     const handleKey = (e) => { if (e.key === "Escape") onClose() }
@@ -67,39 +186,24 @@ function ConversationModal({ transcript, onClose }) {
 
   const messages = []
 
+  // Speaker-labelled format: "User:" / "Claude:" / "ChatGPT:" / "Gemini:" / "Meta AI:" etc
+  if (new RegExp(`^${CONVERSATION_SPEAKER_PATTERN}\\s*:`, "m").test(transcript)) {
+    messages.push(...parseSpeakerLabelledTranscript(transcript))
+  }
   // Claude format: "Claude responded:" and "You said:"
-  if (transcript.includes("Claude responded:") || transcript.includes("You said:")) {
+  else if (/^(Claude responded:|You said:)/m.test(transcript)) {
     const turns = transcript.split(/(?=Claude responded:|You said:)/)
     for (const turn of turns) {
       const trimmed = turn.trim()
       if (!trimmed) continue
       if (trimmed.startsWith("Claude responded:")) {
-        const text = trimmed.replace(/^Claude responded:\s*/, "").trim()
+        const text = cleanConversationMessageText(trimmed.replace(/^Claude responded:\s*/, ""))
         if (text) messages.push({ role: "ai", text })
       } else if (trimmed.startsWith("You said:")) {
-        const text = trimmed.replace(/^You said:\s*/, "").trim()
+        const text = cleanConversationMessageText(trimmed.replace(/^You said:\s*/, ""))
         if (text) messages.push({ role: "human", text })
       }
     }
-  }
-  // Legacy format: "Human:" / "Claude:" / "ChatGPT:" / "Gemini:" / "Meta AI:" etc
-  else if (/^(Human|User|You|Claude|ChatGPT|Gemini|Meta AI|Assistant|AI)\s*:/m.test(transcript)) {
-    const lines = transcript.split("\n")
-    let current = null
-    for (const line of lines) {
-      const humanMatch = line.match(/^(Human|User|You)\s*:\s*(.*)/)
-      const aiMatch = line.match(/^(Claude|ChatGPT|Gemini|Meta AI|Assistant|AI)\s*:\s*(.*)/)
-      if (humanMatch) {
-        if (current) messages.push(current)
-        current = { role: "human", text: humanMatch[2] }
-      } else if (aiMatch) {
-        if (current) messages.push(current)
-        current = { role: "ai", text: aiMatch[2] }
-      } else if (current) {
-        current.text += "\n" + line
-      }
-    }
-    if (current) messages.push(current)
   }
   // ChatGPT / plain format: alternate paragraphs
   else {
@@ -108,6 +212,8 @@ function ConversationModal({ transcript, onClose }) {
       messages.push({ role: i % 2 === 0 ? "human" : "ai", text: block.trim() })
     })
   }
+
+  const displayMessages = rebalanceAllAiConversation(dedupeConversationMessages(messages))
 
   return (
     <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
@@ -118,7 +224,7 @@ function ConversationModal({ transcript, onClose }) {
         </div>
 
         <div className="modal-body">
-          {messages.length > 0 ? messages.map((msg, i) => (
+          {displayMessages.length > 0 ? displayMessages.map((msg, i) => (
             <div key={i} className={msg.role === "human" ? "msg-row-human" : "msg-row-ai"}>
               <div className={`msg-bubble ${msg.role === "human" ? "msg-bubble-human" : "msg-bubble-ai"}`}>
                 <span className={`msg-role ${msg.role === "human" ? "msg-role-human" : "msg-role-ai"}`}>
@@ -663,6 +769,7 @@ export default function App() {
   const [inputCollapsed, setInputCollapsed] = useState(false)
   const [inputCollapseEnabled, setInputCollapseEnabled] = useState(false)
   const [inputSource, setInputSource] = useState({ type: "paste", fileName: "" })
+  const [copiedLinkAddress, setCopiedLinkAddress] = useState(false)
   const fileInputRef = useRef(null)
 
   const [user, setUser] = useState(null)
@@ -822,6 +929,20 @@ export default function App() {
     setSaveMsg("")
     setActiveConversationId(null)
     setInputSource({ type: "paste", fileName: "" })
+  }
+
+  function handleOpenImportedLink(url) {
+    if (!url) return
+    window.open(url, "_blank", "noopener,noreferrer")
+  }
+
+  async function handleCopyImportedLinkAddress(event, url) {
+    event.stopPropagation()
+    if (!url) return
+
+    await navigator.clipboard.writeText(url)
+    setCopiedLinkAddress(true)
+    setTimeout(() => setCopiedLinkAddress(false), 1800)
   }
 
   function handleNewChat() {
@@ -1022,10 +1143,25 @@ export default function App() {
                 </div>
               ) : importedLinkUrl ? (
                 <div className="uploaded-file-preview">
-                  <div className="chat-link-card" title={importedLinkUrl}>
+                  <div
+                    className="chat-link-card"
+                    title="Open chat link"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleOpenImportedLink(importedLinkUrl)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault()
+                        handleOpenImportedLink(importedLinkUrl)
+                      }
+                    }}
+                  >
                     <button
                       className="uploaded-file-close"
-                      onClick={handleClearInputSource}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleClearInputSource()
+                      }}
                       type="button"
                       aria-label="Remove chat link"
                       title="Remove chat link"
@@ -1036,6 +1172,27 @@ export default function App() {
                     <div className="chat-link-title">Chat link</div>
                     <div className="chat-link-host">{importedLinkHost}</div>
                     <div className="chat-link-url">{importedLinkUrl}</div>
+                    <button
+                      className="chat-link-copy"
+                      onClick={(e) => handleCopyImportedLinkAddress(e, importedLinkUrl)}
+                      type="button"
+                      aria-label="Copy link address"
+                      title="Copy link address"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <rect x="9" y="9" width="11" height="11" rx="2" />
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                      </svg>
+                      <span>{copiedLinkAddress ? "Copied" : "Copy link"}</span>
+                    </button>
                   </div>
                 </div>
               ) : (
