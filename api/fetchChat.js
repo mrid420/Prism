@@ -16,17 +16,27 @@ function contentPartsToText(content) {
 }
 
 function roleLabel(role, platform) {
-  if (role === 'user' || role === 'human') return 'User'
-  if (role === 'assistant' || role === 'ai') {
+  const normalizedRole = String(role || '').toLowerCase()
+  if (normalizedRole === 'user' || normalizedRole === 'human') return 'User'
+  if (normalizedRole === 'assistant' || normalizedRole === 'ai' || normalizedRole === 'agent' || normalizedRole === 'bot') {
     if (platform === 'claude') return 'Claude'
     if (platform === 'gemini') return 'Gemini'
     if (platform === 'meta') return 'Meta AI'
+    if (platform === 'perplexity') return 'Perplexity'
+    if (platform === 'grok') return 'Grok'
+    if (platform === 'deepseek') return 'DeepSeek'
+    if (platform === 'kimi') return 'Kimi'
     return 'ChatGPT'
   }
-  if (role === 'model' || role === 'gemini') return 'Gemini'
-  if (role === 'meta' || role === 'meta ai') return 'Meta AI'
-  if (role === 'system') return 'System'
-  return role ? role.charAt(0).toUpperCase() + role.slice(1) : 'Message'
+  if (normalizedRole === 'model') return platform === 'grok' ? 'Grok' : platform === 'deepseek' ? 'DeepSeek' : platform === 'kimi' ? 'Kimi' : 'Gemini'
+  if (normalizedRole === 'gemini') return 'Gemini'
+  if (normalizedRole === 'meta' || normalizedRole === 'meta ai') return 'Meta AI'
+  if (normalizedRole === 'perplexity') return 'Perplexity'
+  if (normalizedRole === 'grok' || normalizedRole === 'xai') return 'Grok'
+  if (normalizedRole === 'deepseek') return 'DeepSeek'
+  if (normalizedRole === 'kimi' || normalizedRole === 'kimi ai') return 'Kimi'
+  if (normalizedRole === 'system') return 'System'
+  return role ? String(role).charAt(0).toUpperCase() + String(role).slice(1) : 'Message'
 }
 
 function messageToTranscriptLine(message, platform) {
@@ -112,7 +122,13 @@ function cleanGeminiText(text) {
     .trim()
 }
 
-const SPEAKER_LABEL_PATTERN = '(Human|User|You|Claude|ChatGPT|Gemini|Meta AI|Assistant|AI)'
+const SPEAKER_LABEL_PATTERN = 'Human|User|You|Claude|ChatGPT|Gemini|Meta AI|Perplexity|Grok|DeepSeek|Kimi AI|Kimi|Assistant|AI'
+
+function normalizeSpeakerBoundaries(text) {
+  return normalizeText(text)
+    .replace(new RegExp(`(^|\\n)\\s*(${SPEAKER_LABEL_PATTERN})\\s*:`, 'g'), '$1$2:')
+    .replace(new RegExp(`([^\\n])\\s+((?:${SPEAKER_LABEL_PATTERN})\\s*:)`, 'g'), '$1\n$2')
+}
 
 function isConversationDateSeparator(text) {
   const normalized = normalizeText(text)
@@ -127,7 +143,7 @@ function stripLeadingSpeakerLabels(text) {
 
   while (matched) {
     matched = false
-    cleaned = cleaned.replace(new RegExp(`^${SPEAKER_LABEL_PATTERN}\\s*:\\s*`, 'i'), () => {
+    cleaned = cleaned.replace(new RegExp(`^(?:${SPEAKER_LABEL_PATTERN})\\s*:\\s*`, 'i'), () => {
       matched = true
       return ''
     })
@@ -137,18 +153,19 @@ function stripLeadingSpeakerLabels(text) {
 }
 
 function splitSpeakerLabelledMessage(message) {
-  const normalized = normalizeText(message)
-  const speakerMatch = normalized.match(new RegExp(`^${SPEAKER_LABEL_PATTERN}\\s*:\\s*([\\s\\S]*)$`))
+  const normalized = normalizeSpeakerBoundaries(message)
+  const speakerMatch = normalized.match(new RegExp(`^(${SPEAKER_LABEL_PATTERN})\\s*:\\s*([\\s\\S]*)$`))
   if (!speakerMatch) return [{ role: '', text: stripLeadingSpeakerLabels(normalized) }]
 
   const outerRole = speakerMatch[1]
   const body = speakerMatch[2].trim()
-  const labelledTurns = body.split(new RegExp(`(?=^${SPEAKER_LABEL_PATTERN}\\s*:)`, 'gm'))
+  const labelledTurns = normalizeSpeakerBoundaries(body)
+    .split(new RegExp(`(?=^(?:${SPEAKER_LABEL_PATTERN})\\s*:)`, 'gm'))
     .map(turn => turn.trim())
     .filter(Boolean)
 
   if (labelledTurns.length <= 1) {
-    const innerMatch = body.match(new RegExp(`^${SPEAKER_LABEL_PATTERN}\\s*:\\s*([\\s\\S]*)$`))
+    const innerMatch = normalizeSpeakerBoundaries(body).match(new RegExp(`^(${SPEAKER_LABEL_PATTERN})\\s*:\\s*([\\s\\S]*)$`))
     if (innerMatch && innerMatch[1] !== outerRole) {
       return [{ role: innerMatch[1], text: stripLeadingSpeakerLabels(innerMatch[2]) }]
     }
@@ -157,7 +174,7 @@ function splitSpeakerLabelledMessage(message) {
   }
 
   return labelledTurns.map(turn => {
-    const match = turn.match(new RegExp(`^${SPEAKER_LABEL_PATTERN}\\s*:\\s*([\\s\\S]*)$`))
+    const match = turn.match(new RegExp(`^(${SPEAKER_LABEL_PATTERN})\\s*:\\s*([\\s\\S]*)$`))
     return match
       ? { role: match[1], text: normalizeText(match[2]) }
       : { role: outerRole, text: normalizeText(turn) }
@@ -169,7 +186,7 @@ function isUserRole(role) {
 }
 
 function isAssistantRole(role) {
-  return /^(Claude|ChatGPT|Gemini|Meta AI|Assistant|AI)$/i.test(role)
+  return /^(Claude|ChatGPT|Gemini|Meta AI|Perplexity|Grok|DeepSeek|Kimi AI|Kimi|Assistant|AI)$/i.test(role)
 }
 
 function rebalanceAllAssistantMessages(messages) {
@@ -437,10 +454,12 @@ async function extractMetaMessagesWithBrowser(url) {
   try {
     const page = await browser.newPage()
     await page.setUserAgent(chatGptBrowserHeaders()['User-Agent'])
-    await page.goto(url, { waitUntil: 'networkidle2', timeout: 30000 })
+    const navigationError = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 })
+      .then(() => null)
+      .catch(error => error)
     await page.waitForFunction(
       () => document.body?.innerText?.length > 100,
-      { timeout: 15000 }
+      { timeout: 20000 }
     ).catch(() => null)
 
     const result = await page.evaluate(() => {
@@ -499,6 +518,7 @@ async function extractMetaMessagesWithBrowser(url) {
       messages: uniqueMessages(result.messages || []),
       debug: {
         finalUrl: result.finalUrl,
+        navigationTimeout: /timeout/i.test(navigationError?.message || ''),
         title: result.title,
         pageUnavailable: result.pageUnavailable,
         browserCandidateNodeCount: result.candidateNodeCount,
@@ -508,6 +528,453 @@ async function extractMetaMessagesWithBrowser(url) {
     }
   } finally {
     await browser.close()
+  }
+}
+
+async function extractPerplexityMessagesWithBrowser(url) {
+  const puppeteer = await import('puppeteer')
+  const browser = await puppeteer.default.launch({
+    headless: 'new',
+    executablePath: await getPuppeteerExecutablePath(),
+    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+  })
+
+  try {
+    const page = await browser.newPage()
+    await page.setUserAgent(chatGptBrowserHeaders()['User-Agent'])
+    const navigationError = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 })
+      .then(() => null)
+      .catch(error => error)
+    await page.waitForFunction(
+      () => document.body?.innerText?.length > 100,
+      { timeout: 20000 }
+    ).catch(() => null)
+
+    const result = await page.evaluate(() => {
+      const clean = text => String(text || '')
+        .split('\n')
+        .map(line => line.trim())
+        .filter(line => line && !/^(Perplexity|Home|Discover|Spaces|Library|Sign in|Sign up|Share|Rewrite|Sources?|Related|Ask follow-up)$/i.test(line))
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+
+      const bodyText = document.body?.innerText || ''
+      const securityChallenge = /(403|forbidden|captcha)/i.test(bodyText) &&
+        /(security verification|security service|verify you are human|not a bot|confirm the user is not a bot|accessing a url)/i.test(bodyText)
+      const pageUnavailable = /page not found|not available|private|sign in to view/i.test(bodyText) || securityChallenge
+      const isUiLine = line => /^(Perplexity|Home|Discover|Spaces|Library|Sign in|Sign up|Share|Rewrite|Sources?|Related|Ask follow-up|Follow-ups|Search)$/i.test(line) ||
+        /^\d+\s+sources?$/i.test(line) ||
+        /^Completed\s+\d+\s+steps?$/i.test(line) ||
+        /^Viewing a shared thread/i.test(line) ||
+        /^Your follow-ups will be private/i.test(line)
+      const cleanLines = text => String(text || '')
+        .split('\n')
+        .map(line => line.trim())
+        .filter(line => line && !isUiLine(line))
+      const selectors = [
+        '[data-testid*="query"]',
+        '[data-testid*="question"]',
+        '[data-testid*="answer"]',
+        '[data-testid*="response"]',
+        '[class*="query"]',
+        '[class*="question"]',
+        '[class*="answer"]',
+        '[class*="response"]',
+        '[class*="prose"]',
+        '[role="article"]',
+        'article',
+        'main h1',
+      ].join(',')
+
+      const classify = node => {
+        const tag = node.tagName?.toLowerCase() || ''
+        const hint = `${node.getAttribute('data-testid') || ''} ${node.getAttribute('aria-label') || ''} ${String(node.className || '')}`.toLowerCase()
+        if (tag === 'h1' || hint.includes('query') || hint.includes('question') || hint.includes('prompt')) return 'User'
+        if (hint.includes('answer') || hint.includes('response') || hint.includes('prose') || tag === 'article') return 'Perplexity'
+        return ''
+      }
+
+      const nodes = securityChallenge ? [] : [...document.querySelectorAll(selectors)]
+      const seen = new Set()
+      const messages = []
+
+      for (const node of nodes) {
+        if ([...node.querySelectorAll(selectors)].some(child => child !== node)) continue
+        const role = classify(node)
+        const text = clean(node.innerText || node.textContent)
+        if (!role || !text || text.length < 2) continue
+        if (/page not found|not available|private|sign in to view/i.test(text)) continue
+
+        const key = `${role}:${text.slice(0, 500)}`
+        if (!seen.has(key)) {
+          seen.add(key)
+          messages.push(`${role}: ${text}`)
+        }
+      }
+
+      if (messages.length === 0) {
+        const title = clean(document.querySelector('main h1')?.innerText || document.querySelector('h1')?.innerText || document.title)
+        const answer = clean(document.querySelector('main article')?.innerText || document.querySelector('article')?.innerText || document.querySelector('main')?.innerText)
+        if (title && answer && answer.length > title.length + 20) {
+          messages.push(`User: ${title}`)
+          messages.push(`Perplexity: ${answer}`)
+        }
+      }
+
+      if (messages.length === 0) {
+        const rawLines = String(document.body?.innerText || '')
+          .split('\n')
+          .map(line => line.trim())
+          .filter(Boolean)
+        const stepIndices = rawLines
+          .map((line, index) => (/^Completed\s+\d+\s+steps?$/i.test(line) ? index : -1))
+          .filter(index => index >= 0)
+
+        for (let i = 0; i < stepIndices.length; i += 1) {
+          const stepIndex = stepIndices[i]
+          const terminalIndex = rawLines.findIndex((line, index) =>
+            index > stepIndex && /^(Follow-ups|Viewing a shared thread|Search)$/i.test(line)
+          )
+          const nextStepIndex = stepIndices[i + 1] ?? (terminalIndex >= 0 ? terminalIndex : rawLines.length)
+          let questionIndex = -1
+
+          for (let index = stepIndex - 1; index >= 0; index -= 1) {
+            if (!isUiLine(rawLines[index])) {
+              questionIndex = index
+              break
+            }
+          }
+
+          if (questionIndex < 0) continue
+
+          let nextQuestionIndex = nextStepIndex
+          if (stepIndices[i + 1] !== undefined) {
+            for (let index = nextStepIndex - 1; index > stepIndex; index -= 1) {
+              if (!isUiLine(rawLines[index])) {
+                nextQuestionIndex = index
+                break
+              }
+            }
+          }
+
+          const question = clean(rawLines[questionIndex])
+          const answer = cleanLines(rawLines.slice(stepIndex + 1, nextQuestionIndex).join('\n')).join('\n')
+
+          if (question) messages.push(`User: ${question}`)
+          if (answer) messages.push(`Perplexity: ${answer}`)
+        }
+      }
+
+      return {
+        finalUrl: location.href,
+        title: document.title,
+        pageUnavailable,
+        securityChallenge,
+        bodyLength: document.body?.innerText?.length || 0,
+        candidateNodeCount: nodes.length,
+        messageCount: messages.length,
+        messages,
+      }
+    })
+
+    return {
+      messages: result.securityChallenge ? [] : uniqueMessages(result.messages || []),
+      debug: {
+        finalUrl: result.finalUrl,
+        navigationTimeout: /timeout/i.test(navigationError?.message || ''),
+        title: result.title,
+        pageUnavailable: result.pageUnavailable,
+        securityChallenge: result.securityChallenge,
+        browserCandidateNodeCount: result.candidateNodeCount,
+        browserMessageCount: result.messageCount,
+        browserBodyLength: result.bodyLength,
+      },
+    }
+  } finally {
+    await browser.close()
+  }
+}
+
+function isPerplexityUiLine(line) {
+  return /^(Perplexity|New|Computer|Spaces|Artifacts|Customize|Connectors|Skills|Workflows|History|Discover|Library|Home|Sign In|Sign in|Sign up|Share|Rewrite|Sources?|Related|Ask follow-up|Follow-ups|Search|Show more|No pinned tasks|No pinned Spaces|No pinned artifacts|No recent threads|⌘K)$/i.test(line) ||
+    /^(Answer|Model|Ask a follow-up|Instant answers at your fingertips|Continue with Google Continue with Apple|Continue with email|Single sign-on \(SSO\)|Close|Allow all Only necessary)$/i.test(line) ||
+    /^\d+\s+sources?$/i.test(line) ||
+    /^Completed\s+\d+\s+steps?$/i.test(line) ||
+    /^Prepared using\s+/i.test(line) ||
+    /^!?\[?Image\s+\d+/i.test(line) ||
+    /^Viewing a shared thread/i.test(line) ||
+    /^Your follow-ups will be private/i.test(line) ||
+    /^By continuing, you agree to our/i.test(line) ||
+    /^Title:\s*/i.test(line) ||
+    /^Published Time:\s*/i.test(line) ||
+    /^URL Source:\s*/i.test(line) ||
+    /^Markdown Content:\s*/i.test(line) ||
+    /^Cookie Policy$/i.test(line) ||
+    /^We use cookies, pixels, SDKs, APIs/i.test(line)
+}
+
+function cleanPerplexityMarkdownLine(line) {
+  const trimmed = line.trim()
+
+  if (trimmed && !/[\s()]/.test(trimmed) && (/^[a-z]/.test(trimmed) || /\+\d/.test(trimmed))) return ''
+
+  return trimmed
+    .replace(/^#+\s*/, '')
+    .replace(/^\[[^\]]*\]\([^)]+\)\s*/, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/^([*-])\s+/, '• ')
+    .replace(/^(\d+)\.\s{2,}/, '$1. ')
+    .replace(/\+\d+\b/g, '')
+    .replace(/([.!?,;]["”]?)([A-Z]?[a-z][a-zA-Z\d]*)$/, '$1')
+    .trim()
+}
+
+function isPerplexityCookiePolicyText(text) {
+  const normalized = normalizeText(text).toLowerCase()
+  return normalized.includes('cookie policy') &&
+    normalized.includes('cookies, pixels, sdks, apis') &&
+    normalized.includes('perplexity') &&
+    (
+      normalized.includes('sell third party ads') ||
+      normalized.includes('consenting to these technologies')
+    )
+}
+
+function isSecurityChallengeText(text) {
+  const normalized = normalizeText(text).toLowerCase()
+  return (
+    (
+      normalized.includes('403') ||
+      normalized.includes('forbidden') ||
+      normalized.includes('captcha')
+    ) &&
+    (
+      normalized.includes('security verification') ||
+      normalized.includes('security service') ||
+      normalized.includes('verify you are human') ||
+      normalized.includes('not a bot') ||
+      normalized.includes('confirm the user is not a bot') ||
+      normalized.includes('accessing a url')
+    )
+  )
+}
+
+function extractPerplexityMessagesFromText(text) {
+  const hasConversationMarkers = /^Markdown Content:\s*/im.test(text) ||
+    /^Completed\s+\d+\s+steps?/im.test(text) ||
+    /^\d+\s+sources?$/im.test(text) ||
+    /^Viewing a shared thread/im.test(text)
+
+  if ((!hasConversationMarkers && isPerplexityCookiePolicyText(text)) || isSecurityChallengeText(text)) return []
+
+  const rawLines = String(text || '')
+    .split('\n')
+    .map(cleanPerplexityMarkdownLine)
+    .filter(line => line && !/^!\[[^\]]*\]\([^)]+\)/.test(line) && !isPerplexityUiLine(line))
+
+  const allLines = String(text || '')
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
+
+  const stepIndices = allLines
+    .map((line, index) => (/^Completed\s+\d+\s+steps?$/i.test(line) ? index : -1))
+    .filter(index => index >= 0)
+  const sourceIndices = allLines
+    .map((line, index) => (/^\d+\s+sources?$/i.test(line) ? index : -1))
+    .filter(index => index >= 0)
+
+  const isContentLine = line => {
+    const cleaned = cleanPerplexityMarkdownLine(line)
+    return cleaned && !/^!\[[^\]]*\]\([^)]+\)/.test(line.trim()) && !isPerplexityUiLine(line)
+  }
+  const contentIndicesBetween = (startIndex, endIndex) => allLines
+    .map((line, index) => (index >= startIndex && index < endIndex && isContentLine(line) ? index : -1))
+    .filter(index => index >= 0)
+  const appendIndexedQuestionAndAnswer = (turns, order, questionIndex, answerIndices) => {
+    const question = cleanPerplexityMarkdownLine(allLines[questionIndex])
+    const answer = answerIndices
+      .map(index => cleanPerplexityMarkdownLine(allLines[index]))
+      .filter(Boolean)
+      .join('\n')
+
+    if (question) turns.push({ order: questionIndex, message: `User: ${question}` })
+    if (answer) turns.push({ order, message: `Perplexity: ${answer}` })
+  }
+
+  if (sourceIndices.length > 0) {
+    const turns = []
+    const stepQuestionIndices = stepIndices
+      .map(stepIndex => {
+        for (let index = stepIndex - 1; index >= 0; index -= 1) {
+          if (isContentLine(allLines[index])) return index
+        }
+        return -1
+      })
+      .filter(index => index >= 0)
+
+    const appendSegment = (startIndex, endIndex) => {
+      const indices = contentIndicesBetween(startIndex, endIndex)
+      if (indices.length < 2) return
+
+      let firstQuestionIndex = indices[0]
+      const firstQuestion = cleanPerplexityMarkdownLine(allLines[firstQuestionIndex])
+      const expandedQuestionIndex = indices.slice(1).find(index => {
+        const candidate = cleanPerplexityMarkdownLine(allLines[index])
+        const prefix = firstQuestion.replace(/\.\.\.$/, '').trim()
+        return firstQuestion.endsWith('...') && candidate.length > firstQuestion.length && candidate.startsWith(prefix)
+      })
+
+      if (expandedQuestionIndex !== undefined) firstQuestionIndex = expandedQuestionIndex
+
+      const question = cleanPerplexityMarkdownLine(allLines[firstQuestionIndex])
+      let lastQuestionIndex = firstQuestionIndex
+
+      for (const index of indices.slice(1)) {
+        if (cleanPerplexityMarkdownLine(allLines[index]) === question) {
+          lastQuestionIndex = index
+        }
+      }
+
+      appendIndexedQuestionAndAnswer(
+        turns,
+        lastQuestionIndex + 1,
+        firstQuestionIndex,
+        indices.filter(index => index > lastQuestionIndex)
+      )
+    }
+
+    appendSegment(0, sourceIndices[0])
+
+    sourceIndices.forEach((sourceIndex, index) => {
+      const nextSourceIndex = sourceIndices[index + 1] ?? allLines.length
+      const nextStepQuestionIndex = stepQuestionIndices.find(questionIndex =>
+        questionIndex > sourceIndex && questionIndex < nextSourceIndex
+      )
+      appendSegment(sourceIndex + 1, nextStepQuestionIndex ?? nextSourceIndex)
+    })
+
+    stepIndices.forEach((stepIndex, index) => {
+      const questionIndex = stepQuestionIndices[index]
+      if (questionIndex === undefined) return
+
+      const nextSourceIndex = sourceIndices.find(sourceIndex => sourceIndex > stepIndex) ?? allLines.length
+      appendIndexedQuestionAndAnswer(
+        turns,
+        stepIndex + 1,
+        questionIndex,
+        contentIndicesBetween(stepIndex + 1, nextSourceIndex)
+      )
+    })
+
+    const messages = turns
+      .sort((a, b) => a.order - b.order)
+      .map(turn => turn.message)
+
+    if (messages.length > 0) return uniqueMessages(messages)
+  }
+
+  if (stepIndices.length === 0) {
+    const cleanContentLines = lines => lines
+      .map(cleanPerplexityMarkdownLine)
+      .filter(line => line && !/^!\[[^\]]*\]\([^)]+\)/.test(line) && !isPerplexityUiLine(line))
+    const appendQuestionAndAnswer = (lines, targetMessages) => {
+      const contentLines = cleanContentLines(lines)
+      const question = contentLines[0] || ''
+      const answer = contentLines.slice(1).join('\n')
+
+      if (question) targetMessages.push(`User: ${question}`)
+      if (answer) targetMessages.push(`Perplexity: ${answer}`)
+    }
+    const imageIndices = allLines
+      .map((line, index) => (/^!?\[?Image\s+\d+/i.test(line) ? index : -1))
+      .filter(index => index >= 0)
+    const messages = []
+
+    if (imageIndices.length === 0) {
+      appendQuestionAndAnswer(rawLines, messages)
+      return uniqueMessages(messages)
+    }
+
+    appendQuestionAndAnswer(allLines.slice(0, imageIndices[0]), messages)
+    imageIndices.forEach((imageIndex, index) => {
+      const nextImageIndex = imageIndices[index + 1] ?? allLines.length
+      appendQuestionAndAnswer(allLines.slice(imageIndex + 1, nextImageIndex), messages)
+    })
+    return uniqueMessages(messages)
+  }
+
+  const turns = stepIndices
+    .map(stepIndex => {
+      const terminalIndex = allLines.findIndex((line, index) =>
+        index > stepIndex && /^(Follow-ups|Viewing a shared thread|Search)$/i.test(line)
+      )
+      const endIndex = terminalIndex >= 0 ? terminalIndex : allLines.length
+      return { stepIndex, endIndex, questionIndex: -1 }
+    })
+
+  for (const turn of turns) {
+    const { stepIndex } = turn
+    let questionIndex = -1
+
+    for (let index = stepIndex - 1; index >= 0; index -= 1) {
+      const line = cleanPerplexityMarkdownLine(allLines[index])
+      if (line && !/^!\[[^\]]*\]\([^)]+\)/.test(line) && !isPerplexityUiLine(line)) {
+        questionIndex = index
+        break
+      }
+    }
+
+    turn.questionIndex = questionIndex
+  }
+
+  const messages = []
+
+  turns.forEach((turn, index) => {
+    if (turn.questionIndex < 0) return
+
+    const nextTurn = turns[index + 1]
+    const answerEndIndex = nextTurn?.questionIndex >= 0 ? nextTurn.questionIndex : turn.endIndex
+
+    const question = cleanPerplexityMarkdownLine(allLines[turn.questionIndex])
+    const answer = allLines
+      .slice(turn.stepIndex + 1, answerEndIndex)
+      .map(cleanPerplexityMarkdownLine)
+      .filter(line => line && !/^!\[[^\]]*\]\([^)]+\)/.test(line) && !isPerplexityUiLine(line))
+      .join('\n')
+
+    if (question) messages.push(`User: ${question}`)
+    if (answer) messages.push(`Perplexity: ${answer}`)
+  })
+
+  return uniqueMessages(messages)
+}
+
+async function fetchPerplexityReaderMessages(url) {
+  const readerUrl = `https://r.jina.ai/${url}`
+  const response = await fetchWithTimeout(readerUrl, {
+    headers: {
+      Accept: 'text/plain',
+      'User-Agent': 'Mozilla/5.0 (compatible; Prism/1.0)',
+    },
+  }, 30000)
+  const text = await response.text().catch(() => '')
+  const blockedBySecurity = isSecurityChallengeText(text)
+  const messages = response.ok && !blockedBySecurity
+    ? extractPerplexityMessagesFromText(text)
+    : []
+
+  return {
+    messages,
+    debug: {
+      readerStatus: response.status,
+      readerContentType: response.headers.get('content-type') || '',
+      readerTextLength: text.length,
+      readerSecurityChallenge: blockedBySecurity,
+      readerMessageCount: messages.length,
+    },
   }
 }
 
@@ -538,6 +1005,21 @@ function getClaudeUrlInfo(url) {
     }
   } catch {
     return { path: '', shareId: '' }
+  }
+}
+
+function getGrokUrlInfo(url) {
+  try {
+    const parsedUrl = new URL(url)
+    const shareMatch = parsedUrl.pathname.match(/\/share\/([^/?#]+)/)
+
+    return {
+      path: parsedUrl.pathname,
+      shareId: shareMatch?.[1] || '',
+      prompt: parsedUrl.searchParams.get('q') || '',
+    }
+  } catch {
+    return { path: '', shareId: '', prompt: '' }
   }
 }
 
@@ -717,6 +1199,289 @@ async function fetchClaudeSnapshotJson(url) {
   }
 }
 
+function extractGrokMessagesFromJson(value) {
+  const messages = extractMessagesFromJson(value, 'grok')
+  if (messages.length > 0) return messages
+
+  if (!value || typeof value !== 'object') return []
+
+  if (Array.isArray(value)) {
+    const directMessages = value
+      .map(item => {
+        if (!item || typeof item !== 'object') return ''
+        const role = item.role || item.sender || item.author?.role || item.messageType || item.type
+        const text = normalizeText(contentPartsToText(item.content || item.text || item.message || item.response || item.answer))
+        return role && text ? `${roleLabel(role, 'grok')}: ${text}` : ''
+      })
+      .filter(Boolean)
+
+    if (directMessages.length > 0) return directMessages
+
+    for (const child of value) {
+      const childMessages = extractGrokMessagesFromJson(child)
+      if (childMessages.length > 0) return childMessages
+    }
+  }
+
+  for (const child of Object.values(value)) {
+    const childMessages = extractGrokMessagesFromJson(child)
+    if (childMessages.length > 0) return childMessages
+  }
+
+  return []
+}
+
+async function fetchGrokShareJson(url) {
+  const { shareId, prompt } = getGrokUrlInfo(url)
+
+  if (!shareId) {
+    return {
+      messages: [],
+      debug: {
+        urlType: prompt ? 'prompt-link' : 'unsupported-grok-url',
+        detail: prompt
+          ? 'Grok prompt links prefill a new chat but do not contain a saved conversation. Use a public Grok share URL like https://grok.com/share/{id}.'
+          : 'Expected a public Grok share URL like https://grok.com/share/{id}.',
+      },
+    }
+  }
+
+  const headers = chatGptBrowserHeaders({
+    Accept: 'application/json',
+    Referer: url,
+    Origin: 'https://grok.com',
+  })
+  let response = await fetchWithTimeout(`https://grok.com/rest/app-chat/share_links/${encodeURIComponent(shareId)}`, {
+    headers,
+  })
+  if (!response.ok) {
+    response = await fetchWithTimeout(`https://grok.com/rest/app-chat/share_links/${encodeURIComponent(shareId)}/`, {
+      headers,
+    })
+  }
+  const contentType = response.headers.get('content-type') || ''
+  const data = await response.json().catch(() => null)
+  const messages = response.ok && data ? extractGrokMessagesFromJson(data) : []
+
+  return {
+    messages,
+    debug: {
+      urlType: 'share',
+      shareEndpointStatus: response.status,
+      shareEndpointContentType: contentType,
+      topLevelKeys: data && typeof data === 'object' ? Object.keys(data).slice(0, 12) : [],
+      messageCount: messages.length,
+    },
+  }
+}
+
+function extractGrokMessagesFromHtml($) {
+  const embeddedMessages = extractJsonObjectsFromHtml($, 'grok')
+  if (embeddedMessages.length > 0) return embeddedMessages
+
+  const selectors = [
+    '[data-testid*="message"]',
+    '[data-testid*="prompt"]',
+    '[data-testid*="response"]',
+    '[class*="message"]',
+    '[class*="prompt"]',
+    '[class*="response"]',
+    '[class*="prose"]',
+    '[role="article"]',
+    'article',
+  ].join(',')
+  const messages = []
+  const seen = new Set()
+
+  $(selectors).each((i, el) => {
+    const node = $(el)
+    if (node.find(selectors).length > 0) return
+
+    const hint = `${node.attr('data-testid') || ''} ${node.attr('aria-label') || ''} ${node.attr('class') || ''}`.toLowerCase()
+    const text = normalizeText(node.text())
+      .replace(/\bShare\b/gi, '')
+      .replace(/\bSign in\b/gi, '')
+      .replace(/\bNew chat\b/gi, '')
+      .trim()
+    if (!text || text.length < 2) return
+
+    const role = hint.includes('user') || hint.includes('prompt') || hint.includes('human') ? 'User' : 'Grok'
+    const key = `${role}:${text.slice(0, 500)}`
+    if (!seen.has(key)) {
+      seen.add(key)
+      messages.push(`${role}: ${text}`)
+    }
+  })
+
+  return uniqueMessages(messages)
+}
+
+async function extractDeepSeekMessagesWithBrowser(url) {
+  const puppeteer = await import('puppeteer')
+  const browser = await puppeteer.default.launch({
+    headless: 'new',
+    executablePath: await getPuppeteerExecutablePath(),
+    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+  })
+
+  try {
+    const page = await browser.newPage()
+    await page.setUserAgent(chatGptBrowserHeaders()['User-Agent'])
+    const navigationError = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 })
+      .then(() => null)
+      .catch(error => error)
+    await page.waitForFunction(
+      () => document.body?.innerText?.length > 100,
+      { timeout: 20000 }
+    ).catch(() => null)
+
+    const result = await page.evaluate(() => {
+      const clean = text => String(text || '')
+        .split('\n')
+        .map(line => line.trim())
+        .filter(line => line && !/^(DeepSeek|New chat|Sign in|Log in|Sign up|Share|Copy|Regenerate|Thinking|Search|Settings|My profile|Get app)$/i.test(line))
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+      const attributeHint = node => {
+        const parts = []
+        let current = node
+        let depth = 0
+
+        while (current && depth < 5) {
+          parts.push(
+            current.tagName || '',
+            current.id || '',
+            current.getAttribute?.('data-testid') || '',
+            current.getAttribute?.('data-test-id') || '',
+            current.getAttribute?.('data-role') || '',
+            current.getAttribute?.('role') || '',
+            current.getAttribute?.('aria-label') || '',
+            String(current.className || '')
+          )
+          current = current.parentElement
+          depth += 1
+        }
+
+        return parts.join(' ').toLowerCase()
+      }
+      const roleFromNode = node => {
+        const hint = attributeHint(node)
+        if (/\b(user|human|prompt|question|query)\b/.test(hint)) return 'User'
+        if (/\b(assistant|answer|response|markdown|prose|model|bot|ai)\b/.test(hint)) return 'DeepSeek'
+
+        const rect = node.getBoundingClientRect()
+        const center = rect.left + (rect.width / 2)
+        const viewportMid = window.innerWidth / 2
+
+        if (rect.width > 0 && center > viewportMid && rect.width < window.innerWidth * 0.85) return 'User'
+        return ''
+      }
+      const normalizeCandidateRole = (candidate, index, candidates) => {
+        if (candidate.role) return candidate.role
+
+        const previousKnown = [...candidates.slice(0, index)].reverse().find(item => item.role)
+        const nextKnown = candidates.slice(index + 1).find(item => item.role)
+        if (previousKnown && nextKnown && previousKnown.role === nextKnown.role) {
+          return previousKnown.role === 'User' ? 'DeepSeek' : 'User'
+        }
+
+        return index % 2 === 0 ? 'User' : 'DeepSeek'
+      }
+
+      const bodyText = document.body?.innerText || ''
+      const pageUnavailable = /not found|not available|private|sign in to view|log in to view/i.test(bodyText)
+      const selectors = [
+        '[data-testid*="message"]',
+        '[data-testid*="prompt"]',
+        '[data-testid*="response"]',
+        '[class*="message"]',
+        '[class*="prompt"]',
+        '[class*="question"]',
+        '[class*="answer"]',
+        '[class*="response"]',
+        '[class*="markdown"]',
+        '[class*="prose"]',
+        '[class*="bubble"]',
+        '[class*="content"]',
+        '[role="article"]',
+        'article',
+      ].join(',')
+
+      const nodes = [...document.querySelectorAll(selectors)]
+        .filter(node => !node.closest('textarea, input, button, nav, header, footer'))
+        .sort((a, b) => {
+          const aRect = a.getBoundingClientRect()
+          const bRect = b.getBoundingClientRect()
+          return (aRect.top - bRect.top) || (aRect.left - bRect.left)
+        })
+      const seen = new Set()
+      const candidates = []
+
+      for (const node of nodes) {
+        if ([...node.querySelectorAll(selectors)].some(child => child !== node)) continue
+        const text = clean(node.innerText || node.textContent)
+        if (!text || text.length < 2) continue
+        if (/not found|not available|private|sign in to view|log in to view/i.test(text)) continue
+
+        const rect = node.getBoundingClientRect()
+        const role = roleFromNode(node)
+        const key = text.toLowerCase().replace(/\s+/g, ' ').slice(0, 500)
+        if (!seen.has(key)) {
+          seen.add(key)
+          candidates.push({
+            role,
+            text,
+            top: rect.top,
+            left: rect.left,
+          })
+        }
+      }
+
+      const withoutContainers = candidates.filter((candidate, index) => {
+        const normalizedText = candidate.text.toLowerCase().replace(/\s+/g, ' ')
+        if (normalizedText.length < 160) return true
+
+        const containedTurnCount = candidates.filter((other, otherIndex) => {
+          if (index === otherIndex || other.text.length < 40) return false
+          return normalizedText.includes(other.text.toLowerCase().replace(/\s+/g, ' '))
+        }).length
+
+        return containedTurnCount < 2
+      })
+      const messages = withoutContainers
+        .map((candidate, index) => `${normalizeCandidateRole(candidate, index, withoutContainers)}: ${candidate.text}`)
+
+      return {
+        finalUrl: location.href,
+        title: document.title,
+        pageUnavailable,
+        bodyLength: document.body?.innerText?.length || 0,
+        candidateNodeCount: nodes.length,
+        ambiguousRoleCount: withoutContainers.filter(candidate => !candidate.role).length,
+        messageCount: messages.length,
+        messages,
+      }
+    })
+
+    return {
+      messages: uniqueMessages(result.messages || []),
+      debug: {
+        finalUrl: result.finalUrl,
+        navigationTimeout: /timeout/i.test(navigationError?.message || ''),
+        title: result.title,
+        pageUnavailable: result.pageUnavailable,
+        browserCandidateNodeCount: result.candidateNodeCount,
+        browserAmbiguousRoleCount: result.ambiguousRoleCount,
+        browserMessageCount: result.messageCount,
+        browserBodyLength: result.bodyLength,
+      },
+    }
+  } finally {
+    await browser.close()
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
@@ -733,9 +1498,12 @@ export default async function handler(req, res) {
   const isChatGPT = url.includes('chatgpt.com') || url.includes('chat.openai.com')
   const isGemini = url.includes('gemini.google.com') || url.includes('g.co/gemini')
   const isMeta = url.includes('meta.ai') || url.includes('artifacts.meta.ai')
+  const isPerplexity = url.includes('perplexity.ai') || url.includes('pplx.ai')
+  const isGrok = url.includes('grok.com') || url.includes('x.ai/grok') || url.includes('x.com/i/grok')
+  const isDeepSeek = url.includes('deepseek.com')
 
-  if (!isClaude && !isChatGPT && !isGemini && !isMeta) {
-    return res.status(400).json({ error: 'Only Claude.ai, ChatGPT, Gemini, and Meta AI share links are supported right now.' })
+  if (!isClaude && !isChatGPT && !isGemini && !isMeta && !isPerplexity && !isGrok && !isDeepSeek) {
+    return res.status(400).json({ error: 'Only Claude.ai, ChatGPT, Gemini, Meta AI, Perplexity, Grok, and DeepSeek share links are supported right now.' })
   }
 
   try {
@@ -757,6 +1525,21 @@ export default async function handler(req, res) {
       }
     }
 
+    if (isGrok) {
+      const { messages: shareMessages, debug: shareDebug } = await fetchGrokShareJson(url)
+      debug = { ...debug, grokShare: shareDebug }
+      if (shareMessages.length > 0) {
+        return res.status(200).json({ transcript: transcriptFromMessages(shareMessages) })
+      }
+
+      if (shareDebug.detail) {
+        return res.status(400).json({
+          error: shareDebug.detail,
+          debug,
+        })
+      }
+    }
+
     if (isMeta) {
       const { messages: browserMessages, debug: browserDebug } = await extractMetaMessagesWithBrowser(url)
       if (browserMessages.length > 0) {
@@ -766,6 +1549,41 @@ export default async function handler(req, res) {
       return res.status(400).json({
         error: 'Could not extract messages from this Meta AI link. The conversation may be private, deleted, or unavailable. Try pasting the transcript directly instead.',
         debug: { metaBrowserExtraction: browserDebug },
+      })
+    }
+
+    if (isPerplexity) {
+      const { messages: readerMessages, debug: readerDebug } = await fetchPerplexityReaderMessages(url)
+      if (readerMessages.length > 0 && !isPerplexityCookiePolicyText(readerMessages.join('\n\n'))) {
+        return res.status(200).json({ transcript: transcriptFromMessages(readerMessages) })
+      }
+
+      const { messages: browserMessages, debug: browserDebug } = await extractPerplexityMessagesWithBrowser(url)
+      if (browserMessages.length > 0 && !isPerplexityCookiePolicyText(browserMessages.join('\n\n'))) {
+        return res.status(200).json({ transcript: transcriptFromMessages(browserMessages) })
+      }
+
+      const blockedBySecurity = readerDebug.readerSecurityChallenge || browserDebug.securityChallenge
+      return res.status(400).json({
+        error: blockedBySecurity
+          ? 'Perplexity blocked this link with a CAPTCHA/security verification page, so Prism could not import it automatically. Open the link in your browser and paste or upload the transcript instead.'
+          : 'Could not extract messages from this Perplexity link. The conversation may be private, deleted, or unavailable. Try pasting the transcript directly instead.',
+        debug: {
+          perplexityReaderExtraction: readerDebug,
+          perplexityBrowserExtraction: browserDebug,
+        },
+      })
+    }
+
+    if (isDeepSeek) {
+      const { messages: browserMessages, debug: browserDebug } = await extractDeepSeekMessagesWithBrowser(url)
+      if (browserMessages.length > 0) {
+        return res.status(200).json({ transcript: transcriptFromMessages(browserMessages) })
+      }
+
+      return res.status(400).json({
+        error: 'Could not extract messages from this DeepSeek link. The conversation may be private, deleted, or unavailable. Try pasting the transcript directly instead.',
+        debug: { deepseekBrowserExtraction: browserDebug },
       })
     }
 
@@ -852,6 +1670,16 @@ export default async function handler(req, res) {
         const { messages: browserMessages, debug: browserDebug } = await extractGeminiMessagesWithBrowser(url)
         messages = browserMessages
         debug.geminiBrowserExtraction = browserDebug
+      }
+    }
+
+    if (isGrok) {
+      messages = extractGrokMessagesFromHtml($)
+      debug.grokPageExtraction = {
+        finalUrl: response.url,
+        scriptCount: $('script').length,
+        candidateNodeCount: $('[data-testid*="message"], [data-testid*="prompt"], [data-testid*="response"], [class*="message"], [class*="prompt"], [class*="response"], [class*="prose"], [role="article"], article').length,
+        messageCount: messages.length,
       }
     }
 

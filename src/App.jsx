@@ -110,6 +110,277 @@ function rebalanceAllAiConversation(messages) {
   }))
 }
 
+function isPerplexityUiLine(line) {
+  const trimmed = line.trim()
+  return /^(Perplexity|New|Computer|Spaces|Artifacts|Customize|Connectors|Skills|Workflows|History|Discover|Library|Home|Sign In|Sign in|Sign up|Share|Rewrite|Sources?|Related|Ask follow-up|Follow-ups|Search|Show more|No pinned tasks|No pinned Spaces|No pinned artifacts|No recent threads|⌘K)$/i.test(trimmed) ||
+    /^(Answer|Model|Ask a follow-up|Instant answers at your fingertips|Continue with Google Continue with Apple|Continue with email|Single sign-on \(SSO\)|Close|Allow all Only necessary)$/i.test(trimmed) ||
+    /^\d+\s+sources?$/i.test(trimmed) ||
+    /^Completed\s+\d+\s+steps?$/i.test(trimmed) ||
+    /^Prepared using\s+/i.test(trimmed) ||
+    /^!?\[?Image\s+\d+/i.test(trimmed) ||
+    /^Viewing a shared thread/i.test(trimmed) ||
+    /^Your follow-ups will be private/i.test(trimmed) ||
+    /^By continuing, you agree to our/i.test(trimmed) ||
+    /^Title:\s*/i.test(trimmed) ||
+    /^Published Time:\s*/i.test(trimmed) ||
+    /^URL Source:\s*/i.test(trimmed) ||
+    /^Markdown Content:\s*/i.test(trimmed) ||
+    /^Cookie Policy$/i.test(trimmed) ||
+    /^We use cookies, pixels, SDKs, APIs/i.test(trimmed)
+}
+
+function cleanMarkdownText(text) {
+  return text
+    .split("\n")
+    .map(line => {
+      const trimmed = line.trim()
+      if (trimmed && !/[\s()]/.test(trimmed) && (/^[a-z]/.test(trimmed) || /\+\d/.test(trimmed))) return null
+
+      return trimmed
+        .replace(/^#+\s*/, "")
+        .replace(/^\[[^\]]*\]\([^)]+\)\s*/, "")
+        .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/^([*-])\s+/, "• ")
+        .replace(/^(\d+)\.\s{2,}/, "$1. ")
+        .replace(/\+\d+\b/g, "")
+        .replace(/([.!?,;]["”]?)([A-Z]?[a-z][a-zA-Z\d]*)$/, "$1")
+    })
+    .filter(line => line !== null)
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+}
+
+function repairPerplexityDisplayMessages(messages) {
+  const repaired = []
+  let skippedPerplexityMetadata = false
+
+  const appendCleanedAiText = (message, lines) => {
+    const cleaned = cleanMarkdownText(lines.filter(line => line && !isPerplexityUiLine(line)).join("\n"))
+    if (cleaned) repaired.push({ ...message, text: cleaned })
+  }
+
+  const appendQuestionAndAnswer = (message, lines) => {
+    const cleanedLines = lines
+      .filter(line => line && !isPerplexityUiLine(line))
+      .map(line => cleanMarkdownText(line))
+      .filter(Boolean)
+    const [question, ...answerLines] = cleanedLines
+    const answer = cleanMarkdownText(answerLines.join("\n"))
+
+    if (question) repaired.push({ role: "human", text: question })
+    if (answer) repaired.push({ ...message, text: answer })
+  }
+
+  for (const message of messages) {
+    const text = message.text.trim()
+    if (!text || isPerplexityUiLine(text)) {
+      if (message.role !== "ai") skippedPerplexityMetadata = true
+      continue
+    }
+
+    if (message.role !== "ai") {
+      repaired.push(message)
+      skippedPerplexityMetadata = false
+      continue
+    }
+
+    const lines = text.split("\n").map(line => line.trim())
+
+    if (skippedPerplexityMetadata) {
+      appendQuestionAndAnswer(message, lines)
+      skippedPerplexityMetadata = false
+      continue
+    }
+
+    skippedPerplexityMetadata = false
+
+    const imageIndices = lines
+      .map((line, index) => (/^!?\[?Image\s+\d+/i.test(line) ? index : -1))
+      .filter(index => index >= 0)
+
+    if (imageIndices.length === 0) {
+      appendCleanedAiText(message, lines)
+      continue
+    }
+
+    appendCleanedAiText(message, lines.slice(0, imageIndices[0]))
+
+    imageIndices.forEach((imageIndex, index) => {
+      const nextImageIndex = imageIndices[index + 1] ?? lines.length
+      appendQuestionAndAnswer(message, lines.slice(imageIndex + 1, nextImageIndex))
+    })
+  }
+
+  return repaired
+}
+
+function hasPerplexityTranscriptMarkers(transcript) {
+  return /^Markdown Content:\s*/im.test(transcript) ||
+    /^URL Source:\s*https?:\/\/(?:www\.)?perplexity\.ai/im.test(transcript) ||
+    /^Completed\s+\d+\s+steps?/im.test(transcript) ||
+    /^\d+\s+sources?$/im.test(transcript) ||
+    /^Viewing a shared thread/im.test(transcript) ||
+    /^Your follow-ups will be private/im.test(transcript) ||
+    /^Follow-ups$/im.test(transcript)
+}
+
+function parsePerplexityRawTranscript(transcript) {
+  if (!hasPerplexityTranscriptMarkers(transcript)) return []
+  if (new RegExp(`^(?:${CONVERSATION_SPEAKER_PATTERN})\\s*:`, "m").test(normalizeConversationSpeakerBoundaries(transcript))) return []
+
+  const allLines = String(transcript || "")
+    .split("\n")
+    .map(line => line.trim())
+    .filter(Boolean)
+
+  const cleanLine = line => cleanMarkdownText(line)
+  const isContentLine = line => {
+    const cleaned = cleanLine(line)
+    return cleaned && !/^!\[[^\]]*\]\([^)]+\)/.test(line.trim()) && !isPerplexityUiLine(line)
+  }
+
+  const stepIndices = allLines
+    .map((line, index) => (/^Completed\s+\d+\s+steps?$/i.test(line) ? index : -1))
+    .filter(index => index >= 0)
+  const sourceIndices = allLines
+    .map((line, index) => (/^\d+\s+sources?$/i.test(line) ? index : -1))
+    .filter(index => index >= 0)
+
+  const appendRawQuestionAndAnswer = (lines, targetMessages) => {
+    const contentLines = lines.filter(isContentLine).map(cleanLine)
+    const [question, ...answerLines] = contentLines
+    const answer = cleanMarkdownText(answerLines.join("\n"))
+
+    if (question) targetMessages.push({ role: "human", text: question })
+    if (answer) targetMessages.push({ role: "ai", text: answer })
+  }
+
+  if (sourceIndices.length > 0) {
+    const turns = []
+    const contentIndicesBetween = (startIndex, endIndex) => allLines
+      .map((line, index) => (index >= startIndex && index < endIndex && isContentLine(line) ? index : -1))
+      .filter(index => index >= 0)
+    const stepQuestionIndices = stepIndices
+      .map(stepIndex => {
+        for (let index = stepIndex - 1; index >= 0; index -= 1) {
+          if (isContentLine(allLines[index])) return index
+        }
+        return -1
+      })
+      .filter(index => index >= 0)
+    const appendIndexedQuestionAndAnswer = (order, questionIndex, answerIndices) => {
+      const question = cleanLine(allLines[questionIndex])
+      const answer = cleanMarkdownText(answerIndices.map(index => cleanLine(allLines[index])).join("\n"))
+
+      if (question) turns.push({ order: questionIndex, message: { role: "human", text: question } })
+      if (answer) turns.push({ order, message: { role: "ai", text: answer } })
+    }
+    const appendSegment = (startIndex, endIndex) => {
+      const indices = contentIndicesBetween(startIndex, endIndex)
+      if (indices.length < 2) return
+
+      let firstQuestionIndex = indices[0]
+      const firstQuestion = cleanLine(allLines[firstQuestionIndex])
+      const expandedQuestionIndex = indices.slice(1).find(index => {
+        const candidate = cleanLine(allLines[index])
+        const prefix = firstQuestion.replace(/\.\.\.$/, "").trim()
+        return firstQuestion.endsWith("...") && candidate.length > firstQuestion.length && candidate.startsWith(prefix)
+      })
+
+      if (expandedQuestionIndex !== undefined) firstQuestionIndex = expandedQuestionIndex
+
+      const question = cleanLine(allLines[firstQuestionIndex])
+      let lastQuestionIndex = firstQuestionIndex
+
+      for (const index of indices.slice(1)) {
+        if (cleanLine(allLines[index]) === question) lastQuestionIndex = index
+      }
+
+      appendIndexedQuestionAndAnswer(
+        lastQuestionIndex + 1,
+        firstQuestionIndex,
+        indices.filter(index => index > lastQuestionIndex)
+      )
+    }
+
+    appendSegment(0, sourceIndices[0])
+    sourceIndices.forEach((sourceIndex, index) => {
+      const nextSourceIndex = sourceIndices[index + 1] ?? allLines.length
+      const nextStepQuestionIndex = stepQuestionIndices.find(questionIndex =>
+        questionIndex > sourceIndex && questionIndex < nextSourceIndex
+      )
+      appendSegment(sourceIndex + 1, nextStepQuestionIndex ?? nextSourceIndex)
+    })
+    stepIndices.forEach((stepIndex, index) => {
+      const questionIndex = stepQuestionIndices[index]
+      if (questionIndex === undefined) return
+
+      const nextSourceIndex = sourceIndices.find(sourceIndex => sourceIndex > stepIndex) ?? allLines.length
+      appendIndexedQuestionAndAnswer(
+        stepIndex + 1,
+        questionIndex,
+        contentIndicesBetween(stepIndex + 1, nextSourceIndex)
+      )
+    })
+
+    return turns.sort((a, b) => a.order - b.order).map(turn => turn.message)
+  }
+
+  if (stepIndices.length === 0) {
+    const imageIndices = allLines
+      .map((line, index) => (/^!?\[?Image\s+\d+/i.test(line) ? index : -1))
+      .filter(index => index >= 0)
+    const messages = []
+
+    if (imageIndices.length === 0) {
+      appendRawQuestionAndAnswer(allLines, messages)
+      return messages
+    }
+
+    appendRawQuestionAndAnswer(allLines.slice(0, imageIndices[0]), messages)
+    imageIndices.forEach((imageIndex, index) => {
+      const nextImageIndex = imageIndices[index + 1] ?? allLines.length
+      appendRawQuestionAndAnswer(allLines.slice(imageIndex + 1, nextImageIndex), messages)
+    })
+    return messages
+  }
+
+  const messages = []
+
+  stepIndices.forEach((stepIndex, index) => {
+    let questionIndex = -1
+
+    for (let lineIndex = stepIndex - 1; lineIndex >= 0; lineIndex -= 1) {
+      if (isContentLine(allLines[lineIndex])) {
+        questionIndex = lineIndex
+        break
+      }
+    }
+
+    if (questionIndex < 0) return
+
+    const nextStepIndex = stepIndices[index + 1] ?? allLines.length
+    let endIndex = nextStepIndex
+
+    for (let lineIndex = stepIndex + 1; lineIndex < nextStepIndex; lineIndex += 1) {
+      if (/^(Follow-ups|Viewing a shared thread|Search)$/i.test(allLines[lineIndex])) {
+        endIndex = lineIndex
+        break
+      }
+    }
+
+    const question = cleanLine(allLines[questionIndex])
+    const answer = cleanMarkdownText(allLines.slice(stepIndex + 1, endIndex).filter(isContentLine).map(cleanLine).join("\n"))
+
+    if (question) messages.push({ role: "human", text: question })
+    if (answer) messages.push({ role: "ai", text: answer })
+  })
+
+  return messages
+}
+
 function isConversationDateSeparator(text) {
   const normalized = text.trim()
   return /^(today|yesterday)$/i.test(normalized) ||
@@ -123,7 +394,7 @@ function stripLeadingConversationLabels(text) {
 
   while (matched) {
     matched = false
-    cleaned = cleaned.replace(new RegExp(`^${CONVERSATION_SPEAKER_PATTERN}\\s*:\\s*`, "i"), () => {
+    cleaned = cleaned.replace(new RegExp(`^(?:${CONVERSATION_SPEAKER_PATTERN})\\s*:\\s*`, "i"), () => {
       matched = true
       return ""
     })
@@ -141,24 +412,32 @@ function cleanConversationMessageText(text) {
   return isConversationDateSeparator(cleaned) ? "" : cleaned
 }
 
-const CONVERSATION_SPEAKER_PATTERN = "(Human|User|You|Claude|ChatGPT|Gemini|Meta AI|Assistant|AI)"
+const CONVERSATION_SPEAKER_PATTERN = "Human|User|You|Claude|ChatGPT|Gemini|Meta AI|Perplexity|Grok|DeepSeek|Kimi AI|Kimi|Assistant|AI"
+
+function normalizeConversationSpeakerBoundaries(transcript) {
+  return String(transcript || '')
+    .replace(new RegExp(`(^|\\n)\\s*(${CONVERSATION_SPEAKER_PATTERN})\\s*:`, "g"), "$1$2:")
+    .replace(new RegExp(`([^\\n])\\s+((?:${CONVERSATION_SPEAKER_PATTERN})\\s*:)`, "g"), "$1\n$2")
+}
 
 function parseSpeakerLabelledTranscript(transcript) {
-  const turns = transcript
-    .split(new RegExp(`(?=^${CONVERSATION_SPEAKER_PATTERN}\\s*:)`, "gm"))
+  const normalizedTranscript = normalizeConversationSpeakerBoundaries(transcript)
+  const turns = normalizedTranscript
+    .split(new RegExp(`(?=^(?:${CONVERSATION_SPEAKER_PATTERN})\\s*:)`, "gm"))
     .map(turn => turn.trim())
     .filter(Boolean)
 
   return turns.flatMap(turn => {
-    const match = turn.match(new RegExp(`^${CONVERSATION_SPEAKER_PATTERN}\\s*:\\s*([\\s\\S]*)$`))
+    const match = turn.match(new RegExp(`^(${CONVERSATION_SPEAKER_PATTERN})\\s*:\\s*([\\s\\S]*)$`))
     if (!match) return []
 
     const speaker = match[1]
     const rawBody = match[2].trim()
-    const nestedTurns = rawBody.split(new RegExp(`(?=^${CONVERSATION_SPEAKER_PATTERN}\\s*:)`, "gm"))
+    const nestedTurns = normalizeConversationSpeakerBoundaries(rawBody)
+      .split(new RegExp(`(?=^(?:${CONVERSATION_SPEAKER_PATTERN})\\s*:)`, "gm"))
       .map(turn => turn.trim())
       .filter(Boolean)
-    const innerMatch = rawBody.match(new RegExp(`^${CONVERSATION_SPEAKER_PATTERN}\\s*:`))
+    const innerMatch = normalizeConversationSpeakerBoundaries(rawBody).match(new RegExp(`^(${CONVERSATION_SPEAKER_PATTERN})\\s*:`))
 
     if (innerMatch && (nestedTurns.length > 1 || innerMatch[1] !== speaker)) {
       return parseSpeakerLabelledTranscript(rawBody)
@@ -186,8 +465,13 @@ function ConversationModal({ transcript, onClose }) {
 
   const messages = []
 
-  // Speaker-labelled format: "User:" / "Claude:" / "ChatGPT:" / "Gemini:" / "Meta AI:" etc
-  if (new RegExp(`^${CONVERSATION_SPEAKER_PATTERN}\\s*:`, "m").test(transcript)) {
+  const perplexityMessages = parsePerplexityRawTranscript(transcript)
+
+  if (perplexityMessages.length > 0) {
+    messages.push(...perplexityMessages)
+  }
+  // Speaker-labelled format: "User:" / "Claude:" / "ChatGPT:" / "Gemini:" / "Meta AI:" / "Perplexity:" etc
+  else if (new RegExp(`^(?:${CONVERSATION_SPEAKER_PATTERN})\\s*:`, "m").test(normalizeConversationSpeakerBoundaries(transcript))) {
     messages.push(...parseSpeakerLabelledTranscript(transcript))
   }
   // Claude format: "Claude responded:" and "You said:"
@@ -213,7 +497,7 @@ function ConversationModal({ transcript, onClose }) {
     })
   }
 
-  const displayMessages = rebalanceAllAiConversation(dedupeConversationMessages(messages))
+  const displayMessages = rebalanceAllAiConversation(dedupeConversationMessages(repairPerplexityDisplayMessages(messages)))
 
   return (
     <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
@@ -578,9 +862,12 @@ function contentPartsToText(content) {
 }
 
 function roleLabel(role) {
-  if (role === "user" || role === "human") return "User"
-  if (role === "assistant" || role === "ai" || role === "system") return role === "system" ? "System" : "ChatGPT"
-  return role ? role.charAt(0).toUpperCase() + role.slice(1) : "Message"
+  const normalizedRole = String(role || "").toLowerCase()
+  if (normalizedRole === "user" || normalizedRole === "human") return "User"
+  if (normalizedRole === "assistant" || normalizedRole === "ai" || normalizedRole === "system") return normalizedRole === "system" ? "System" : "ChatGPT"
+  if (normalizedRole === "grok" || normalizedRole === "xai") return "Grok"
+  if (normalizedRole === "deepseek") return "DeepSeek"
+  return role ? String(role).charAt(0).toUpperCase() + String(role).slice(1) : "Message"
 }
 
 function extractMessagesFromJson(value) {
@@ -705,6 +992,12 @@ function formatFetchChatDebug(debug) {
   const geminiBrowserExtraction = debug.geminiBrowserExtraction
   const metaPageExtraction = debug.metaPageExtraction
   const metaBrowserExtraction = debug.metaBrowserExtraction
+  const perplexityReaderExtraction = debug.perplexityReaderExtraction
+  const perplexityBrowserExtraction = debug.perplexityBrowserExtraction
+  const grokShare = debug.grokShare
+  const grokPageExtraction = debug.grokPageExtraction
+  const deepseekPageExtraction = debug.deepseekPageExtraction
+  const deepseekBrowserExtraction = debug.deepseekBrowserExtraction
 
   if (share?.urlType) details.push(`URL type: ${share.urlType}`)
   if (share?.detail) details.push(share.detail)
@@ -750,6 +1043,43 @@ function formatFetchChatDebug(debug) {
     if (metaBrowserExtraction.pageUnavailable) details.push("Meta page unavailable")
     details.push(`Browser candidates: ${metaBrowserExtraction.browserCandidateNodeCount}`)
     details.push(`Browser messages: ${metaBrowserExtraction.browserMessageCount}`)
+  }
+  if (perplexityReaderExtraction) {
+    details.push(`Perplexity reader: ${perplexityReaderExtraction.readerStatus}`)
+    if (perplexityReaderExtraction.readerSecurityChallenge) details.push("Perplexity reader blocked by security verification")
+    details.push(`Perplexity reader text: ${perplexityReaderExtraction.readerTextLength}`)
+    details.push(`Perplexity reader messages: ${perplexityReaderExtraction.readerMessageCount}`)
+  }
+  if (perplexityBrowserExtraction) {
+    if (perplexityBrowserExtraction.finalUrl) details.push(`Browser final URL: ${perplexityBrowserExtraction.finalUrl}`)
+    if (perplexityBrowserExtraction.pageUnavailable) details.push("Perplexity page unavailable")
+    if (perplexityBrowserExtraction.securityChallenge) details.push("Perplexity browser blocked by CAPTCHA/security verification")
+    details.push(`Perplexity candidates: ${perplexityBrowserExtraction.browserCandidateNodeCount}`)
+    details.push(`Perplexity messages: ${perplexityBrowserExtraction.browserMessageCount}`)
+  }
+  if (grokShare) {
+    if (grokShare.urlType) details.push(`Grok URL type: ${grokShare.urlType}`)
+    if (grokShare.detail) details.push(grokShare.detail)
+    if (grokShare.shareEndpointStatus) details.push(`Grok share endpoint: ${grokShare.shareEndpointStatus}`)
+    if (grokShare.topLevelKeys?.length) details.push(`Grok response keys: ${grokShare.topLevelKeys.join(", ")}`)
+    if (grokShare.messageCount !== undefined) details.push(`Grok messages: ${grokShare.messageCount}`)
+  }
+  if (grokPageExtraction) {
+    if (grokPageExtraction.finalUrl) details.push(`Grok final URL: ${grokPageExtraction.finalUrl}`)
+    details.push(`Grok candidates: ${grokPageExtraction.candidateNodeCount}`)
+    details.push(`Grok page messages: ${grokPageExtraction.messageCount}`)
+  }
+  if (deepseekPageExtraction) {
+    if (deepseekPageExtraction.finalUrl) details.push(`DeepSeek final URL: ${deepseekPageExtraction.finalUrl}`)
+    details.push(`DeepSeek candidates: ${deepseekPageExtraction.candidateNodeCount}`)
+    details.push(`DeepSeek page messages: ${deepseekPageExtraction.messageCount}`)
+  }
+  if (deepseekBrowserExtraction) {
+    if (deepseekBrowserExtraction.finalUrl) details.push(`DeepSeek browser final URL: ${deepseekBrowserExtraction.finalUrl}`)
+    if (deepseekBrowserExtraction.pageUnavailable) details.push("DeepSeek page unavailable")
+    details.push(`DeepSeek browser candidates: ${deepseekBrowserExtraction.browserCandidateNodeCount}`)
+    if (deepseekBrowserExtraction.browserAmbiguousRoleCount !== undefined) details.push(`DeepSeek ambiguous roles: ${deepseekBrowserExtraction.browserAmbiguousRoleCount}`)
+    details.push(`DeepSeek browser messages: ${deepseekBrowserExtraction.browserMessageCount}`)
   }
 
   return details.length ? `\n\nDebug: ${details.join(" · ")}` : ""
@@ -1203,7 +1533,7 @@ export default function App() {
                     setInput(e.target.value)
                     setInputSource({ type: "paste", fileName: "" })
                   }}
-                  placeholder={"Paste your AI chat transcript here...\n\nYou can also paste a Claude.ai or ChatGPT share link, or upload txt, rtf, docx, sdoc, json, md, or doc."}
+                  placeholder={"Paste your AI chat transcript here...\n\nYou can also paste a Claude.ai, ChatGPT, Gemini, Meta AI, Perplexity, Grok, or DeepSeek share link, or upload txt, rtf, docx, sdoc, json, md, or doc."}
                 />
               )}
 
