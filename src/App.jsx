@@ -455,7 +455,7 @@ function parseSpeakerLabelledTranscript(transcript) {
   })
 }
 
-function ConversationModal({ transcript, onClose }) {
+function ConversationModal({ transcript, timestamps = [], onClose }) {
   useEffect(() => {
     const handleKey = (e) => { if (e.key === "Escape") onClose() }
     document.addEventListener("keydown", handleKey)
@@ -499,6 +499,7 @@ function ConversationModal({ transcript, onClose }) {
   }
 
   const displayMessages = rebalanceAllAiConversation(dedupeConversationMessages(repairPerplexityDisplayMessages(messages)))
+  const visibleTimestamps = [...new Set(timestamps.filter(Boolean))]
 
   return (
     <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
@@ -509,6 +510,16 @@ function ConversationModal({ transcript, onClose }) {
         </div>
 
         <div className="modal-body">
+          {visibleTimestamps.length > 0 && (
+            <div className="conversation-time-stamps">
+              {visibleTimestamps.map((timestamp, index) => (
+                <span key={`${timestamp}-${index}`} className="conversation-time-stamp">
+                  {visibleTimestamps.length > 1 ? `Part ${index + 1} · ` : ""}
+                  {formatHistoryTimestamp(timestamp)}
+                </span>
+              ))}
+            </div>
+          )}
           {displayMessages.length > 0 ? displayMessages.map((msg, i) => (
             <div key={i} className={msg.role === "human" ? "msg-row-human" : "msg-row-ai"}>
               <div className={`msg-bubble ${msg.role === "human" ? "msg-bubble-human" : "msg-bubble-ai"}`}>
@@ -527,6 +538,109 @@ function ConversationModal({ transcript, onClose }) {
           <button className="btn-ghost" onClick={onClose}>Close</button>
         </div>
       </div>
+    </div>
+  )
+}
+
+function ChatLinkCard({ url, host, copied, order, compact = false, onOpen, onCopy, onRemove, onViewConversation }) {
+  return (
+    <div
+      className={`chat-link-card ${compact ? "chat-link-card-compact" : ""}`}
+      title="Open chat link"
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          onOpen()
+        }
+      }}
+    >
+      {onRemove && (
+        <button
+          className="uploaded-file-close"
+          onClick={(e) => {
+            e.stopPropagation()
+            onRemove()
+          }}
+          type="button"
+          aria-label="Remove chat link"
+          title="Remove chat link"
+        >
+          ×
+        </button>
+      )}
+      <div className="chat-link-topline">
+        <div className="chat-link-icon" aria-hidden="true">URL</div>
+        {order !== undefined && <div className="chat-link-order">#{order}</div>}
+      </div>
+      <div className="chat-link-title">{compact ? "Original chat link" : "Chat link"}</div>
+      <div className="chat-link-host">{host}</div>
+      <div className="chat-link-url">{url}</div>
+      <button
+        className="chat-link-copy"
+        onClick={onCopy}
+        type="button"
+        aria-label="Copy link address"
+        title="Copy link address"
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </svg>
+        <span>{copied ? "Copied" : "Copy link"}</span>
+      </button>
+      {onViewConversation && (
+        <button
+          className="chat-link-view"
+          onClick={(e) => {
+            e.stopPropagation()
+            onViewConversation()
+          }}
+          type="button"
+          aria-label="View imported conversation"
+          title="View imported conversation"
+        >
+          View chat
+        </button>
+      )}
+    </div>
+  )
+}
+
+function TextAttachmentCard({ text, order, timestamp, onViewConversation }) {
+  return (
+    <div className="chat-text-card">
+      <div className="chat-link-topline">
+        <div className="chat-text-icon" aria-hidden="true">TXT</div>
+        {order !== undefined && <div className="chat-link-order">#{order}</div>}
+      </div>
+      <div className="chat-link-title">Text addition</div>
+      {timestamp && <div className="chat-text-time">{formatHistoryTimestamp(timestamp)}</div>}
+      <div className="chat-text-preview">{text}</div>
+      {onViewConversation && (
+        <button
+          className="chat-link-view"
+          onClick={(e) => {
+            e.stopPropagation()
+            onViewConversation()
+          }}
+          type="button"
+          aria-label="View conversation"
+          title="View conversation"
+        >
+          View chat
+        </button>
+      )}
     </div>
   )
 }
@@ -851,6 +965,63 @@ function getUrlHost(value) {
   }
 }
 
+function parseConversationSourceAttachments(value) {
+  if (!value) return []
+  const trimmed = String(value).trim()
+
+  try {
+    const parsed = JSON.parse(trimmed)
+    if (Array.isArray(parsed)) {
+      return parsed.flatMap(item => {
+        if (typeof item === "string" && isUrl(item)) return [{ type: "link", url: item }]
+        if (item?.type === "link" && typeof item.url === "string" && isUrl(item.url)) {
+          return [{ type: "link", url: item.url }]
+        }
+        if (item?.type === "text" && typeof item.text === "string" && item.text.trim()) {
+          return [{
+            type: "text",
+            text: normalizeImportedText(item.text),
+            createdAt: typeof item.createdAt === "string" ? item.createdAt : "",
+          }]
+        }
+        return []
+      })
+    }
+  } catch {
+    // Older saved conversations store a single raw URL.
+  }
+
+  return isUrl(trimmed) ? [{ type: "link", url: trimmed }] : []
+}
+
+function serializeConversationSourceAttachments(attachments) {
+  const seenLinks = new Set()
+  const normalizedAttachments = attachments.flatMap(item => {
+    if (item?.type === "link" && item.url && isUrl(item.url)) {
+      if (seenLinks.has(item.url)) return []
+      seenLinks.add(item.url)
+      return [{ type: "link", url: item.url }]
+    }
+
+    if (item?.type === "text" && item.text?.trim()) {
+      return [{
+        type: "text",
+        text: normalizeImportedText(item.text),
+        createdAt: item.createdAt || "",
+      }]
+    }
+
+    return []
+  })
+
+  if (normalizedAttachments.length === 0) return null
+  if (normalizedAttachments.length === 1 && normalizedAttachments[0].type === "link") {
+    return normalizedAttachments[0].url
+  }
+
+  return JSON.stringify(normalizedAttachments)
+}
+
 function normalizeImportedText(text) {
   return text
     .replace(/\r\n?/g, "\n")
@@ -1145,6 +1316,7 @@ export default function App() {
   const [loadingMessage, setLoadingMessage] = useState("")
   const [transcript, setTranscript] = useState("")
   const [modalSource, setModalSource] = useState("")
+  const [modalTimestamps, setModalTimestamps] = useState([])
   const [modalOpen, setModalOpen] = useState(false)
   const [inputCollapsed, setInputCollapsed] = useState(false)
   const [inputCollapseEnabled, setInputCollapseEnabled] = useState(false)
@@ -1206,6 +1378,13 @@ export default function App() {
       note.title.toLowerCase().includes(search.toLowerCase()) ||
       note.content.toLowerCase().includes(search.toLowerCase())
   )
+  const noteBatchTimestamps = [...new Set(notes.map(note => note.createdAt).filter(Boolean))]
+
+  function openConversationModal(source, timestamps = []) {
+    setModalSource(source)
+    setModalTimestamps(timestamps)
+    setModalOpen(true)
+  }
 
   async function handleRefract() {
     if (!input.trim()) return
@@ -1227,19 +1406,13 @@ export default function App() {
       let text = input.trim()
       let sourceType = inputSource.type === "file" ? "file" : "paste"
       let sourceUrl = sourceType === "file" ? inputSource.fileName : null
-      const shouldPreserveExistingSource = Boolean(
-        continuingConversationId &&
-        existingConversation &&
-        sourceType === "paste" &&
-        !isUrl(text)
-      )
+      const shouldPreserveExistingSource = Boolean(continuingConversationId && existingConversation)
+      const sourceAttachments = shouldPreserveExistingSource
+        ? parseConversationSourceAttachments(existingConversation.source_url)
+        : []
+      const inputWasUrl = sourceType !== "file" && isUrl(text)
 
-      if (shouldPreserveExistingSource) {
-        sourceType = existingConversation.source_type || "paste"
-        sourceUrl = existingConversation.source_url || null
-      }
-
-      if (sourceType !== "file" && isUrl(text)) {
+      if (inputWasUrl) {
         sourceType = "url"
         sourceUrl = text
         setLoadingMessage("Fetching conversation...")
@@ -1262,8 +1435,19 @@ export default function App() {
         const continued = prepareContinuedTranscript(transcript, text)
         text = continued.transcript
         textToRefract = continued.refractText
-        setInput(text)
+        setInput(existingConversation?.source_type === "url" ? "" : text)
         setInputSource({ type: "paste", fileName: "" })
+      }
+
+      if (shouldPreserveExistingSource) {
+        if (inputWasUrl && sourceUrl) {
+          sourceAttachments.push({ type: "link", url: sourceUrl })
+        } else if (textToRefract) {
+          sourceAttachments.push({ type: "text", text: textToRefract, createdAt: new Date().toISOString() })
+        }
+
+        sourceUrl = serializeConversationSourceAttachments(sourceAttachments) || existingConversation.source_url || sourceUrl
+        sourceType = sourceAttachments.some(item => item.type === "link") ? "url" : existingConversation.source_type || sourceType
       }
 
       setTranscript(text)
@@ -1395,7 +1579,7 @@ export default function App() {
 
       setActiveConversationId(conversation.id)
       setTranscript(conversation.transcript)
-      setInput(conversation.transcript)
+      setInput(conversation.source_type === "url" ? "" : conversation.transcript)
       setNotes(restoredNotes)
       setNoteColors(restoredColors)
       setSearch("")
@@ -1443,15 +1627,36 @@ export default function App() {
   const importedFileName = inputSource.type === "file" ? inputSource.fileName : ""
   const importedFileExtension = importedFileName ? getFileExtension(importedFileName).toUpperCase() : ""
   const importedFileLineCount = importedFileName && input ? input.split("\n").filter(line => line.trim()).length : 0
-  const importedLinkUrl = !importedFileName && inputIsUrl ? input.trim() : ""
+  const importedLinkUrl = !activeConversationId && !importedFileName && inputIsUrl ? input.trim() : ""
   const importedLinkHost = importedLinkUrl ? getUrlHost(importedLinkUrl) : ""
+  const continuationLinkUrl = activeConversationId && !importedFileName && inputIsUrl ? input.trim() : ""
+  const activeConversation = activeConversationId
+    ? conversations.find(conversation => conversation.id === activeConversationId)
+    : null
+  const activeSourceAttachments = activeConversation
+    ? parseConversationSourceAttachments(activeConversation.source_url)
+    : []
+  const activeImportedLinkUrls = activeSourceAttachments
+    .filter(item => item.type === "link")
+    .map(item => item.url)
+  const activeImportedLinkUrl = activeImportedLinkUrls[0] || ""
+  const visibleContinuationLinkUrl = continuationLinkUrl && !activeImportedLinkUrls.includes(continuationLinkUrl)
+    ? continuationLinkUrl
+    : ""
+  const visibleContinuationLinkHost = visibleContinuationLinkUrl ? getUrlHost(visibleContinuationLinkUrl) : ""
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
+  const inputPlaceholder = activeImportedLinkUrl
+    ? "Add more text or paste another chat link..."
+    : "Paste your AI chat transcript here...\n\nYou can also paste a Claude.ai, ChatGPT, Gemini, Meta AI, Perplexity, Grok, or DeepSeek share link, or upload txt, rtf, docx, sdoc, json, md, or doc."
+  const inputDisplayValue = continuationLinkUrl ? "" : input
+  const showCompactAddMoreField = Boolean(activeImportedLinkUrl || importedLinkUrl || continuationLinkUrl)
 
   return (
     <div className="app">
       {modalOpen && (
         <ConversationModal
           transcript={modalSource}
+          timestamps={modalTimestamps}
           onClose={() => setModalOpen(false)}
         />
       )}
@@ -1463,7 +1668,7 @@ export default function App() {
         </div>
         <div className="nav-actions">
           {transcript && (
-            <button className="btn-ghost" onClick={() => { setModalSource(transcript); setModalOpen(true) }}>
+            <button className="btn-ghost" onClick={() => openConversationModal(transcript, noteBatchTimestamps)}>
               View conversation
             </button>
           )}
@@ -1511,12 +1716,18 @@ export default function App() {
         </div>
 
         <div className={`input-box ${pasteBoxCollapsed ? "input-box-collapsed" : ""}`}>
-          <div className="input-header">
+          <div
+            className={`input-header ${pasteBoxCollapsed ? "input-header-expandable" : ""}`}
+            onClick={pasteBoxCollapsed ? () => setInputCollapsed(false) : undefined}
+          >
             <span className="input-label">
-              {importedLinkUrl ? "Chat link" : importedFileName ? "Uploaded file" : "Paste transcript"}
+              {continuationLinkUrl ? "Chat link + transcript" : activeImportedLinkUrl ? "Imported link + transcript" : importedLinkUrl ? "Chat link" : importedFileName ? "Uploaded file" : "Paste transcript"}
             </span>
             <div className="input-header-actions">
-              {importedLinkUrl && (
+              {activeImportedLinkUrl && (
+                <span className="input-link-badge">Original link attached</span>
+              )}
+              {(importedLinkUrl || continuationLinkUrl) && (
                 <span className="input-link-badge">Will fetch automatically</span>
               )}
               {importedFileName && (
@@ -1525,7 +1736,10 @@ export default function App() {
               {inputCollapseEnabled && (
                 <button
                   className="input-collapse-button"
-                  onClick={() => setInputCollapsed(prev => !prev)}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setInputCollapsed(prev => !prev)
+                  }}
                   aria-expanded={!pasteBoxCollapsed}
                   aria-label={pasteBoxCollapsed ? "Expand paste transcript box" : "Collapse paste transcript box"}
                   title={pasteBoxCollapsed ? "Expand paste transcript box" : "Collapse paste transcript box"}
@@ -1538,6 +1752,44 @@ export default function App() {
 
           {!pasteBoxCollapsed && (
             <>
+              {!importedFileName && (activeSourceAttachments.length > 0 || visibleContinuationLinkUrl) && (
+                <div className="uploaded-file-preview input-attachment-preview input-link-attachments">
+                  {activeSourceAttachments.map((attachment, attachmentIndex) => (
+                    attachment.type === "link" ? (
+                      <ChatLinkCard
+                        key={`${attachment.type}-${attachment.url}`}
+                        url={attachment.url}
+                        host={getUrlHost(attachment.url)}
+                        copied={copiedLinkAddress}
+                        order={attachmentIndex + 1}
+                        onOpen={() => handleOpenImportedLink(attachment.url)}
+                        onCopy={(e) => handleCopyImportedLinkAddress(e, attachment.url)}
+                        onViewConversation={attachmentIndex === 0 ? () => openConversationModal(transcript, noteBatchTimestamps) : undefined}
+                      />
+                    ) : (
+                      <TextAttachmentCard
+                        key={`${attachment.type}-${attachment.createdAt || attachmentIndex}`}
+                        text={attachment.text}
+                        timestamp={attachment.createdAt}
+                        order={attachmentIndex + 1}
+                        onViewConversation={() => openConversationModal(transcript, noteBatchTimestamps)}
+                      />
+                    )
+                  ))}
+                  {visibleContinuationLinkUrl && (
+                    <ChatLinkCard
+                      url={visibleContinuationLinkUrl}
+                      host={visibleContinuationLinkHost}
+                      copied={copiedLinkAddress}
+                      order={activeSourceAttachments.length + 1}
+                      onOpen={() => handleOpenImportedLink(visibleContinuationLinkUrl)}
+                      onCopy={(e) => handleCopyImportedLinkAddress(e, visibleContinuationLinkUrl)}
+                      onRemove={() => setInput("")}
+                    />
+                  )}
+                </div>
+              )}
+
               {importedFileName ? (
                 <div className="uploaded-file-preview">
                   <div className="uploaded-file-card" title={importedFileName}>
@@ -1559,67 +1811,31 @@ export default function App() {
                 </div>
               ) : importedLinkUrl ? (
                 <div className="uploaded-file-preview">
-                  <div
-                    className="chat-link-card"
-                    title="Open chat link"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => handleOpenImportedLink(importedLinkUrl)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault()
-                        handleOpenImportedLink(importedLinkUrl)
-                      }
-                    }}
-                  >
-                    <button
-                      className="uploaded-file-close"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleClearInputSource()
-                      }}
-                      type="button"
-                      aria-label="Remove chat link"
-                      title="Remove chat link"
-                    >
-                      ×
-                    </button>
-                    <div className="chat-link-icon" aria-hidden="true">URL</div>
-                    <div className="chat-link-title">Chat link</div>
-                    <div className="chat-link-host">{importedLinkHost}</div>
-                    <div className="chat-link-url">{importedLinkUrl}</div>
-                    <button
-                      className="chat-link-copy"
-                      onClick={(e) => handleCopyImportedLinkAddress(e, importedLinkUrl)}
-                      type="button"
-                      aria-label="Copy link address"
-                      title="Copy link address"
-                    >
-                      <svg
-                        aria-hidden="true"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <rect x="9" y="9" width="11" height="11" rx="2" />
-                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                      </svg>
-                      <span>{copiedLinkAddress ? "Copied" : "Copy link"}</span>
-                    </button>
-                  </div>
+                  <ChatLinkCard
+                    url={importedLinkUrl}
+                    host={importedLinkHost}
+                    copied={copiedLinkAddress}
+                    order={1}
+                    onOpen={() => handleOpenImportedLink(importedLinkUrl)}
+                    onCopy={(e) => handleCopyImportedLinkAddress(e, importedLinkUrl)}
+                    onRemove={handleClearInputSource}
+                  />
                 </div>
-              ) : (
+              ) : null}
+
+              {importedLinkUrl && (
+                <div className="input-add-more-line">Add more text or paste another chat link...</div>
+              )}
+
+              {!importedFileName && !importedLinkUrl && (
                 <textarea
-                  className="input-textarea"
-                  value={input}
+                  className={`input-textarea ${showCompactAddMoreField ? "input-textarea-compact" : ""}`}
+                  value={inputDisplayValue}
                   onChange={(e) => {
                     setInput(e.target.value)
                     setInputSource({ type: "paste", fileName: "" })
                   }}
-                  placeholder={"Paste your AI chat transcript here...\n\nYou can also paste a Claude.ai, ChatGPT, Gemini, Meta AI, Perplexity, Grok, or DeepSeek share link, or upload txt, rtf, docx, sdoc, json, md, or doc."}
+                  placeholder={inputPlaceholder}
                 />
               )}
 
@@ -1702,7 +1918,7 @@ export default function App() {
                     source={note.source}
                     colorIndex={noteColors[index] !== undefined ? noteColors[index] : index}
                     onColorChange={(colorIndex) => setNoteColors(prev => ({ ...prev, [index]: colorIndex }))}
-                    onViewConversation={(source) => { setModalSource(source); setModalOpen(true) }}
+                    onViewConversation={(source) => openConversationModal(source, note.createdAt ? [note.createdAt] : [])}
                   />
                 </Fragment>
               ))}
