@@ -134,11 +134,104 @@ export async function saveConversationWithCards({ transcript, notes, noteColors,
   return conversation
 }
 
+export async function updateConversationWithCards({ id, transcript, notes, noteColors, sourceType, sourceUrl }) {
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const { data: conversation, error: conversationError } = await supabase
+    .from("conversations")
+    .update({
+      title: titleFromNotes(notes),
+      source_type: sourceType,
+      source_url: sourceUrl,
+      transcript,
+    })
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select("*")
+    .single()
+
+  if (conversationError) throw conversationError
+
+  const { error: deleteCardsError } = await supabase
+    .from("topic_cards")
+    .delete()
+    .eq("conversation_id", id)
+    .eq("user_id", user.id)
+
+  if (deleteCardsError) throw deleteCardsError
+
+  if (notes.length > 0) {
+    const rows = notes.map((note, i) => ({
+      user_id: user.id,
+      conversation_id: conversation.id,
+      title: note.title,
+      content: note.content,
+      source: note.source ?? "",
+      color_index: noteColors[i] ?? i,
+      position: i,
+    }))
+
+    const { error: cardsError } = await supabase.from("topic_cards").insert(rows)
+    if (cardsError) throw cardsError
+  }
+
+  return conversation
+}
+
+export async function appendConversationWithCards({ id, transcript, notes, noteColors, sourceType, sourceUrl }) {
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const { data: conversation, error: conversationError } = await supabase
+    .from("conversations")
+    .update({
+      source_type: sourceType,
+      source_url: sourceUrl,
+      transcript,
+    })
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select("*")
+    .single()
+
+  if (conversationError) throw conversationError
+
+  const { data: existingCards, error: countCardsError } = await supabase
+    .from("topic_cards")
+    .select("position")
+    .eq("conversation_id", id)
+    .eq("user_id", user.id)
+    .order("position", { ascending: false })
+    .limit(1)
+
+  if (countCardsError) throw countCardsError
+
+  const startPosition = (existingCards?.[0]?.position ?? -1) + 1
+
+  if (notes.length > 0) {
+    const rows = notes.map((note, i) => ({
+      user_id: user.id,
+      conversation_id: conversation.id,
+      title: note.title,
+      content: note.content,
+      source: note.source ?? "",
+      color_index: noteColors[i] ?? startPosition + i,
+      position: startPosition + i,
+    }))
+
+    const { error: cardsError } = await supabase.from("topic_cards").insert(rows)
+    if (cardsError) throw cardsError
+  }
+
+  return conversation
+}
+
 export async function loadConversations() {
   const { data, error } = await supabase
     .from("conversations")
     .select("id, title, source_type, source_url, created_at, updated_at")
-    .order("created_at", { ascending: false })
+    .order("updated_at", { ascending: false })
 
   if (error) throw error
   return data ?? []

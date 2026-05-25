@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react"
+import { Fragment, useState, useEffect, useRef } from "react"
 import prismLogo from "../assets/Prism_white.png"
 import { refract } from "./lib/refract"
 import {
@@ -7,6 +7,7 @@ import {
   signInWithPassword,
   loadProfile,
   saveConversationWithCards,
+  appendConversationWithCards,
   loadConversations,
   loadConversation,
   deleteConversation,
@@ -695,6 +696,23 @@ function formatHistoryTimestamp(value) {
   }).format(new Date(value))
 }
 
+function noteBatchKey(note) {
+  return note.createdAt || ""
+}
+
+function shouldShowNoteBatchDivider(items, currentIndex) {
+  if (currentIndex === 0) return false
+
+  const currentKey = noteBatchKey(items[currentIndex].note)
+  const previousKey = noteBatchKey(items[currentIndex - 1].note)
+
+  return Boolean(currentKey && currentKey !== previousKey)
+}
+
+function shouldShowNoteBatchStart(items, currentIndex) {
+  return currentIndex === 0 && Boolean(noteBatchKey(items[currentIndex]?.note))
+}
+
 function HistoryPanel({
   user,
   profile,
@@ -775,7 +793,7 @@ function HistoryPanel({
                   <span className="history-item-title">{conversation.title}</span>
                   <span className="history-item-meta">
                     {conversation.source_type === "url" ? "Imported link" : conversation.source_type === "file" ? "Uploaded file" : "Pasted chat"} ·{" "}
-                    {formatHistoryTimestamp(conversation.created_at)}
+                    {formatHistoryTimestamp(conversation.updated_at || conversation.created_at)}
                   </span>
                 </button>
                 <button
@@ -838,6 +856,38 @@ function normalizeImportedText(text) {
     .replace(/\r\n?/g, "\n")
     .replace(/\n{4,}/g, "\n\n\n")
     .trim()
+}
+
+function normalizeTranscriptForComparison(text) {
+  return normalizeImportedText(text).replace(/\s+/g, " ").trim()
+}
+
+function prepareContinuedTranscript(existingTranscript, nextText) {
+  const existing = normalizeImportedText(existingTranscript)
+  const next = normalizeImportedText(nextText)
+  if (!existing) return { transcript: next, refractText: next }
+  if (!next) return { transcript: existing, refractText: existing }
+
+  if (next === existing) return { transcript: existing, refractText: existing }
+
+  if (next.startsWith(existing)) {
+    const addition = normalizeImportedText(next.slice(existing.length))
+    return {
+      transcript: next,
+      refractText: addition || next,
+    }
+  }
+
+  const existingComparable = normalizeTranscriptForComparison(existing)
+  const nextComparable = normalizeTranscriptForComparison(next)
+
+  if (nextComparable === existingComparable) return { transcript: existing, refractText: existing }
+  if (existingComparable.includes(nextComparable)) return { transcript: existing, refractText: next }
+
+  return {
+    transcript: `${existing}\n\n${next}`,
+    refractText: next,
+  }
 }
 
 function stripRtf(text) {
@@ -1159,12 +1209,17 @@ export default function App() {
 
   async function handleRefract() {
     if (!input.trim()) return
+    const continuingConversationId = activeConversationId
+    const existingConversation = continuingConversationId
+      ? conversations.find(conversation => conversation.id === continuingConversationId)
+      : null
+    const existingNotes = continuingConversationId ? notes : []
+    const existingNoteColors = continuingConversationId ? noteColors : {}
     setLoading(true)
     setError(null)
     setNotes([])
     setNoteColors({})
     setSaveMsg("")
-    setActiveConversationId(null)
     setInputCollapsed(false)
     setInputCollapseEnabled(false)
 
@@ -1172,6 +1227,17 @@ export default function App() {
       let text = input.trim()
       let sourceType = inputSource.type === "file" ? "file" : "paste"
       let sourceUrl = sourceType === "file" ? inputSource.fileName : null
+      const shouldPreserveExistingSource = Boolean(
+        continuingConversationId &&
+        existingConversation &&
+        sourceType === "paste" &&
+        !isUrl(text)
+      )
+
+      if (shouldPreserveExistingSource) {
+        sourceType = existingConversation.source_type || "paste"
+        sourceUrl = existingConversation.source_url || null
+      }
 
       if (sourceType !== "file" && isUrl(text)) {
         sourceType = "url"
@@ -1190,23 +1256,45 @@ export default function App() {
         text = data.transcript
       }
 
+      let textToRefract = text
+
+      if (continuingConversationId) {
+        const continued = prepareContinuedTranscript(transcript, text)
+        text = continued.transcript
+        textToRefract = continued.refractText
+        setInput(text)
+        setInputSource({ type: "paste", fileName: "" })
+      }
+
       setTranscript(text)
       setLoadingMessage("Extracting topics...")
-      const result = await refract(text)
-      setNotes(result)
+      const result = await refract(textToRefract)
+      const appendedAt = new Date().toISOString()
+      const displayResult = result.map(note => ({ ...note, createdAt: appendedAt }))
+      setNotes(continuingConversationId ? [...existingNotes, ...displayResult] : displayResult)
+      setNoteColors(continuingConversationId ? existingNoteColors : {})
 
       if (user) {
-        setSaveMsg("Saving to history...")
-        const conversation = await saveConversationWithCards({
-          transcript: text,
-          notes: result,
-          noteColors: {},
-          sourceType,
-          sourceUrl,
-        })
+        setSaveMsg(continuingConversationId ? "Updating history..." : "Saving to history...")
+        const conversation = continuingConversationId
+          ? await appendConversationWithCards({
+            id: continuingConversationId,
+            transcript: text,
+            notes: displayResult,
+            noteColors: {},
+            sourceType,
+            sourceUrl,
+          })
+          : await saveConversationWithCards({
+            transcript: text,
+            notes: displayResult,
+            noteColors: {},
+            sourceType,
+            sourceUrl,
+          })
         setConversations(prev => [conversation, ...prev.filter(item => item.id !== conversation.id)])
         setActiveConversationId(conversation.id)
-        setSaveMsg("Saved to history")
+        setSaveMsg(continuingConversationId ? "Updated history" : "Saved to history")
         setTimeout(() => setSaveMsg(""), 3000)
       }
     } catch (err) {
@@ -1298,6 +1386,7 @@ export default function App() {
         title: card.title,
         content: card.content,
         source: card.source,
+        createdAt: card.created_at,
       }))
       const restoredColors = conversation.cards.reduce((acc, card, index) => {
         acc[index] = card.color_index ?? index
@@ -1306,7 +1395,7 @@ export default function App() {
 
       setActiveConversationId(conversation.id)
       setTranscript(conversation.transcript)
-      setInput(conversation.source_type === "url" ? conversation.source_url || conversation.transcript : conversation.transcript)
+      setInput(conversation.transcript)
       setNotes(restoredNotes)
       setNoteColors(restoredColors)
       setSearch("")
@@ -1314,10 +1403,7 @@ export default function App() {
       setSaveMsg("")
       setInputCollapsed(true)
       setInputCollapseEnabled(true)
-      setInputSource({
-        type: conversation.source_type === "file" ? "file" : "paste",
-        fileName: conversation.source_type === "file" ? conversation.source_url || "Uploaded chat file" : "",
-      })
+      setInputSource({ type: "paste", fileName: "" })
     } catch (error) {
       setHistoryError(error.message)
     } finally {
@@ -1583,7 +1669,7 @@ export default function App() {
               </span>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 {saveMsg && (
-                  <span style={{ fontSize: 12, color: saveMsg === "Saved to history" ? "#4a8c4a" : "rgba(255,255,255,0.35)" }}>
+                  <span style={{ fontSize: 12, color: /^(Saved|Updated)/.test(saveMsg) ? "#4a8c4a" : "rgba(255,255,255,0.35)" }}>
                     {saveMsg}
                   </span>
                 )}
@@ -1597,17 +1683,28 @@ export default function App() {
             </div>
 
             <div className="notes-grid">
-              {filteredNotes.map(({ note, index }) => (
-                <NoteCard
-                  key={index}
-                  number={index + 1}
-                  title={note.title}
-                  content={note.content}
-                  source={note.source}
-                  colorIndex={noteColors[index] !== undefined ? noteColors[index] : index}
-                  onColorChange={(colorIndex) => setNoteColors(prev => ({ ...prev, [index]: colorIndex }))}
-                  onViewConversation={(source) => { setModalSource(source); setModalOpen(true) }}
-                />
+              {filteredNotes.map(({ note, index }, visibleIndex) => (
+                <Fragment key={index}>
+                  {shouldShowNoteBatchStart(filteredNotes, visibleIndex) && (
+                    <div className="note-batch-start">
+                      <span>{formatHistoryTimestamp(note.createdAt)}</span>
+                    </div>
+                  )}
+                  {shouldShowNoteBatchDivider(filteredNotes, visibleIndex) && (
+                    <div className="note-batch-divider">
+                      <span>{formatHistoryTimestamp(note.createdAt)}</span>
+                    </div>
+                  )}
+                  <NoteCard
+                    number={index + 1}
+                    title={note.title}
+                    content={note.content}
+                    source={note.source}
+                    colorIndex={noteColors[index] !== undefined ? noteColors[index] : index}
+                    onColorChange={(colorIndex) => setNoteColors(prev => ({ ...prev, [index]: colorIndex }))}
+                    onViewConversation={(source) => { setModalSource(source); setModalOpen(true) }}
+                  />
+                </Fragment>
               ))}
             </div>
 
