@@ -455,17 +455,8 @@ function parseSpeakerLabelledTranscript(transcript) {
   })
 }
 
-function ConversationModal({ transcript, timestamps = [], onClose }) {
-  useEffect(() => {
-    const handleKey = (e) => { if (e.key === "Escape") onClose() }
-    document.addEventListener("keydown", handleKey)
-    return () => document.removeEventListener("keydown", handleKey)
-  }, [onClose])
-
-  if (!transcript) return null
-
+function parseTranscriptToMessages(transcript) {
   const messages = []
-
   const perplexityMessages = parsePerplexityRawTranscript(transcript)
 
   if (perplexityMessages.length > 0) {
@@ -498,8 +489,18 @@ function ConversationModal({ transcript, timestamps = [], onClose }) {
     })
   }
 
-  const displayMessages = rebalanceAllAiConversation(dedupeConversationMessages(repairPerplexityDisplayMessages(messages)))
-  const visibleTimestamps = [...new Set(timestamps.filter(Boolean))]
+  return rebalanceAllAiConversation(dedupeConversationMessages(repairPerplexityDisplayMessages(messages)))
+}
+
+function ConversationModal({ segments = [], onClose }) {
+  useEffect(() => {
+    const handleKey = (e) => { if (e.key === "Escape") onClose() }
+    document.addEventListener("keydown", handleKey)
+    return () => document.removeEventListener("keydown", handleKey)
+  }, [onClose])
+
+  const visibleSegments = segments.filter(segment => segment?.transcript?.trim())
+  if (visibleSegments.length === 0) return null
 
   return (
     <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
@@ -510,28 +511,32 @@ function ConversationModal({ transcript, timestamps = [], onClose }) {
         </div>
 
         <div className="modal-body">
-          {visibleTimestamps.length > 0 && (
-            <div className="conversation-time-stamps">
-              {visibleTimestamps.map((timestamp, index) => (
-                <span key={`${timestamp}-${index}`} className="conversation-time-stamp">
-                  {visibleTimestamps.length > 1 ? `Part ${index + 1} · ` : ""}
-                  {formatHistoryTimestamp(timestamp)}
-                </span>
-              ))}
-            </div>
-          )}
-          {displayMessages.length > 0 ? displayMessages.map((msg, i) => (
-            <div key={i} className={msg.role === "human" ? "msg-row-human" : "msg-row-ai"}>
-              <div className={`msg-bubble ${msg.role === "human" ? "msg-bubble-human" : "msg-bubble-ai"}`}>
-                <span className={`msg-role ${msg.role === "human" ? "msg-role-human" : "msg-role-ai"}`}>
-                  {msg.role === "human" ? "You" : "AI"}
-                </span>
-                {msg.text}
-              </div>
-            </div>
-          )) : (
-            <p className="modal-plain-text">{transcript}</p>
-          )}
+          {visibleSegments.map((segment, segmentIndex) => {
+            const displayMessages = parseTranscriptToMessages(segment.transcript)
+
+            return (
+              <Fragment key={segmentIndex}>
+                {segmentIndex > 0 && <div className="conversation-segment-divider" />}
+                {segment.timestamp && (
+                  <div className="conversation-segment-header">
+                    <span className="conversation-time-stamp">{formatHistoryTimestamp(segment.timestamp)}</span>
+                  </div>
+                )}
+                {displayMessages.length > 0 ? displayMessages.map((msg, i) => (
+                  <div key={i} className={msg.role === "human" ? "msg-row-human" : "msg-row-ai"}>
+                    <div className={`msg-bubble ${msg.role === "human" ? "msg-bubble-human" : "msg-bubble-ai"}`}>
+                      <span className={`msg-role ${msg.role === "human" ? "msg-role-human" : "msg-role-ai"}`}>
+                        {msg.role === "human" ? "You" : "AI"}
+                      </span>
+                      {msg.text}
+                    </div>
+                  </div>
+                )) : (
+                  <p className="modal-plain-text">{segment.transcript}</p>
+                )}
+              </Fragment>
+            )
+          })}
         </div>
 
         <div className="modal-footer">
@@ -625,15 +630,12 @@ function TextAttachmentCard({ text, order, timestamp, onViewConversation }) {
         {order !== undefined && <div className="chat-link-order">#{order}</div>}
       </div>
       <div className="chat-link-title">Text addition</div>
-      {timestamp && <div className="chat-text-time">{formatHistoryTimestamp(timestamp)}</div>}
+      {timestamp && <div className="chat-text-meta">{formatHistoryTimestamp(timestamp)}</div>}
       <div className="chat-text-preview">{text}</div>
       {onViewConversation && (
         <button
           className="chat-link-view"
-          onClick={(e) => {
-            e.stopPropagation()
-            onViewConversation()
-          }}
+          onClick={onViewConversation}
           type="button"
           aria-label="View conversation"
           title="View conversation"
@@ -975,7 +977,14 @@ function parseConversationSourceAttachments(value) {
       return parsed.flatMap(item => {
         if (typeof item === "string" && isUrl(item)) return [{ type: "link", url: item }]
         if (item?.type === "link" && typeof item.url === "string" && isUrl(item.url)) {
-          return [{ type: "link", url: item.url }]
+          const linkAttachment = { type: "link", url: item.url }
+          if (typeof item.transcript === "string" && item.transcript.trim()) {
+            linkAttachment.transcript = normalizeImportedText(item.transcript)
+          }
+          if (typeof item.createdAt === "string" && item.createdAt) {
+            linkAttachment.createdAt = item.createdAt
+          }
+          return [linkAttachment]
         }
         if (item?.type === "text" && typeof item.text === "string" && item.text.trim()) {
           return [{
@@ -1000,7 +1009,14 @@ function serializeConversationSourceAttachments(attachments) {
     if (item?.type === "link" && item.url && isUrl(item.url)) {
       if (seenLinks.has(item.url)) return []
       seenLinks.add(item.url)
-      return [{ type: "link", url: item.url }]
+      const linkAttachment = { type: "link", url: item.url }
+      if (item.transcript?.trim()) {
+        linkAttachment.transcript = normalizeImportedText(item.transcript)
+      }
+      if (item.createdAt) {
+        linkAttachment.createdAt = item.createdAt
+      }
+      return [linkAttachment]
     }
 
     if (item?.type === "text" && item.text?.trim()) {
@@ -1016,7 +1032,10 @@ function serializeConversationSourceAttachments(attachments) {
 
   if (normalizedAttachments.length === 0) return null
   if (normalizedAttachments.length === 1 && normalizedAttachments[0].type === "link") {
-    return normalizedAttachments[0].url
+    const link = normalizedAttachments[0]
+    if (!link.transcript && !link.createdAt) {
+      return link.url
+    }
   }
 
   return JSON.stringify(normalizedAttachments)
@@ -1059,6 +1078,158 @@ function prepareContinuedTranscript(existingTranscript, nextText) {
     transcript: `${existing}\n\n${next}`,
     refractText: next,
   }
+}
+
+function getAttachmentKnownText(attachment) {
+  if (attachment?.type === "text") {
+    return normalizeImportedText(attachment.text)
+  }
+  if (attachment?.type === "link" && attachment.transcript) {
+    return normalizeImportedText(attachment.transcript)
+  }
+  return ""
+}
+
+function peelSegmentFromEnd(remaining, knownText) {
+  const text = normalizeImportedText(knownText)
+  if (!text || !remaining) return null
+
+  if (remaining === text) {
+    return { segment: text, remaining: "" }
+  }
+
+  const suffix = `\n\n${text}`
+  if (remaining.endsWith(suffix)) {
+    return {
+      segment: text,
+      remaining: remaining.slice(0, remaining.length - suffix.length).trim(),
+    }
+  }
+
+  if (remaining.endsWith(text) && remaining.length > text.length) {
+    return {
+      segment: text,
+      remaining: remaining.slice(0, remaining.length - text.length).replace(/\n\n$/, "").trim(),
+    }
+  }
+
+  return null
+}
+
+function splitMergedTranscripts(text, expectedParts) {
+  const normalized = normalizeImportedText(text)
+  if (expectedParts <= 1) return [normalized]
+
+  const speakerSplit = normalized
+    .split(new RegExp(`\\n\\n(?=(?:${CONVERSATION_SPEAKER_PATTERN})\\s*:)`))
+    .map(part => part.trim())
+    .filter(Boolean)
+
+  if (speakerSplit.length === expectedParts) return speakerSplit
+
+  const blankSplit = normalized.split(/\n\n/).filter(part => part.trim())
+  if (blankSplit.length === expectedParts) {
+    return blankSplit.map(part => normalizeImportedText(part))
+  }
+
+  return [normalized, ...Array(expectedParts - 1).fill("")]
+}
+
+function backfillAttachmentTranscripts(transcript, attachments = []) {
+  if (!attachments.length || !transcript?.trim()) return attachments
+
+  const full = normalizeImportedText(transcript)
+  const result = attachments.map(attachment => ({ ...attachment }))
+  let remaining = full
+
+  for (let i = result.length - 1; i >= 0; i -= 1) {
+    const knownText = getAttachmentKnownText(result[i])
+    if (!knownText) continue
+
+    const peeled = peelSegmentFromEnd(remaining, knownText)
+    if (!peeled) continue
+
+    if (result[i].type === "link" && !result[i].transcript) {
+      result[i].transcript = peeled.segment
+    }
+    remaining = peeled.remaining
+  }
+
+  const unresolvedLinkIndices = result
+    .map((attachment, index) => (
+      !getAttachmentKnownText(attachment) && attachment.type === "link" ? index : -1
+    ))
+    .filter(index => index >= 0)
+
+  if (unresolvedLinkIndices.length === 1) {
+    const index = unresolvedLinkIndices[0]
+    result[index] = {
+      ...result[index],
+      transcript: normalizeImportedText(remaining || full),
+    }
+  } else if (unresolvedLinkIndices.length > 1 && remaining.trim()) {
+    const parts = splitMergedTranscripts(remaining, unresolvedLinkIndices.length)
+    unresolvedLinkIndices.forEach((index, partIndex) => {
+      if (parts[partIndex]?.trim()) {
+        result[index] = {
+          ...result[index],
+          transcript: normalizeImportedText(parts[partIndex]),
+        }
+      }
+    })
+  }
+
+  if (result.length === 1 && result[0].type === "link" && !getAttachmentKnownText(result[0])) {
+    result[0] = { ...result[0], transcript: full }
+  }
+
+  return result
+}
+
+function buildConversationSegments(transcript, attachments = []) {
+  const full = normalizeImportedText(transcript || "")
+  if (!full) return []
+
+  if (!attachments.length) {
+    return [{ transcript: full }]
+  }
+
+  const filledAttachments = backfillAttachmentTranscripts(full, attachments)
+  return filledAttachments.map(attachment => ({
+    transcript: getAttachmentKnownText(attachment),
+    timestamp: attachment.createdAt || null,
+  }))
+}
+
+function getVisibleConversationSegments(segments) {
+  return segments.filter(segment => segment?.transcript?.trim())
+}
+
+function enrichSegmentTimestamps(segments, notes = [], attachments = []) {
+  const batchTimestamps = [...new Set(notes.map(note => note.createdAt).filter(Boolean))]
+
+  return segments.map((segment, index) => {
+    if (!segment?.transcript?.trim()) return segment
+    const timestamp = segment.timestamp
+      || attachments[index]?.createdAt
+      || batchTimestamps[index]
+      || null
+    return { ...segment, timestamp }
+  })
+}
+
+function getConversationSegmentsForView(transcript, attachments = [], notes = []) {
+  const filledAttachments = backfillAttachmentTranscripts(transcript, attachments)
+  const segments = enrichSegmentTimestamps(
+    buildConversationSegments(transcript, filledAttachments),
+    notes,
+    filledAttachments,
+  )
+  const visible = getVisibleConversationSegments(segments)
+  if (visible.length === 0 && transcript?.trim()) {
+    return enrichSegmentTimestamps([{ transcript }], notes, filledAttachments)
+  }
+  return visible
 }
 
 function stripRtf(text) {
@@ -1315,8 +1486,7 @@ export default function App() {
   const [search, setSearch] = useState("")
   const [loadingMessage, setLoadingMessage] = useState("")
   const [transcript, setTranscript] = useState("")
-  const [modalSource, setModalSource] = useState("")
-  const [modalTimestamps, setModalTimestamps] = useState([])
+  const [modalSegments, setModalSegments] = useState([])
   const [modalOpen, setModalOpen] = useState(false)
   const [inputCollapsed, setInputCollapsed] = useState(false)
   const [inputCollapseEnabled, setInputCollapseEnabled] = useState(false)
@@ -1378,12 +1548,29 @@ export default function App() {
       note.title.toLowerCase().includes(search.toLowerCase()) ||
       note.content.toLowerCase().includes(search.toLowerCase())
   )
-  const noteBatchTimestamps = [...new Set(notes.map(note => note.createdAt).filter(Boolean))]
-
-  function openConversationModal(source, timestamps = []) {
-    setModalSource(source)
-    setModalTimestamps(timestamps)
+  function openConversationModal(segments) {
+    const normalized = (Array.isArray(segments) ? segments : [segments])
+      .filter(segment => segment?.transcript?.trim())
+    if (!normalized.length) return
+    setModalSegments(normalized)
     setModalOpen(true)
+  }
+
+  function openAttachmentConversationModal(attachmentIndex, attachments) {
+    const filledAttachments = backfillAttachmentTranscripts(transcript, attachments)
+    const segments = enrichSegmentTimestamps(
+      buildConversationSegments(transcript, filledAttachments),
+      notes,
+      filledAttachments,
+    )
+    const segment = segments[attachmentIndex]
+    if (segment?.transcript?.trim()) {
+      openConversationModal([segment])
+      return
+    }
+    if (transcript?.trim()) {
+      openConversationModal([{ transcript }])
+    }
   }
 
   async function handleRefract() {
@@ -1439,21 +1626,39 @@ export default function App() {
         setInputSource({ type: "paste", fileName: "" })
       }
 
+      let batchTimestamp = null
+
       if (shouldPreserveExistingSource) {
+        batchTimestamp = new Date().toISOString()
+
         if (inputWasUrl && sourceUrl) {
-          sourceAttachments.push({ type: "link", url: sourceUrl })
+          sourceAttachments.push({
+            type: "link",
+            url: sourceUrl,
+            transcript: textToRefract,
+            createdAt: batchTimestamp,
+          })
         } else if (textToRefract) {
-          sourceAttachments.push({ type: "text", text: textToRefract, createdAt: new Date().toISOString() })
+          sourceAttachments.push({ type: "text", text: textToRefract, createdAt: batchTimestamp })
         }
 
         sourceUrl = serializeConversationSourceAttachments(sourceAttachments) || existingConversation.source_url || sourceUrl
         sourceType = sourceAttachments.some(item => item.type === "link") ? "url" : existingConversation.source_type || sourceType
+      } else if (inputWasUrl && sourceUrl) {
+        batchTimestamp = new Date().toISOString()
+        sourceUrl = serializeConversationSourceAttachments([{
+          type: "link",
+          url: sourceUrl,
+          transcript: textToRefract,
+          createdAt: batchTimestamp,
+        }])
+        sourceType = "url"
       }
 
       setTranscript(text)
       setLoadingMessage("Extracting topics...")
       const result = await refract(textToRefract)
-      const appendedAt = new Date().toISOString()
+      const appendedAt = batchTimestamp || new Date().toISOString()
       const displayResult = result.map(note => ({ ...note, createdAt: appendedAt }))
       setNotes(continuingConversationId ? [...existingNotes, ...displayResult] : displayResult)
       setNoteColors(continuingConversationId ? existingNoteColors : {})
@@ -1655,8 +1860,7 @@ export default function App() {
     <div className="app">
       {modalOpen && (
         <ConversationModal
-          transcript={modalSource}
-          timestamps={modalTimestamps}
+          segments={modalSegments}
           onClose={() => setModalOpen(false)}
         />
       )}
@@ -1668,7 +1872,10 @@ export default function App() {
         </div>
         <div className="nav-actions">
           {transcript && (
-            <button className="btn-ghost" onClick={() => openConversationModal(transcript, noteBatchTimestamps)}>
+            <button
+              className="btn-ghost"
+              onClick={() => openConversationModal(getConversationSegmentsForView(transcript, activeSourceAttachments, notes))}
+            >
               View conversation
             </button>
           )}
@@ -1764,7 +1971,7 @@ export default function App() {
                         order={attachmentIndex + 1}
                         onOpen={() => handleOpenImportedLink(attachment.url)}
                         onCopy={(e) => handleCopyImportedLinkAddress(e, attachment.url)}
-                        onViewConversation={attachmentIndex === 0 ? () => openConversationModal(transcript, noteBatchTimestamps) : undefined}
+                        onViewConversation={() => openAttachmentConversationModal(attachmentIndex, activeSourceAttachments)}
                       />
                     ) : (
                       <TextAttachmentCard
@@ -1772,7 +1979,7 @@ export default function App() {
                         text={attachment.text}
                         timestamp={attachment.createdAt}
                         order={attachmentIndex + 1}
-                        onViewConversation={() => openConversationModal(transcript, noteBatchTimestamps)}
+                        onViewConversation={() => openAttachmentConversationModal(attachmentIndex, activeSourceAttachments)}
                       />
                     )
                   ))}
@@ -1918,7 +2125,10 @@ export default function App() {
                     source={note.source}
                     colorIndex={noteColors[index] !== undefined ? noteColors[index] : index}
                     onColorChange={(colorIndex) => setNoteColors(prev => ({ ...prev, [index]: colorIndex }))}
-                    onViewConversation={(source) => openConversationModal(source, note.createdAt ? [note.createdAt] : [])}
+                    onViewConversation={(source) => openConversationModal([{
+                      transcript: source,
+                      timestamp: note.createdAt || null,
+                    }])}
                   />
                 </Fragment>
               ))}

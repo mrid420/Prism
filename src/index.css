@@ -500,18 +500,33 @@ body {
   color: rgba(245,241,232,0.72);
 }
 
+.input-attachment-preview {
+  min-height: 0;
+  padding-bottom: 0;
+}
+
+.input-link-attachments {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
 .chat-link-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  width: 260px;
+  width: 100%;
+  height: 218px;
   min-height: 218px;
+  max-height: 218px;
   box-sizing: border-box;
   padding: 20px 20px 56px;
   border: 1px solid rgba(122,186,122,0.22);
   border-radius: 16px;
   background: rgba(74,140,74,0.055);
   cursor: pointer;
+  overflow: hidden;
   transition: border-color 0.2s, background 0.2s;
 }
 
@@ -519,13 +534,16 @@ body {
   position: relative;
   display: flex;
   flex-direction: column;
-  width: 260px;
+  width: 100%;
+  height: 218px;
   min-height: 218px;
+  max-height: 218px;
   box-sizing: border-box;
   padding: 20px 20px 56px;
   border: 1px solid rgba(200,184,154,0.18);
   border-radius: 16px;
   background: rgba(200,184,154,0.045);
+  overflow: hidden;
 }
 
 .chat-link-card:hover,
@@ -535,20 +553,11 @@ body {
   outline: none;
 }
 
-.input-attachment-preview {
-  padding-bottom: 0;
-}
-
-.input-link-attachments {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 16px;
-}
-
 .chat-link-card-compact {
   width: 100%;
+  height: auto;
   min-height: 0;
+  max-height: none;
   padding: 14px 16px 42px;
   border-radius: 12px;
 }
@@ -624,10 +633,10 @@ body {
   color: rgba(122,186,122,0.72);
 }
 
-.chat-text-time {
+.chat-text-meta {
   margin-top: 8px;
-  font-size: 12px;
-  color: rgba(200,184,154,0.58);
+  font-size: 13px;
+  color: rgba(200,184,154,0.72);
 }
 
 .chat-link-url {
@@ -648,11 +657,11 @@ body {
   overflow: hidden;
   margin-top: 14px;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
-  font-size: 12px;
-  line-height: 1.55;
-  color: rgba(255,255,255,0.34);
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(255,255,255,0.3);
   word-break: break-word;
 }
 
@@ -1126,6 +1135,18 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.conversation-segment-divider {
+  height: 1px;
+  margin: 8px 0 4px;
+  background: rgba(255,255,255,0.08);
+}
+
+.conversation-segment-header {
+  display: flex;
+  align-items: center;
+  margin: 2px 0 6px;
 }
 
 .conversation-time-stamps {
