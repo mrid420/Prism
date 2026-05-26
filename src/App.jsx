@@ -31,6 +31,23 @@ function PrismLogo() {
   )
 }
 
+function CopyIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  )
+}
+
 function ContextMenu({ x, y, onSelectColor, onClose }) {
   const menuRef = useRef(null)
 
@@ -791,7 +808,7 @@ function NotesSearchModal({
                         source={note.source}
                         colorIndex={note.colorIndex ?? index}
                         onColorChange={() => {}}
-                        onViewConversation={(source) => onViewConversation(source, note.createdAt)}
+                        onViewConversation={() => handleViewNoteConversation(note)}
                       />
                     ))}
                   </div>
@@ -830,7 +847,9 @@ function NoteCard({ number, title, content, source, colorIndex, onColorChange, o
         <div className="note-footer">
           <span className="note-hint">Right click to label</span>
           <div className="note-actions">
-            <button className="btn-card" onClick={() => onViewConversation(source)}>View chat</button>
+            {source?.trim() && (
+              <button className="btn-card" onClick={onViewConversation}>View chat</button>
+            )}
             <button
               className="btn-card"
               style={copied ? { color: color.dot } : {}}
@@ -968,6 +987,40 @@ function formatHistoryTimestamp(value) {
     minute: "2-digit",
     hour12: false,
   }).format(new Date(value))
+}
+
+function DetailSlider({ value, onChange, disabled = false, readOnly = false }) {
+  return (
+    <div className={`detail-slider${readOnly ? " detail-slider-readonly" : ""}`}>
+      <span className="detail-slider-label">Broad</span>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        value={value}
+        onChange={readOnly ? undefined : (e) => onChange?.(Number(e.target.value))}
+        className="detail-slider-input"
+        disabled={disabled || readOnly}
+        aria-label={readOnly ? `Detail level: ${value}` : "Note detail level"}
+        tabIndex={readOnly ? -1 : 0}
+      />
+      <span className="detail-slider-label">Granular</span>
+    </div>
+  )
+}
+
+function NoteBatchMeta({ note }) {
+  const hasTimestamp = Boolean(note.createdAt)
+  const hasDetailLevel = note.detailLevel != null
+
+  if (!hasTimestamp && !hasDetailLevel) return null
+
+  return (
+    <div className="note-batch-meta">
+      {hasTimestamp && <span className="note-batch-timestamp">{formatHistoryTimestamp(note.createdAt)}</span>}
+      {hasDetailLevel && <DetailSlider value={note.detailLevel} readOnly />}
+    </div>
+  )
 }
 
 function noteBatchKey(note) {
@@ -1635,6 +1688,18 @@ function formatFetchChatDebug(debug) {
   return details.length ? `\n\nDebug: ${details.join(" · ")}` : ""
 }
 
+const DETAIL_LEVEL_STORAGE_KEY = "prism-detail-level"
+
+function readStoredDetailLevel() {
+  try {
+    const stored = localStorage.getItem(DETAIL_LEVEL_STORAGE_KEY)
+    if (stored === null) return 50
+    const value = Number(stored)
+    if (Number.isFinite(value) && value >= 0 && value <= 100) return value
+  } catch {}
+  return 50
+}
+
 export default function App() {
   const [input, setInput] = useState("")
   const [notes, setNotes] = useState([])
@@ -1656,6 +1721,7 @@ export default function App() {
   const [inputCollapseEnabled, setInputCollapseEnabled] = useState(false)
   const [inputSource, setInputSource] = useState({ type: "paste", fileName: "" })
   const [copiedLinkAddress, setCopiedLinkAddress] = useState(false)
+  const [copiedPasteChat, setCopiedPasteChat] = useState(false)
   const fileInputRef = useRef(null)
   const modalScrollYRef = useRef(0)
   const modalScrollLockRef = useRef(false)
@@ -1670,6 +1736,7 @@ export default function App() {
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState("")
   const [historyCollapsed, setHistoryCollapsed] = useState(false)
+  const [detailLevel, setDetailLevel] = useState(readStoredDetailLevel)
 
   async function fetchAccount() {
     setHistoryLoading(true)
@@ -1704,6 +1771,12 @@ export default function App() {
     })
     return () => subscription.unsubscribe()
   }, [])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DETAIL_LEVEL_STORAGE_KEY, String(detailLevel))
+    } catch {}
+  }, [detailLevel])
 
   useEffect(() => {
     const anyModalOpen = modalOpen || authOpen || searchOpen
@@ -1800,6 +1873,16 @@ export default function App() {
       note.title.toLowerCase().includes(search.toLowerCase()) ||
       note.content.toLowerCase().includes(search.toLowerCase())
   )
+  function openFullConversationModal() {
+    const segments = getConversationSegmentsForView(transcript, activeSourceAttachments, notes)
+    openConversationModal(segments)
+  }
+
+  function handleViewNoteConversation(note) {
+    if (!note?.source?.trim()) return
+    openConversationModal([{ transcript: note.source, timestamp: note.createdAt || null }])
+  }
+
   function openConversationModal(segments) {
     const normalized = (Array.isArray(segments) ? segments : [segments])
       .filter(segment => segment?.transcript?.trim())
@@ -1909,9 +1992,9 @@ export default function App() {
 
       setTranscript(text)
       setLoadingMessage("Extracting topics...")
-      const result = await refract(textToRefract)
+      const result = await refract(textToRefract, detailLevel)
       const appendedAt = batchTimestamp || new Date().toISOString()
-      const displayResult = result.map(note => ({ ...note, createdAt: appendedAt }))
+      const displayResult = result.map(note => ({ ...note, createdAt: appendedAt, detailLevel }))
       setNotes(continuingConversationId ? [...existingNotes, ...displayResult] : displayResult)
       setNoteColors(continuingConversationId ? existingNoteColors : {})
 
@@ -2004,6 +2087,15 @@ export default function App() {
     setTimeout(() => setCopiedLinkAddress(false), 1800)
   }
 
+  async function handleCopyPasteChat() {
+    const text = transcript?.trim() || input?.trim()
+    if (!text) return
+
+    await navigator.clipboard.writeText(text)
+    setCopiedPasteChat(true)
+    setTimeout(() => setCopiedPasteChat(false), 1800)
+  }
+
   function handleNewChat() {
     setInput("")
     setTranscript("")
@@ -2028,6 +2120,7 @@ export default function App() {
         content: card.content,
         source: card.source,
         createdAt: card.created_at,
+        detailLevel: card.detail_level ?? null,
       }))
       const restoredColors = conversation.cards.reduce((acc, card, index) => {
         acc[index] = card.color_index ?? index
@@ -2107,6 +2200,14 @@ export default function App() {
     : "Paste your AI chat transcript here...\n\nYou can also paste a Claude.ai, ChatGPT, Gemini, Meta AI, Perplexity, Grok, or DeepSeek share link, or upload txt, rtf, docx, sdoc, json, md, or doc."
   const inputDisplayValue = continuationLinkUrl ? "" : input
   const showCompactAddMoreField = Boolean(activeImportedLinkUrl || importedLinkUrl || continuationLinkUrl)
+  const hasPasteBoxLinks = Boolean(
+    importedLinkUrl ||
+    visibleContinuationLinkUrl ||
+    activeImportedLinkUrl ||
+    activeSourceAttachments.some(attachment => attachment.type === "link")
+  )
+  const pasteChatText = transcript?.trim() || inputDisplayValue?.trim() || input?.trim()
+  const showPasteCopyButton = !importedFileName && !hasPasteBoxLinks && Boolean(pasteChatText)
 
   return (
     <div className="app">
@@ -2140,11 +2241,7 @@ export default function App() {
             closeSearchModal()
             setAuthOpen(true)
           }}
-          onViewConversation={(source, timestamp) => {
-            if (source?.trim()) {
-              openConversationModal([{ transcript: source, timestamp: timestamp || null }])
-            }
-          }}
+          onViewConversation={handleViewNoteConversation}
         />
       )}
 
@@ -2156,7 +2253,7 @@ export default function App() {
           {transcript && (
             <button
               className="btn-ghost"
-              onClick={() => openConversationModal(getConversationSegmentsForView(transcript, activeSourceAttachments, notes))}
+              onClick={openFullConversationModal}
             >
               View conversation
             </button>
@@ -2325,15 +2422,28 @@ export default function App() {
               )}
 
               {!importedFileName && !importedLinkUrl && (
-                <textarea
-                  className={`input-textarea ${showCompactAddMoreField ? "input-textarea-compact" : ""}`}
-                  value={inputDisplayValue}
-                  onChange={(e) => {
-                    setInput(e.target.value)
-                    setInputSource({ type: "paste", fileName: "" })
-                  }}
-                  placeholder={inputPlaceholder}
-                />
+                <div className={`input-textarea-wrap${showPasteCopyButton ? " input-textarea-wrap-has-copy" : ""}`}>
+                  <textarea
+                    className={`input-textarea ${showCompactAddMoreField ? "input-textarea-compact" : ""}`}
+                    value={inputDisplayValue}
+                    onChange={(e) => {
+                      setInput(e.target.value)
+                      setInputSource({ type: "paste", fileName: "" })
+                    }}
+                    placeholder={inputPlaceholder}
+                  />
+                  {showPasteCopyButton && (
+                    <button
+                      className={`input-textarea-copy${copiedPasteChat ? " input-textarea-copy-copied" : ""}`}
+                      onClick={handleCopyPasteChat}
+                      type="button"
+                      aria-label={copiedPasteChat ? "Copied chat" : "Copy entire chat"}
+                      title={copiedPasteChat ? "Copied" : "Copy entire chat"}
+                    >
+                      <CopyIcon />
+                    </button>
+                  )}
+                </div>
               )}
 
               <div className="input-footer">
@@ -2359,14 +2469,21 @@ export default function App() {
                     {input.length > 0 ? `${input.length} characters` : "Any AI conversation works"}
                   </span>
                 </div>
-                <button
-                  className="btn-refract"
-                  onClick={handleRefract}
-                  disabled={loading || !input.trim()}
-                >
-                  {loading && <span className="spinner" />}
-                  {loading ? loadingMessage || "Refracting..." : "Refract"}
-                </button>
+                <div className="input-footer-right">
+                  <DetailSlider
+                    value={detailLevel}
+                    onChange={setDetailLevel}
+                    disabled={loading}
+                  />
+                  <button
+                    className="btn-refract"
+                    onClick={handleRefract}
+                    disabled={loading || !input.trim()}
+                  >
+                    {loading && <span className="spinner" />}
+                    {loading ? loadingMessage || "Refracting..." : "Refract"}
+                  </button>
+                </div>
               </div>
             </>
           )}
@@ -2400,12 +2517,12 @@ export default function App() {
                 <Fragment key={index}>
                   {shouldShowNoteBatchStart(filteredNotes, visibleIndex) && (
                     <div className="note-batch-start">
-                      <span>{formatHistoryTimestamp(note.createdAt)}</span>
+                      <NoteBatchMeta note={note} />
                     </div>
                   )}
                   {shouldShowNoteBatchDivider(filteredNotes, visibleIndex) && (
                     <div className="note-batch-divider">
-                      <span>{formatHistoryTimestamp(note.createdAt)}</span>
+                      <NoteBatchMeta note={note} />
                     </div>
                   )}
                   <NoteCard
@@ -2415,10 +2532,7 @@ export default function App() {
                     source={note.source}
                     colorIndex={noteColors[index] !== undefined ? noteColors[index] : index}
                     onColorChange={(colorIndex) => setNoteColors(prev => ({ ...prev, [index]: colorIndex }))}
-                    onViewConversation={(source) => openConversationModal([{
-                      transcript: source,
-                      timestamp: note.createdAt || null,
-                    }])}
+                    onViewConversation={() => handleViewNoteConversation(note)}
                   />
                 </Fragment>
               ))}

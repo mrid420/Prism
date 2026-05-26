@@ -46,7 +46,31 @@ function extractOutputText(response) {
   return textParts.join('').trim()
 }
 
-export async function refract(transcript) {
+function getDetailInstructions(detailLevel) {
+  const level = Math.max(0, Math.min(100, Number(detailLevel) || 50))
+
+  const sourceRules =
+    'The transcript is speaker-labelled with turns such as "User:" and assistant names. For each note, include a "source" field containing every conversation turn (user and assistant) that discusses that note\'s topic. Include complete turns, not partial quotes. Do not omit relevant back-and-forth exchanges. Do not include turns about unrelated topics. Do not duplicate the same turn across notes unless it genuinely spans multiple topics. Do not include repeated UI labels. Return only the structured JSON that matches the schema.'
+
+  let splitInstructions
+  if (level <= 25) {
+    splitInstructions =
+      'Group the chat transcript into a small number of broad notes covering only the main themes and high-level topics. Merge related subtopics together. Aim for the fewest notes that still capture the conversation\'s key ideas. Each note should summarize a major theme, not individual details.'
+  } else if (level <= 50) {
+    splitInstructions =
+      'Split the chat transcript into topic-based notes at a balanced level of detail. Group closely related points together but keep distinct themes separate.'
+  } else if (level <= 75) {
+    splitInstructions =
+      'Split the chat transcript into detailed topic-based notes. Separate distinct subtopics into their own notes rather than grouping them together. Capture specific points, examples, and nuances.'
+  } else {
+    splitInstructions =
+      'Split the chat transcript into many granular notes. Create a separate note for every specific subtopic, detail, example, and tangent. Err on the side of more notes rather than fewer. Do not merge distinct subtopics.'
+  }
+
+  return `${splitInstructions} ${sourceRules}`
+}
+
+export async function refract(transcript, detailLevel = 50) {
   if (typeof transcript !== 'string' || !transcript.trim()) {
     throw new Error('Transcript must be a non-empty string.')
   }
@@ -62,7 +86,7 @@ export async function refract(transcript) {
     body: JSON.stringify({
       model: 'gpt-4o',
       input: transcript,
-      instructions: 'Split the chat transcript into topic-based notes. The transcript is speaker-labelled with turns such as "User:" and assistant names. For each note, include a "source" field containing only the smallest relevant contiguous turn excerpts from the original conversation. Do not duplicate turns, do not include repeated UI labels, and do not include the entire conversation unless the entire conversation is truly about that topic. Return only the structured JSON that matches the schema.',
+      instructions: getDetailInstructions(detailLevel),
       text: {
         format: {
           type: 'json_schema',
