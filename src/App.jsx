@@ -1,6 +1,7 @@
 import { Fragment, useState, useEffect, useRef } from "react"
 import prismLogo from "../assets/Prism_white.png"
 import { refract } from "./lib/refract"
+import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
 import {
   supabase,
   signUpWithProfile,
@@ -10,6 +11,7 @@ import {
   appendConversationWithCards,
   loadConversations,
   loadConversation,
+  loadSavedCards,
   deleteConversation,
 } from "./lib/supabase"
 
@@ -503,7 +505,7 @@ function ConversationModal({ segments = [], onClose }) {
   if (visibleSegments.length === 0) return null
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <div className="modal-overlay modal-overlay-front" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="modal">
         <div className="modal-header">
           <span className="modal-title">Original Conversation</span>
@@ -643,6 +645,162 @@ function TextAttachmentCard({ text, order, timestamp, onViewConversation }) {
           View chat
         </button>
       )}
+    </div>
+  )
+}
+
+function SearchIcon() {
+  return (
+    <svg className="nav-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M13 13L17 17" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function SearchMenuModal({ onClose, previousSearch, onSelectPrevious, onSelectNew }) {
+  const ref = useRef(null)
+
+  useEffect(() => {
+    const handleKey = (e) => { if (e.key === "Escape") onClose() }
+    document.addEventListener("keydown", handleKey)
+    return () => document.removeEventListener("keydown", handleKey)
+  }, [onClose])
+
+  return (
+    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="modal modal-search-menu" ref={ref}>
+        <div className="modal-header">
+          <span className="modal-title">Search notes</span>
+          <button className="modal-close" onClick={onClose} aria-label="Close search">×</button>
+        </div>
+        <div className="modal-body search-menu-body">
+          <p className="notes-search-subtitle">Continue a previous search or start a new one.</p>
+          <div className="search-menu-options">
+            <button
+              className="search-menu-option"
+              type="button"
+              disabled={!previousSearch}
+              onClick={onSelectPrevious}
+            >
+              <span className="search-menu-option-label">Previous search</span>
+              {previousSearch ? (
+                <span className="search-menu-option-preview">{previousSearch.query}</span>
+              ) : (
+                <span className="search-menu-option-preview search-menu-option-preview-muted">No previous search yet</span>
+              )}
+            </button>
+            <button className="search-menu-option search-menu-option-accent" type="button" onClick={onSelectNew}>
+              <span className="search-menu-option-label">New search</span>
+              <span className="search-menu-option-preview">Ask a new question about your notes</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function NotesSearchModal({
+  onClose,
+  onBack,
+  query,
+  onQueryChange,
+  onSubmit,
+  loading,
+  error,
+  result,
+  signedIn,
+  onSignIn,
+  onViewConversation,
+}) {
+  const ref = useRef(null)
+
+  useEffect(() => {
+    const handleKey = (e) => { if (e.key === "Escape") onClose() }
+    document.addEventListener("keydown", handleKey)
+    return () => document.removeEventListener("keydown", handleKey)
+  }, [onClose])
+
+  return (
+    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="modal modal-search" ref={ref}>
+        <div className="modal-header">
+          <div className="modal-header-start">
+            {onBack && (
+              <button className="modal-back" type="button" onClick={onBack} aria-label="Back to search options">
+                ‹
+              </button>
+            )}
+            <span className="modal-title">Ask your notes</span>
+          </div>
+          <button className="modal-close" onClick={onClose} aria-label="Close search">×</button>
+        </div>
+        <div className="modal-body notes-search-modal-body">
+          <p className="notes-search-subtitle">
+            {signedIn
+              ? "Search across everything you have saved in Prism."
+              : "Sign in to search all saved notes, or ask about the notes in your current chat."}
+          </p>
+
+          <form className="notes-search-form" onSubmit={onSubmit}>
+            <input
+              className="notes-search-input"
+              value={query}
+              onChange={(e) => onQueryChange(e.target.value)}
+              placeholder="What did I learn about deployment strategies?"
+              disabled={loading}
+              autoFocus
+            />
+            <button className="btn-accent notes-search-button" type="submit" disabled={loading || !query.trim()}>
+              {loading && <span className="spinner" />}
+              {loading ? "Searching..." : "Ask"}
+            </button>
+          </form>
+
+          {!signedIn && (
+            <p className="notes-search-hint">
+              <button className="notes-search-link" type="button" onClick={onSignIn}>
+                Sign in
+              </button>
+              {" "}to search notes saved across all your chats.
+            </p>
+          )}
+
+          {error && <div className="error-box notes-search-error">{error}</div>}
+
+          {result && (
+            <div className="notes-search-results">
+              <div className="notes-search-answer">
+                <p className="notes-search-answer-label">Answer</p>
+                <p className="notes-search-answer-text">{result.answer}</p>
+              </div>
+
+              {result.relevantNotes.length > 0 && (
+                <div className="notes-search-relevant">
+                  <p className="notes-search-relevant-label">
+                    {result.relevantNotes.length} relevant note{result.relevantNotes.length === 1 ? "" : "s"}
+                  </p>
+                  <div className="notes-grid notes-search-grid">
+                    {result.relevantNotes.map((note, index) => (
+                      <NoteCard
+                        key={note.id}
+                        number={index + 1}
+                        title={note.title}
+                        content={note.content}
+                        source={note.source}
+                        colorIndex={note.colorIndex ?? index}
+                        onColorChange={() => {}}
+                        onViewConversation={(source) => onViewConversation(source, note.createdAt)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
@@ -1484,6 +1642,12 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [search, setSearch] = useState("")
+  const [aiQuery, setAiQuery] = useState("")
+  const [aiSearchLoading, setAiSearchLoading] = useState(false)
+  const [aiSearchError, setAiSearchError] = useState("")
+  const [aiSearchResult, setAiSearchResult] = useState(null)
+  const [previousSearch, setPreviousSearch] = useState(null)
+  const [searchView, setSearchView] = useState("menu")
   const [loadingMessage, setLoadingMessage] = useState("")
   const [transcript, setTranscript] = useState("")
   const [modalSegments, setModalSegments] = useState([])
@@ -1493,10 +1657,13 @@ export default function App() {
   const [inputSource, setInputSource] = useState({ type: "paste", fileName: "" })
   const [copiedLinkAddress, setCopiedLinkAddress] = useState(false)
   const fileInputRef = useRef(null)
+  const modalScrollYRef = useRef(0)
+  const modalScrollLockRef = useRef(false)
 
   const [user, setUser] = useState(null)
   const [profile, setProfile] = useState(null)
   const [authOpen, setAuthOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [saveMsg, setSaveMsg] = useState("")
   const [conversations, setConversations] = useState([])
   const [activeConversationId, setActiveConversationId] = useState(null)
@@ -1538,8 +1705,93 @@ export default function App() {
     return () => subscription.unsubscribe()
   }, [])
 
+  useEffect(() => {
+    const anyModalOpen = modalOpen || authOpen || searchOpen
+
+    if (anyModalOpen && !modalScrollLockRef.current) {
+      modalScrollYRef.current = window.scrollY
+      modalScrollLockRef.current = true
+      document.body.classList.add("modal-open")
+      document.body.style.top = `-${modalScrollYRef.current}px`
+    }
+
+    if (!anyModalOpen && modalScrollLockRef.current) {
+      const scrollY = modalScrollYRef.current
+      modalScrollLockRef.current = false
+      document.body.classList.remove("modal-open")
+      document.body.style.top = ""
+      window.scrollTo(0, scrollY)
+    }
+  }, [modalOpen, authOpen, searchOpen])
+
+  useEffect(() => {
+    return () => {
+      if (!modalScrollLockRef.current) return
+      const scrollY = modalScrollYRef.current
+      modalScrollLockRef.current = false
+      document.body.classList.remove("modal-open")
+      document.body.style.top = ""
+      window.scrollTo(0, scrollY)
+    }
+  }, [])
+
   async function handleSignOut() {
     await supabase.auth.signOut()
+  }
+
+  function openSearchModal() {
+    setSearchView("menu")
+    setSearchOpen(true)
+  }
+
+  function closeSearchModal() {
+    setSearchOpen(false)
+    setSearchView("menu")
+  }
+
+  function startNewSearch() {
+    setAiQuery("")
+    setAiSearchError("")
+    setAiSearchResult(null)
+    setSearchView("search")
+  }
+
+  function openPreviousSearch() {
+    if (!previousSearch) return
+    setAiQuery(previousSearch.query)
+    setAiSearchError("")
+    setAiSearchResult(previousSearch.result)
+    setSearchView("search")
+  }
+
+  async function handleAiSearch(e) {
+    e.preventDefault()
+    if (!aiQuery.trim() || aiSearchLoading) return
+
+    setAiSearchLoading(true)
+    setAiSearchError("")
+    setAiSearchResult(null)
+
+    try {
+      let corpus
+
+      if (user) {
+        const cards = await loadSavedCards()
+        corpus = cards.map(normalizeSavedNote)
+      } else {
+        corpus = normalizeNotesForSearch(
+          notes.map((note, index) => ({ ...note, id: `session-${index}` }))
+        )
+      }
+
+      const result = await searchNotes(aiQuery, corpus)
+      setAiSearchResult(result)
+      setPreviousSearch({ query: aiQuery.trim(), result })
+    } catch (error) {
+      setAiSearchError(error.message)
+    } finally {
+      setAiSearchLoading(false)
+    }
   }
 
   const filteredNotes = notes
@@ -1865,6 +2117,36 @@ export default function App() {
         />
       )}
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
+      {searchOpen && searchView === "menu" && (
+        <SearchMenuModal
+          onClose={closeSearchModal}
+          previousSearch={previousSearch}
+          onSelectPrevious={openPreviousSearch}
+          onSelectNew={startNewSearch}
+        />
+      )}
+      {searchOpen && searchView === "search" && (
+        <NotesSearchModal
+          onClose={closeSearchModal}
+          onBack={() => setSearchView("menu")}
+          query={aiQuery}
+          onQueryChange={setAiQuery}
+          onSubmit={handleAiSearch}
+          loading={aiSearchLoading}
+          error={aiSearchError}
+          result={aiSearchResult}
+          signedIn={Boolean(user)}
+          onSignIn={() => {
+            closeSearchModal()
+            setAuthOpen(true)
+          }}
+          onViewConversation={(source, timestamp) => {
+            if (source?.trim()) {
+              openConversationModal([{ transcript: source, timestamp: timestamp || null }])
+            }
+          }}
+        />
+      )}
 
       <nav className="nav">
         <div className="nav-logo">
@@ -1893,6 +2175,14 @@ export default function App() {
               Sign in
             </button>
           )}
+          <button
+            className="nav-search-button"
+            onClick={openSearchModal}
+            aria-label="Search notes"
+            title="Search notes"
+          >
+            <SearchIcon />
+          </button>
         </div>
       </nav>
 
@@ -2100,7 +2390,7 @@ export default function App() {
                   className="search-input"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search notes..."
+                  placeholder="Filter notes..."
                 />
               </div>
             </div>
