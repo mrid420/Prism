@@ -1689,6 +1689,108 @@ function formatFetchChatDebug(debug) {
 }
 
 const DETAIL_LEVEL_STORAGE_KEY = "prism-detail-level"
+const SPLIT_MODE_STORAGE_KEY = "prism-split-mode"
+const CUSTOM_KEYWORDS_STORAGE_KEY = "prism-custom-keywords"
+
+const SPLIT_MODES = [
+  { id: "topic", label: "By Topic", description: "Split by different subjects discussed" },
+  { id: "action-items", label: "By Action Items", description: "Tasks, decisions, and next steps only" },
+  { id: "qa", label: "By Q&A", description: "Each question paired with the AI's answer" },
+  { id: "importance", label: "By Importance", description: "Only the most valuable insights" },
+  { id: "custom", label: "By Custom Keywords", description: "Organise around your own categories" },
+]
+
+function readStoredSplitMode() {
+  try {
+    const stored = localStorage.getItem(SPLIT_MODE_STORAGE_KEY)
+    if (stored && SPLIT_MODES.some(mode => mode.id === stored)) return stored
+  } catch {}
+  return "topic"
+}
+
+function readStoredCustomKeywords() {
+  try {
+    return localStorage.getItem(CUSTOM_KEYWORDS_STORAGE_KEY) || ""
+  } catch {}
+  return ""
+}
+
+function HamburgerIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+      <path d="M5 7h14M5 12h14M5 17h14" />
+    </svg>
+  )
+}
+
+function SplitModeMenu({ mode, customKeywords, onModeChange, onCustomKeywordsChange, disabled }) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    function handleClick(e) {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", handleClick)
+    return () => document.removeEventListener("mousedown", handleClick)
+  }, [open])
+
+  const activeMode = SPLIT_MODES.find(item => item.id === mode) || SPLIT_MODES[0]
+
+  return (
+    <div className="split-mode-menu" ref={containerRef}>
+      <button
+        className={`split-mode-trigger${open ? " split-mode-trigger-open" : ""}`}
+        type="button"
+        onClick={() => setOpen(prev => !prev)}
+        disabled={disabled}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        aria-label={`Split mode: ${activeMode.label}`}
+        title={`Split mode: ${activeMode.label}`}
+      >
+        <HamburgerIcon />
+      </button>
+
+      {open && (
+        <div className="split-mode-dropdown" role="listbox" aria-label="Split mode">
+          {SPLIT_MODES.map(option => (
+            <button
+              key={option.id}
+              className={`split-mode-option${mode === option.id ? " split-mode-option-active" : ""}`}
+              type="button"
+              role="option"
+              aria-selected={mode === option.id}
+              onClick={() => {
+                onModeChange(option.id)
+                if (option.id !== "custom") setOpen(false)
+              }}
+            >
+              <span className="split-mode-option-label">{option.label}</span>
+              <span className="split-mode-option-desc">{option.description}</span>
+            </button>
+          ))}
+
+          {mode === "custom" && (
+            <div className="split-mode-keywords">
+              <input
+                className="split-mode-keywords-input"
+                type="text"
+                value={customKeywords}
+                onChange={(e) => onCustomKeywordsChange(e.target.value)}
+                placeholder="e.g. Budget, Timeline, Risks"
+                aria-label="Custom categories separated by commas"
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
 
 function readStoredDetailLevel() {
   try {
@@ -1737,6 +1839,8 @@ export default function App() {
   const [historyError, setHistoryError] = useState("")
   const [historyCollapsed, setHistoryCollapsed] = useState(false)
   const [detailLevel, setDetailLevel] = useState(readStoredDetailLevel)
+  const [splitMode, setSplitMode] = useState(readStoredSplitMode)
+  const [customKeywords, setCustomKeywords] = useState(readStoredCustomKeywords)
 
   async function fetchAccount() {
     setHistoryLoading(true)
@@ -1777,6 +1881,18 @@ export default function App() {
       localStorage.setItem(DETAIL_LEVEL_STORAGE_KEY, String(detailLevel))
     } catch {}
   }, [detailLevel])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SPLIT_MODE_STORAGE_KEY, splitMode)
+    } catch {}
+  }, [splitMode])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_KEYWORDS_STORAGE_KEY, customKeywords)
+    } catch {}
+  }, [customKeywords])
 
   useEffect(() => {
     const anyModalOpen = modalOpen || authOpen || searchOpen
@@ -1992,7 +2108,10 @@ export default function App() {
 
       setTranscript(text)
       setLoadingMessage("Extracting topics...")
-      const result = await refract(textToRefract, detailLevel)
+      const result = await refract(textToRefract, detailLevel, {
+        mode: splitMode,
+        customKeywords,
+      })
       const appendedAt = batchTimestamp || new Date().toISOString()
       const displayResult = result.map(note => ({ ...note, createdAt: appendedAt, detailLevel }))
       setNotes(continuingConversationId ? [...existingNotes, ...displayResult] : displayResult)
@@ -2483,6 +2602,13 @@ export default function App() {
                     {loading && <span className="spinner" />}
                     {loading ? loadingMessage || "Refracting..." : "Refract"}
                   </button>
+                  <SplitModeMenu
+                    mode={splitMode}
+                    customKeywords={customKeywords}
+                    onModeChange={setSplitMode}
+                    onCustomKeywordsChange={setCustomKeywords}
+                    disabled={loading}
+                  />
                 </div>
               </div>
             </>
