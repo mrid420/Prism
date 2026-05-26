@@ -968,10 +968,23 @@ body.modal-open {
   background: rgba(200,184,154,0.12);
 }
 
+.split-mode-option-label-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
 .split-mode-option-label {
   font-size: 13px;
   font-weight: 500;
   color: rgba(255,255,255,0.78);
+}
+
+.split-mode-option-default {
+  font-size: 10px;
+  font-weight: 400;
+  color: rgba(255,255,255,0.28);
+  letter-spacing: 0.01em;
 }
 
 .split-mode-option-active .split-mode-option-label {

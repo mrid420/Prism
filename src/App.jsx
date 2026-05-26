@@ -1688,25 +1688,15 @@ function formatFetchChatDebug(debug) {
   return details.length ? `\n\nDebug: ${details.join(" · ")}` : ""
 }
 
-const DETAIL_LEVEL_STORAGE_KEY = "prism-detail-level"
-const SPLIT_MODE_STORAGE_KEY = "prism-split-mode"
 const CUSTOM_KEYWORDS_STORAGE_KEY = "prism-custom-keywords"
 
 const SPLIT_MODES = [
-  { id: "topic", label: "By Topic", description: "Split by different subjects discussed" },
+  { id: "topic", label: "By Topic", description: "Split by different subjects discussed", default: true },
   { id: "action-items", label: "By Action Items", description: "Tasks, decisions, and next steps only" },
   { id: "qa", label: "By Q&A", description: "Each question paired with the AI's answer" },
   { id: "importance", label: "By Importance", description: "Only the most valuable insights" },
   { id: "custom", label: "By Custom Keywords", description: "Organise around your own categories" },
 ]
-
-function readStoredSplitMode() {
-  try {
-    const stored = localStorage.getItem(SPLIT_MODE_STORAGE_KEY)
-    if (stored && SPLIT_MODES.some(mode => mode.id === stored)) return stored
-  } catch {}
-  return "topic"
-}
 
 function readStoredCustomKeywords() {
   try {
@@ -1769,7 +1759,12 @@ function SplitModeMenu({ mode, customKeywords, onModeChange, onCustomKeywordsCha
                 if (option.id !== "custom") setOpen(false)
               }}
             >
-              <span className="split-mode-option-label">{option.label}</span>
+              <span className="split-mode-option-label-row">
+                <span className="split-mode-option-label">{option.label}</span>
+                {option.default && (
+                  <span className="split-mode-option-default">default</span>
+                )}
+              </span>
               <span className="split-mode-option-desc">{option.description}</span>
             </button>
           ))}
@@ -1790,16 +1785,6 @@ function SplitModeMenu({ mode, customKeywords, onModeChange, onCustomKeywordsCha
       )}
     </div>
   )
-}
-
-function readStoredDetailLevel() {
-  try {
-    const stored = localStorage.getItem(DETAIL_LEVEL_STORAGE_KEY)
-    if (stored === null) return 50
-    const value = Number(stored)
-    if (Number.isFinite(value) && value >= 0 && value <= 100) return value
-  } catch {}
-  return 50
 }
 
 export default function App() {
@@ -1838,8 +1823,8 @@ export default function App() {
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState("")
   const [historyCollapsed, setHistoryCollapsed] = useState(false)
-  const [detailLevel, setDetailLevel] = useState(readStoredDetailLevel)
-  const [splitMode, setSplitMode] = useState(readStoredSplitMode)
+  const [detailLevel, setDetailLevel] = useState(50)
+  const [splitMode, setSplitMode] = useState("topic")
   const [customKeywords, setCustomKeywords] = useState(readStoredCustomKeywords)
 
   async function fetchAccount() {
@@ -1875,18 +1860,6 @@ export default function App() {
     })
     return () => subscription.unsubscribe()
   }, [])
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(DETAIL_LEVEL_STORAGE_KEY, String(detailLevel))
-    } catch {}
-  }, [detailLevel])
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SPLIT_MODE_STORAGE_KEY, splitMode)
-    } catch {}
-  }, [splitMode])
 
   useEffect(() => {
     try {
