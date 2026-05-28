@@ -16,9 +16,17 @@ create table if not exists public.conversations (
   source_type text not null default 'paste',
   source_url text,
   transcript text not null,
+  starred boolean not null default false,
+  last_viewed_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table if exists public.conversations
+  add column if not exists starred boolean not null default false;
+
+alter table if exists public.conversations
+  add column if not exists last_viewed_at timestamptz;
 
 create table if not exists public.topic_cards (
   id uuid primary key default gen_random_uuid(),

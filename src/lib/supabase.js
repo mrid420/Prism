@@ -230,14 +230,131 @@ export async function appendConversationWithCards({ id, transcript, notes, noteC
   return conversation
 }
 
+function isMissingColumnError(error, column) {
+  const message = String(error?.message ?? "").toLowerCase()
+  return message.includes("column") &&
+    message.includes(String(column).toLowerCase()) &&
+    (message.includes("does not exist") || message.includes("could not find"))
+}
+
+function normalizeConversationRow(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    source_type: row.source_type,
+    source_url: row.source_url,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    starred: row.starred ?? false,
+    last_viewed_at: row.last_viewed_at ?? null,
+    topic_count: row.topic_count ?? row.topic_cards?.[0]?.count ?? 0,
+  }
+}
+
+async function attachTopicCounts(conversations) {
+  if (conversations.length === 0) return conversations
+
+  const ids = conversations.map(conversation => conversation.id)
+  const { data: cards, error } = await supabase
+    .from("topic_cards")
+    .select("conversation_id")
+    .in("conversation_id", ids)
+
+  if (error) {
+    return conversations.map(conversation => ({ ...conversation, topic_count: 0 }))
+  }
+
+  const counts = {}
+  for (const card of cards ?? []) {
+    counts[card.conversation_id] = (counts[card.conversation_id] ?? 0) + 1
+  }
+
+  return conversations.map(conversation => ({
+    ...conversation,
+    topic_count: counts[conversation.id] ?? 0,
+  }))
+}
+
 export async function loadConversations() {
   const { data, error } = await supabase
     .from("conversations")
-    .select("id, title, source_type, source_url, created_at, updated_at")
-    .order("updated_at", { ascending: false })
+    .select(`
+      id,
+      title,
+      source_type,
+      source_url,
+      created_at,
+      updated_at,
+      starred,
+      last_viewed_at,
+      topic_cards (count)
+    `)
+    .order("created_at", { ascending: false })
 
-  if (error) throw error
-  return data ?? []
+  if (!error) {
+    return (data ?? []).map(normalizeConversationRow)
+  }
+
+  if (isMissingColumnError(error, "starred") || isMissingColumnError(error, "last_viewed_at")) {
+    const { data: basicData, error: basicError } = await supabase
+      .from("conversations")
+      .select("id, title, source_type, source_url, created_at, updated_at")
+      .order("created_at", { ascending: false })
+
+    if (basicError) throw basicError
+
+    const withCounts = await attachTopicCounts(basicData ?? [])
+    return withCounts.map(row => normalizeConversationRow({
+      ...row,
+      starred: false,
+      last_viewed_at: null,
+    }))
+  }
+
+  throw error
+}
+
+export async function toggleConversationStar(id, starred) {
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const { data, error } = await supabase
+    .from("conversations")
+    .update({ starred })
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select("id, starred")
+    .single()
+
+  if (error) {
+    if (isMissingColumnError(error, "starred")) {
+      throw new Error("Starring requires a database update. Run supabase/migration-star-sort.sql in the Supabase SQL editor.")
+    }
+    throw error
+  }
+  return data
+}
+
+export async function markConversationViewed(id) {
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const viewedAt = new Date().toISOString()
+  const { data, error } = await supabase
+    .from("conversations")
+    .update({ last_viewed_at: viewedAt })
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select("id, last_viewed_at")
+    .single()
+
+  if (error) {
+    if (isMissingColumnError(error, "last_viewed_at")) {
+      return { id, last_viewed_at: viewedAt }
+    }
+    throw error
+  }
+  return data
 }
 
 export async function loadConversation(id) {

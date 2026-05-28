@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useRef } from "react"
+import { Fragment, useState, useEffect, useRef, useMemo } from "react"
 import prismLogo from "../assets/Prism_white.png"
 import { refract } from "./lib/refract"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
@@ -13,6 +13,8 @@ import {
   loadConversation,
   loadSavedCards,
   deleteConversation,
+  toggleConversationStar,
+  markConversationViewed,
 } from "./lib/supabase"
 
 const TOPIC_COLORS = [
@@ -1040,6 +1042,174 @@ function shouldShowNoteBatchStart(items, currentIndex) {
   return currentIndex === 0 && Boolean(noteBatchKey(items[currentIndex]?.note))
 }
 
+const DEFAULT_HISTORY_SORT = "newest"
+
+const HISTORY_SORT_OPTIONS = [
+  { id: "newest", label: "Newest first" },
+  { id: "oldest", label: "Oldest first" },
+  { id: "recently-viewed", label: "Most recently viewed" },
+  { id: "most-topics", label: "Most topics" },
+  { id: "starred", label: "Starred first" },
+  { id: "platform", label: "By platform" },
+]
+
+const PLATFORM_LABELS = {
+  claude: "Claude",
+  chatgpt: "ChatGPT",
+  upload: "Uploaded files",
+  paste: "Pasted chats",
+  other: "Other",
+}
+
+const PLATFORM_ORDER = ["claude", "chatgpt", "upload", "paste", "other"]
+
+function getHostFromUrl(value) {
+  try {
+    return new URL(String(value).trim()).host.toLowerCase()
+  } catch {
+    return ""
+  }
+}
+
+function platformFromUrl(url) {
+  const host = getHostFromUrl(url)
+  if (host.includes("claude.ai")) return "claude"
+  if (host.includes("chatgpt.com") || host.includes("chat.openai.com")) return "chatgpt"
+  return null
+}
+
+function getConversationPlatform(conversation) {
+  const sourceUrl = conversation.source_url || ""
+
+  if (sourceUrl.trim().startsWith("[")) {
+    try {
+      const parsed = JSON.parse(sourceUrl)
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (typeof item === "string") {
+            const platform = platformFromUrl(item)
+            if (platform) return platform
+          }
+          if (item?.type === "link" && item.url) {
+            const platform = platformFromUrl(item.url)
+            if (platform) return platform
+          }
+        }
+      }
+    } catch { /* ignore */ }
+  }
+
+  const directPlatform = platformFromUrl(sourceUrl)
+  if (directPlatform) return directPlatform
+
+  if (conversation.source_type === "file") return "upload"
+  if (conversation.source_type === "paste") return "paste"
+  return "other"
+}
+
+function sortConversations(conversations, sortMode) {
+  const items = [...conversations]
+
+  switch (sortMode) {
+    case "oldest":
+      return items.sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+    case "recently-viewed":
+      return items.sort((a, b) => {
+        const aViewed = a.last_viewed_at ? new Date(a.last_viewed_at).getTime() : 0
+        const bViewed = b.last_viewed_at ? new Date(b.last_viewed_at).getTime() : 0
+        if (bViewed !== aViewed) return bViewed - aViewed
+        return new Date(b.created_at) - new Date(a.created_at)
+      })
+    case "most-topics":
+      return items.sort((a, b) => {
+        const diff = (b.topic_count ?? 0) - (a.topic_count ?? 0)
+        if (diff !== 0) return diff
+        return new Date(b.created_at) - new Date(a.created_at)
+      })
+    case "starred":
+      return items.sort((a, b) => {
+        if (Boolean(a.starred) !== Boolean(b.starred)) return a.starred ? -1 : 1
+        return new Date(b.created_at) - new Date(a.created_at)
+      })
+    case "platform":
+      return items.sort((a, b) => {
+        const aPlatform = PLATFORM_ORDER.indexOf(getConversationPlatform(a))
+        const bPlatform = PLATFORM_ORDER.indexOf(getConversationPlatform(b))
+        if (aPlatform !== bPlatform) return aPlatform - bPlatform
+        return new Date(b.created_at) - new Date(a.created_at)
+      })
+    case "newest":
+    default:
+      return items.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+  }
+}
+
+function buildHistoryListEntries(conversations, sortMode) {
+  const sorted = sortConversations(conversations, sortMode)
+  if (sortMode !== "platform") {
+    return sorted.map(conversation => ({ type: "item", conversation }))
+  }
+
+  const entries = []
+  let currentPlatform = null
+
+  for (const conversation of sorted) {
+    const platform = getConversationPlatform(conversation)
+    if (platform !== currentPlatform) {
+      currentPlatform = platform
+      entries.push({ type: "divider", platform, label: PLATFORM_LABELS[platform] || "Other" })
+    }
+    entries.push({ type: "item", conversation })
+  }
+
+  return entries
+}
+
+const HISTORY_PANEL_DEFAULT_WIDTH = 280
+const HISTORY_PANEL_MIN_WIDTH = 200
+const HISTORY_PANEL_MAX_WIDTH = 520
+const HISTORY_PANEL_COLLAPSED_WIDTH = 52
+const HISTORY_PANEL_WIDTH_KEY = "prism-history-panel-width"
+
+function clampHistoryPanelWidth(width) {
+  return Math.min(HISTORY_PANEL_MAX_WIDTH, Math.max(HISTORY_PANEL_MIN_WIDTH, width))
+}
+
+function readStoredHistoryPanelWidth() {
+  if (typeof localStorage === "undefined") return HISTORY_PANEL_DEFAULT_WIDTH
+
+  const saved = localStorage.getItem(HISTORY_PANEL_WIDTH_KEY)
+  if (!saved) return HISTORY_PANEL_DEFAULT_WIDTH
+
+  const parsed = Number(saved)
+  if (Number.isNaN(parsed)) return HISTORY_PANEL_DEFAULT_WIDTH
+
+  return clampHistoryPanelWidth(parsed)
+}
+
+function HistoryStarButton({ starred, onToggle }) {
+  return (
+    <button
+      type="button"
+      className={`history-star-button ${starred ? "history-star-button-starred" : ""}`}
+      onClick={onToggle}
+      aria-label={starred ? "Unstar chat" : "Star chat"}
+      title={starred ? "Unstar chat" : "Star chat"}
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill={starred ? "currentColor" : "none"}
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      >
+        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14l-5-4.87 6.91-1.01L12 2z" />
+      </svg>
+    </button>
+  )
+}
+
 function HistoryPanel({
   user,
   profile,
@@ -1052,10 +1222,63 @@ function HistoryPanel({
   onNewChat,
   onSelectConversation,
   onDeleteConversation,
+  onToggleStar,
 }) {
+  const [sortMode, setSortMode] = useState(DEFAULT_HISTORY_SORT)
+  const [panelWidth, setPanelWidth] = useState(readStoredHistoryPanelWidth)
+  const [isResizing, setIsResizing] = useState(false)
+  const resizeStartRef = useRef({ x: 0, width: HISTORY_PANEL_DEFAULT_WIDTH })
+
+  const historyEntries = useMemo(
+    () => buildHistoryListEntries(conversations, sortMode),
+    [conversations, sortMode]
+  )
+
+  const panelStyle = collapsed
+    ? { width: HISTORY_PANEL_COLLAPSED_WIDTH, flexBasis: HISTORY_PANEL_COLLAPSED_WIDTH }
+    : { width: panelWidth, flexBasis: panelWidth }
+
+  useEffect(() => {
+    if (typeof localStorage === "undefined") return
+    localStorage.setItem(HISTORY_PANEL_WIDTH_KEY, String(panelWidth))
+  }, [panelWidth])
+
+  useEffect(() => {
+    if (!isResizing) return undefined
+
+    function handlePointerMove(event) {
+      const delta = event.clientX - resizeStartRef.current.x
+      setPanelWidth(clampHistoryPanelWidth(resizeStartRef.current.width + delta))
+    }
+
+    function handlePointerUp() {
+      setIsResizing(false)
+    }
+
+    document.addEventListener("pointermove", handlePointerMove)
+    document.addEventListener("pointerup", handlePointerUp)
+    return () => {
+      document.removeEventListener("pointermove", handlePointerMove)
+      document.removeEventListener("pointerup", handlePointerUp)
+    }
+  }, [isResizing])
+
+  useEffect(() => {
+    if (!isResizing) return undefined
+    document.body.classList.add("history-panel-resizing")
+    return () => document.body.classList.remove("history-panel-resizing")
+  }, [isResizing])
+
+  function beginResize(event) {
+    if (collapsed) return
+    event.preventDefault()
+    resizeStartRef.current = { x: event.clientX, width: panelWidth }
+    setIsResizing(true)
+  }
+
   if (collapsed) {
     return (
-      <aside className="history-panel history-panel-collapsed">
+      <aside className="history-panel history-panel-collapsed" style={panelStyle}>
         <button
           className="history-arrow-button"
           onClick={onToggleCollapsed}
@@ -1070,7 +1293,14 @@ function HistoryPanel({
   }
 
   return (
-    <aside className="history-panel">
+    <aside className={`history-panel ${isResizing ? "history-panel-resizing" : ""}`} style={panelStyle}>
+      <div
+        className="history-panel-resize-handle"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize history panel"
+        onPointerDown={beginResize}
+      />
       <div className="history-header">
         <div>
           <p className="history-eyebrow">History</p>
@@ -1104,6 +1334,20 @@ function HistoryPanel({
             </div>
           </div>
 
+          <div className="history-toolbar">
+            <label className="history-sort-label" htmlFor="history-sort">Sort</label>
+            <select
+              id="history-sort"
+              className="history-sort-select"
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value)}
+            >
+              {HISTORY_SORT_OPTIONS.map(option => (
+                <option key={option.id} value={option.id}>{option.label}</option>
+              ))}
+            </select>
+          </div>
+
           {error && <p className="history-error">{error}</p>}
           {loading && <p className="history-empty">Loading chats...</p>}
           {!loading && conversations.length === 0 && (
@@ -1111,42 +1355,60 @@ function HistoryPanel({
           )}
 
           <div className="history-list">
-            {conversations.map(conversation => (
-              <div
-                key={conversation.id}
-                className={`history-item ${conversation.id === activeId ? "history-item-active" : ""}`}
-              >
-                <button className="history-item-main" onClick={() => onSelectConversation(conversation.id)}>
-                  <span className="history-item-title">{conversation.title}</span>
-                  <span className="history-item-meta">
-                    {conversation.source_type === "url" ? "Imported link" : conversation.source_type === "file" ? "Uploaded file" : "Pasted chat"} ·{" "}
-                    {formatHistoryTimestamp(conversation.updated_at || conversation.created_at)}
-                  </span>
-                </button>
-                <button
-                  className="history-delete-button"
-                  onClick={() => onDeleteConversation(conversation)}
-                  aria-label={`Delete ${conversation.title}`}
-                  title="Delete chat"
+            {historyEntries.map(entry => {
+              if (entry.type === "divider") {
+                return (
+                  <div key={`divider-${entry.platform}`} className="history-platform-divider">
+                    {entry.label}
+                  </div>
+                )
+              }
+
+              const conversation = entry.conversation
+              return (
+                <div
+                  key={conversation.id}
+                  className={`history-item ${conversation.id === activeId ? "history-item-active" : ""}`}
                 >
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+                  <HistoryStarButton
+                    starred={conversation.starred}
+                    onToggle={(e) => {
+                      e.stopPropagation()
+                      onToggleStar(conversation)
+                    }}
+                  />
+                  <button className="history-item-main" onClick={() => onSelectConversation(conversation.id)}>
+                    <span className="history-item-title">{conversation.title}</span>
+                    <span className="history-item-meta">
+                      {conversation.source_type === "url" ? "Imported link" : conversation.source_type === "file" ? "Uploaded file" : "Pasted chat"} ·{" "}
+                      {formatHistoryTimestamp(conversation.created_at)}
+                    </span>
+                  </button>
+                  <button
+                    className="history-delete-button"
+                    onClick={() => onDeleteConversation(conversation)}
+                    aria-label={`Delete ${conversation.title}`}
+                    title="Delete chat"
                   >
-                    <path d="M3 6h18" />
-                    <path d="M8 6V4h8v2" />
-                    <path d="M19 6l-1 14H6L5 6" />
-                    <path d="M10 11v5" />
-                    <path d="M14 11v5" />
-                  </svg>
-                </button>
-              </div>
-            ))}
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M3 6h18" />
+                      <path d="M8 6V4h8v2" />
+                      <path d="M19 6l-1 14H6L5 6" />
+                      <path d="M10 11v5" />
+                      <path d="M14 11v5" />
+                    </svg>
+                  </button>
+                </div>
+              )
+            })}
           </div>
         </>
       ) : (
@@ -2108,7 +2370,19 @@ export default function App() {
             sourceType,
             sourceUrl,
           })
-        setConversations(prev => [conversation, ...prev.filter(item => item.id !== conversation.id)])
+        setConversations(prev => {
+          const existing = prev.find(item => item.id === conversation.id)
+          const topicCount = continuingConversationId
+            ? (existing?.topic_count ?? 0) + displayResult.length
+            : displayResult.length
+
+          return [{
+            ...conversation,
+            starred: existing?.starred ?? conversation.starred ?? false,
+            last_viewed_at: existing?.last_viewed_at ?? conversation.last_viewed_at ?? null,
+            topic_count: topicCount,
+          }, ...prev.filter(item => item.id !== conversation.id)]
+        })
         setActiveConversationId(conversation.id)
         setSaveMsg(continuingConversationId ? "Updated history" : "Saved to history")
         setTimeout(() => setSaveMsg(""), 3000)
@@ -2230,10 +2504,30 @@ export default function App() {
       setInputCollapsed(true)
       setInputCollapseEnabled(true)
       setInputSource({ type: "paste", fileName: "" })
+
+      try {
+        const viewed = await markConversationViewed(id)
+        setConversations(prev => prev.map(item =>
+          item.id === id ? { ...item, last_viewed_at: viewed.last_viewed_at } : item
+        ))
+      } catch { /* ignore */ }
     } catch (error) {
       setHistoryError(error.message)
     } finally {
       setHistoryLoading(false)
+    }
+  }
+
+  async function handleToggleStar(conversation) {
+    const nextStarred = !conversation.starred
+    setHistoryError("")
+    try {
+      await toggleConversationStar(conversation.id, nextStarred)
+      setConversations(prev => prev.map(item =>
+        item.id === conversation.id ? { ...item, starred: nextStarred } : item
+      ))
+    } catch (error) {
+      setHistoryError(error.message)
     }
   }
 
@@ -2388,6 +2682,7 @@ export default function App() {
           onNewChat={handleNewChat}
           onSelectConversation={handleSelectConversation}
           onDeleteConversation={handleDeleteConversation}
+          onToggleStar={handleToggleStar}
         />
 
         <main className="container">
