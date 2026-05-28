@@ -2,6 +2,7 @@ import { Fragment, useState, useEffect, useRef, useMemo } from "react"
 import prismLogo from "../assets/Prism_white.png"
 import { refract } from "./lib/refract"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
+import { hydrateStoredClusters, refreshNoteClusters } from "./lib/clusterNotes"
 import {
   supabase,
   signUpWithProfile,
@@ -12,6 +13,9 @@ import {
   loadConversations,
   loadConversation,
   loadSavedCards,
+  loadSavedCardsWithConversations,
+  loadNoteClusterSnapshot,
+  saveNoteClusterSnapshot,
   deleteConversation,
   toggleConversationStar,
   markConversationViewed,
@@ -1044,6 +1048,89 @@ function shouldShowNoteBatchStart(items, currentIndex) {
 
 const DEFAULT_HISTORY_SORT = "newest"
 
+const DEFAULT_CLUSTER_SORT = "most-notes"
+const CLUSTER_SORT_STORAGE_KEY = "prism-cluster-sort"
+const CLUSTER_VIEWS_STORAGE_KEY = "prism-cluster-views"
+
+const CLUSTER_SORT_OPTIONS = [
+  { id: "most-notes", label: "Most notes" },
+  { id: "most-chats", label: "Most chats" },
+  { id: "newest", label: "Newest" },
+  { id: "oldest", label: "Oldest" },
+  { id: "alphabetical", label: "Alphabetical" },
+  { id: "most-viewed", label: "Most viewed" },
+]
+
+function readStoredClusterSort() {
+  if (typeof localStorage === "undefined") return DEFAULT_CLUSTER_SORT
+
+  const saved = localStorage.getItem(CLUSTER_SORT_STORAGE_KEY)
+  if (!saved || !CLUSTER_SORT_OPTIONS.some(option => option.id === saved)) {
+    return DEFAULT_CLUSTER_SORT
+  }
+  return saved
+}
+
+function readStoredClusterViews() {
+  if (typeof localStorage === "undefined") return {}
+
+  try {
+    const saved = localStorage.getItem(CLUSTER_VIEWS_STORAGE_KEY)
+    if (!saved) return {}
+    const parsed = JSON.parse(saved)
+    return parsed && typeof parsed === "object" ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function compareClusterTitles(a, b) {
+  return a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
+}
+
+function sortClustersByMode(clusters, sortMode, viewCounts) {
+  const items = [...clusters]
+
+  switch (sortMode) {
+    case "most-chats":
+      return items.sort((a, b) =>
+        b.chatCount - a.chatCount ||
+        b.noteCount - a.noteCount ||
+        compareClusterTitles(a, b)
+      )
+    case "newest":
+      return items.sort((a, b) => {
+        const aTime = a.updatedAt ? new Date(a.updatedAt).getTime() : 0
+        const bTime = b.updatedAt ? new Date(b.updatedAt).getTime() : 0
+        if (bTime !== aTime) return bTime - aTime
+        return compareClusterTitles(a, b)
+      })
+    case "oldest":
+      return items.sort((a, b) => {
+        const aTime = a.createdAt ? new Date(a.createdAt).getTime() : Number.MAX_SAFE_INTEGER
+        const bTime = b.createdAt ? new Date(b.createdAt).getTime() : Number.MAX_SAFE_INTEGER
+        if (aTime !== bTime) return aTime - bTime
+        return compareClusterTitles(a, b)
+      })
+    case "alphabetical":
+      return items.sort(compareClusterTitles)
+    case "most-viewed":
+      return items.sort((a, b) => {
+        const aViews = viewCounts[a.id] ?? 0
+        const bViews = viewCounts[b.id] ?? 0
+        if (bViews !== aViews) return bViews - aViews
+        return b.noteCount - a.noteCount || compareClusterTitles(a, b)
+      })
+    case "most-notes":
+    default:
+      return items.sort((a, b) =>
+        b.noteCount - a.noteCount ||
+        b.chatCount - a.chatCount ||
+        compareClusterTitles(a, b)
+      )
+  }
+}
+
 const HISTORY_SORT_OPTIONS = [
   { id: "newest", label: "Newest first" },
   { id: "oldest", label: "Oldest first" },
@@ -1210,6 +1297,50 @@ function HistoryStarButton({ starred, onToggle }) {
   )
 }
 
+function HistoryRefreshButton({ loading, onClick }) {
+  return (
+    <button
+      type="button"
+      className="history-refresh-button"
+      onClick={onClick}
+      disabled={loading}
+      aria-label="Refresh clusters"
+      title="Refresh clusters"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={loading ? "history-refresh-icon-spinning" : ""}
+      >
+        <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+        <path d="M21 3v6h-6" />
+      </svg>
+    </button>
+  )
+}
+
+function HistoryClusterNote({ note, onSelectConversation }) {
+  const chatTitle = note.conversationTitle || "Untitled chat"
+
+  return (
+    <button
+      type="button"
+      className="history-cluster-note"
+      onClick={() => note.conversationId && onSelectConversation(note.conversationId)}
+      disabled={!note.conversationId}
+    >
+      <span className="history-cluster-note-title">{note.title}</span>
+      <span className="history-cluster-note-meta">{chatTitle}</span>
+      <p className="history-cluster-note-excerpt">{note.content}</p>
+    </button>
+  )
+}
+
 function HistoryPanel({
   user,
   profile,
@@ -1224,14 +1355,34 @@ function HistoryPanel({
   onDeleteConversation,
   onToggleStar,
 }) {
+  const [activeTab, setActiveTab] = useState("chats")
   const [sortMode, setSortMode] = useState(DEFAULT_HISTORY_SORT)
+  const [clusterSortMode, setClusterSortMode] = useState(readStoredClusterSort)
+  const [clusterViewCounts, setClusterViewCounts] = useState(readStoredClusterViews)
   const [panelWidth, setPanelWidth] = useState(readStoredHistoryPanelWidth)
   const [isResizing, setIsResizing] = useState(false)
+  const [clusters, setClusters] = useState(null)
+  const [clustersLoading, setClustersLoading] = useState(false)
+  const [clustersRefreshing, setClustersRefreshing] = useState(false)
+  const [clustersError, setClustersError] = useState("")
+  const [expandedClusterIds, setExpandedClusterIds] = useState(() => new Set())
+  const [clustersLoaded, setClustersLoaded] = useState(false)
   const resizeStartRef = useRef({ x: 0, width: HISTORY_PANEL_DEFAULT_WIDTH })
+  const clustersRequestRef = useRef(0)
 
   const historyEntries = useMemo(
     () => buildHistoryListEntries(conversations, sortMode),
     [conversations, sortMode]
+  )
+
+  const totalNotes = useMemo(
+    () => conversations.reduce((sum, conversation) => sum + (conversation.topic_count ?? 0), 0),
+    [conversations]
+  )
+
+  const sortedClusters = useMemo(
+    () => sortClustersByMode(clusters ?? [], clusterSortMode, clusterViewCounts),
+    [clusters, clusterSortMode, clusterViewCounts]
   )
 
   const panelStyle = collapsed
@@ -1242,6 +1393,12 @@ function HistoryPanel({
     if (typeof localStorage === "undefined") return
     localStorage.setItem(HISTORY_PANEL_WIDTH_KEY, String(panelWidth))
   }, [panelWidth])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CLUSTER_SORT_STORAGE_KEY, clusterSortMode)
+    } catch {}
+  }, [clusterSortMode])
 
   useEffect(() => {
     if (!isResizing) return undefined
@@ -1269,12 +1426,148 @@ function HistoryPanel({
     return () => document.body.classList.remove("history-panel-resizing")
   }, [isResizing])
 
+  useEffect(() => {
+    if (!user) {
+      setClusters(null)
+      setClustersLoaded(false)
+      setExpandedClusterIds(new Set())
+      setClustersError("")
+    }
+  }, [user])
+
+  function mapSavedCardsToNotes(cards) {
+    return cards.map(card => ({
+      ...normalizeSavedNote(card),
+      conversationTitle: card.conversations?.title ?? "Untitled chat",
+    }))
+  }
+
+  async function loadStoredClusters() {
+    if (!user) return
+    if (clustersLoading) return
+
+    const requestId = clustersRequestRef.current + 1
+    clustersRequestRef.current = requestId
+    setClustersLoading(true)
+    setClustersError("")
+
+    try {
+      const [snapshot, cards] = await Promise.all([
+        loadNoteClusterSnapshot(),
+        loadSavedCardsWithConversations(),
+      ])
+      if (clustersRequestRef.current !== requestId) return
+
+      const notes = mapSavedCardsToNotes(cards)
+      if (!snapshot?.clusters?.length) {
+        setClusters([])
+        setExpandedClusterIds(new Set())
+        return
+      }
+
+      setClusters(hydrateStoredClusters(snapshot.clusters, notes))
+      setExpandedClusterIds(new Set())
+    } catch (loadError) {
+      if (clustersRequestRef.current !== requestId) return
+      setClusters([])
+      setClustersError(loadError.message)
+    } finally {
+      if (clustersRequestRef.current === requestId) {
+        setClustersLoading(false)
+        setClustersLoaded(true)
+      }
+    }
+  }
+
+  async function refreshClusters() {
+    if (!user) return
+    if (clustersRefreshing) return
+
+    const requestId = clustersRequestRef.current + 1
+    clustersRequestRef.current = requestId
+    setClustersRefreshing(true)
+    setClustersError("")
+
+    try {
+      const cards = await loadSavedCardsWithConversations()
+      if (clustersRequestRef.current !== requestId) return
+
+      const notes = mapSavedCardsToNotes(cards)
+      if (notes.length === 0) {
+        await saveNoteClusterSnapshot([])
+        if (clustersRequestRef.current !== requestId) return
+        setClusters([])
+        setExpandedClusterIds(new Set())
+        return
+      }
+
+      const snapshot = await loadNoteClusterSnapshot()
+      if (clustersRequestRef.current !== requestId) return
+
+      const existingStored = snapshot?.clusters ?? []
+      const { stored, clusters: grouped } = await refreshNoteClusters(existingStored, notes)
+      if (clustersRequestRef.current !== requestId) return
+
+      await saveNoteClusterSnapshot(stored)
+      if (clustersRequestRef.current !== requestId) return
+
+      setClusters(grouped)
+      setExpandedClusterIds(new Set())
+      setClustersLoaded(true)
+    } catch (refreshError) {
+      if (clustersRequestRef.current !== requestId) return
+      setClustersError(refreshError.message)
+    } finally {
+      if (clustersRequestRef.current === requestId) {
+        setClustersRefreshing(false)
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab !== "clusters" || !user || clustersLoaded) return
+    loadStoredClusters()
+  }, [activeTab, user, clustersLoaded])
+
   function beginResize(event) {
     if (collapsed) return
     event.preventDefault()
     resizeStartRef.current = { x: event.clientX, width: panelWidth }
     setIsResizing(true)
   }
+
+  function recordClusterView(clusterId) {
+    setClusterViewCounts(prev => {
+      const updated = {
+        ...prev,
+        [clusterId]: (prev[clusterId] ?? 0) + 1,
+      }
+      try {
+        localStorage.setItem(CLUSTER_VIEWS_STORAGE_KEY, JSON.stringify(updated))
+      } catch {}
+      return updated
+    })
+  }
+
+  function toggleClusterExpanded(clusterId) {
+    let willExpand = false
+    setExpandedClusterIds(prev => {
+      const next = new Set(prev)
+      if (next.has(clusterId)) {
+        next.delete(clusterId)
+      } else {
+        next.add(clusterId)
+        willExpand = true
+      }
+      return next
+    })
+    if (willExpand) recordClusterView(clusterId)
+  }
+
+  const panelTitle = activeTab === "clusters" ? "Topic clusters" : "Your chats"
+  const panelSubtext = activeTab === "clusters"
+    ? `${clusters?.length ?? 0} cluster${clusters?.length === 1 ? "" : "s"} · ${totalNotes} note${totalNotes === 1 ? "" : "s"}`
+    : `${conversations.length} saved chat${conversations.length !== 1 ? "s" : ""}`
 
   if (collapsed) {
     return (
@@ -1304,13 +1597,19 @@ function HistoryPanel({
       <div className="history-header">
         <div>
           <p className="history-eyebrow">History</p>
-          <h2 className="history-title">Your chats</h2>
+          <h2 className="history-title">{panelTitle}</h2>
         </div>
         <div className="history-header-actions">
-          {user && (
+          {user && activeTab === "chats" && (
             <button className="btn-card" onClick={onNewChat}>
               New
             </button>
+          )}
+          {user && activeTab === "clusters" && (
+            <HistoryRefreshButton
+              loading={clustersRefreshing}
+              onClick={refreshClusters}
+            />
           )}
           <button
             className="history-arrow-button"
@@ -1330,86 +1629,186 @@ function HistoryPanel({
             <span className="history-avatar">{(profile?.username || user.email || "?").slice(0, 1).toUpperCase()}</span>
             <div>
               <p className="history-username">{profile?.username || user.email?.split("@")[0]}</p>
-              <p className="history-subtext">{conversations.length} saved chat{conversations.length !== 1 ? "s" : ""}</p>
+              <p className="history-subtext">{panelSubtext}</p>
             </div>
           </div>
 
-          <div className="history-toolbar">
-            <label className="history-sort-label" htmlFor="history-sort">Sort</label>
-            <select
-              id="history-sort"
-              className="history-sort-select"
-              value={sortMode}
-              onChange={(e) => setSortMode(e.target.value)}
+          <div className="history-tabs" role="tablist" aria-label="History views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "chats"}
+              className={`history-tab ${activeTab === "chats" ? "history-tab-active" : ""}`}
+              onClick={() => setActiveTab("chats")}
             >
-              {HISTORY_SORT_OPTIONS.map(option => (
-                <option key={option.id} value={option.id}>{option.label}</option>
-              ))}
-            </select>
+              Chats
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "clusters"}
+              className={`history-tab ${activeTab === "clusters" ? "history-tab-active" : ""}`}
+              onClick={() => setActiveTab("clusters")}
+            >
+              Clusters
+            </button>
           </div>
 
-          {error && <p className="history-error">{error}</p>}
-          {loading && <p className="history-empty">Loading chats...</p>}
-          {!loading && conversations.length === 0 && (
-            <p className="history-empty">Refract a chat and it will appear here automatically.</p>
-          )}
-
-          <div className="history-list">
-            {historyEntries.map(entry => {
-              if (entry.type === "divider") {
-                return (
-                  <div key={`divider-${entry.platform}`} className="history-platform-divider">
-                    {entry.label}
-                  </div>
-                )
-              }
-
-              const conversation = entry.conversation
-              return (
-                <div
-                  key={conversation.id}
-                  className={`history-item ${conversation.id === activeId ? "history-item-active" : ""}`}
+          {activeTab === "chats" ? (
+            <>
+              <div className="history-toolbar">
+                <label className="history-sort-label" htmlFor="history-sort">Sort</label>
+                <select
+                  id="history-sort"
+                  className="history-sort-select"
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value)}
                 >
-                  <HistoryStarButton
-                    starred={conversation.starred}
-                    onToggle={(e) => {
-                      e.stopPropagation()
-                      onToggleStar(conversation)
-                    }}
-                  />
-                  <button className="history-item-main" onClick={() => onSelectConversation(conversation.id)}>
-                    <span className="history-item-title">{conversation.title}</span>
-                    <span className="history-item-meta">
-                      {conversation.source_type === "url" ? "Imported link" : conversation.source_type === "file" ? "Uploaded file" : "Pasted chat"} ·{" "}
-                      {formatHistoryTimestamp(conversation.created_at)}
-                    </span>
-                  </button>
-                  <button
-                    className="history-delete-button"
-                    onClick={() => onDeleteConversation(conversation)}
-                    aria-label={`Delete ${conversation.title}`}
-                    title="Delete chat"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
+                  {HISTORY_SORT_OPTIONS.map(option => (
+                    <option key={option.id} value={option.id}>{option.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              {error && <p className="history-error">{error}</p>}
+              {loading && <p className="history-empty">Loading chats...</p>}
+              {!loading && conversations.length === 0 && (
+                <p className="history-empty">Refract a chat and it will appear here automatically.</p>
+              )}
+
+              <div className="history-list">
+                {historyEntries.map(entry => {
+                  if (entry.type === "divider") {
+                    return (
+                      <div key={`divider-${entry.platform}`} className="history-platform-divider">
+                        {entry.label}
+                      </div>
+                    )
+                  }
+
+                  const conversation = entry.conversation
+                  return (
+                    <div
+                      key={conversation.id}
+                      className={`history-item ${conversation.id === activeId ? "history-item-active" : ""}`}
                     >
-                      <path d="M3 6h18" />
-                      <path d="M8 6V4h8v2" />
-                      <path d="M19 6l-1 14H6L5 6" />
-                      <path d="M10 11v5" />
-                      <path d="M14 11v5" />
-                    </svg>
-                  </button>
-                </div>
-              )
-            })}
-          </div>
+                      <HistoryStarButton
+                        starred={conversation.starred}
+                        onToggle={(e) => {
+                          e.stopPropagation()
+                          onToggleStar(conversation)
+                        }}
+                      />
+                      <button className="history-item-main" onClick={() => onSelectConversation(conversation.id)}>
+                        <span className="history-item-title">{conversation.title}</span>
+                        <span className="history-item-meta">
+                          {conversation.source_type === "url" ? "Imported link" : conversation.source_type === "file" ? "Uploaded file" : "Pasted chat"} ·{" "}
+                          {formatHistoryTimestamp(conversation.created_at)}
+                        </span>
+                      </button>
+                      <button
+                        className="history-delete-button"
+                        onClick={() => onDeleteConversation(conversation)}
+                        aria-label={`Delete ${conversation.title}`}
+                        title="Delete chat"
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M3 6h18" />
+                          <path d="M8 6V4h8v2" />
+                          <path d="M19 6l-1 14H6L5 6" />
+                          <path d="M10 11v5" />
+                          <path d="M14 11v5" />
+                        </svg>
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="history-toolbar">
+                <label className="history-sort-label" htmlFor="cluster-sort">Sort</label>
+                <select
+                  id="cluster-sort"
+                  className="history-sort-select"
+                  value={clusterSortMode}
+                  onChange={(e) => setClusterSortMode(e.target.value)}
+                >
+                  {CLUSTER_SORT_OPTIONS.map(option => (
+                    <option key={option.id} value={option.id}>{option.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              {clustersError && <p className="history-error">{clustersError}</p>}
+              {clustersLoading && !clustersLoaded && (
+                <p className="history-empty">Loading clusters...</p>
+              )}
+              {!clustersLoading && clustersLoaded && clusters && clusters.length === 0 && totalNotes > 0 && (
+                <p className="history-empty">Click refresh to group your notes by topic.</p>
+              )}
+              {!clustersLoading && clustersLoaded && clusters && clusters.length === 0 && totalNotes === 0 && (
+                <p className="history-empty">Refract a chat to create notes, then clusters will appear here.</p>
+              )}
+
+              <div className="history-list history-cluster-list">
+                {sortedClusters.map(cluster => {
+                  const expanded = expandedClusterIds.has(cluster.id)
+                  return (
+                    <div key={cluster.id} className={`history-cluster ${expanded ? "history-cluster-expanded" : ""}`}>
+                      <button
+                        type="button"
+                        className="history-cluster-header"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          toggleClusterExpanded(cluster.id)
+                        }}
+                        aria-expanded={expanded}
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="history-cluster-chevron"
+                        >
+                          <path d="M9 6l6 6-6 6" />
+                        </svg>
+                        <span className="history-cluster-title">{cluster.title}</span>
+                        <span className="history-cluster-meta">
+                          {cluster.noteCount} note{cluster.noteCount !== 1 ? "s" : ""} · {cluster.chatCount} chat{cluster.chatCount !== 1 ? "s" : ""}
+                        </span>
+                      </button>
+
+                      {expanded && (
+                        <div className="history-cluster-notes">
+                          {cluster.notes.map(note => (
+                            <HistoryClusterNote
+                              key={note.id}
+                              note={note}
+                              onSelectConversation={onSelectConversation}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          )}
         </>
       ) : (
         <p className="history-empty">Sign in to save chats and see your personal history.</p>

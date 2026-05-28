@@ -237,6 +237,14 @@ function isMissingColumnError(error, column) {
     (message.includes("does not exist") || message.includes("could not find"))
 }
 
+function isMissingClusterSnapshotsTableError(error) {
+  const message = String(error?.message ?? "").toLowerCase()
+  return message.includes("note_cluster_snapshots") &&
+    (message.includes("does not exist") ||
+      message.includes("could not find") ||
+      message.includes("schema cache"))
+}
+
 function normalizeConversationRow(row) {
   return {
     id: row.id,
@@ -393,7 +401,66 @@ export async function loadSavedCards() {
   return data ?? []
 }
 
+export async function loadSavedCardsWithConversations() {
+  const { data, error } = await supabase
+    .from("topic_cards")
+    .select(`
+      *,
+      conversations ( id, title )
+    `)
+    .order("created_at", { ascending: false })
+    .order("position", { ascending: true })
+
+  if (error) throw error
+  return data ?? []
+}
+
 export async function deleteCard(id) {
   const { error } = await supabase.from("topic_cards").delete().eq("id", id)
   if (error) throw error
+}
+
+export async function loadNoteClusterSnapshot() {
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const { data, error } = await supabase
+    .from("note_cluster_snapshots")
+    .select("clusters, generated_at")
+    .eq("user_id", user.id)
+    .maybeSingle()
+
+  if (error) {
+    if (isMissingClusterSnapshotsTableError(error)) return null
+    throw error
+  }
+
+  if (!data) return null
+  return {
+    clusters: Array.isArray(data.clusters) ? data.clusters : [],
+    generatedAt: data.generated_at,
+  }
+}
+
+export async function saveNoteClusterSnapshot(clusters) {
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const { error } = await supabase
+    .from("note_cluster_snapshots")
+    .upsert(
+      {
+        user_id: user.id,
+        clusters,
+        generated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" }
+    )
+
+  if (error) {
+    if (isMissingClusterSnapshotsTableError(error)) {
+      throw new Error("Saving clusters requires a database update. Run supabase/migration-note-clusters.sql in the Supabase SQL editor.")
+    }
+    throw error
+  }
 }
