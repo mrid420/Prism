@@ -26,6 +26,7 @@ body.modal-open {
 }
 
 .container {
+  position: relative;
   flex: 1;
   max-width: 900px;
   margin: 0 auto;
@@ -374,6 +375,7 @@ body.history-panel-resizing {
   color: rgba(255,255,255,0.28);
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -528,6 +530,193 @@ body.history-panel-resizing {
 
 .history-platform-divider:first-child {
   margin-top: 0;
+}
+
+.history-share-menu {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 2;
+}
+
+.history-share-button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 6px;
+  background: rgba(255,255,255,0.02);
+  color: rgba(255,255,255,0.22);
+  cursor: pointer;
+  transition: color 0.2s, background 0.2s, border-color 0.2s;
+}
+
+.history-share-button .share-icon-image {
+  width: 13px;
+  height: 13px;
+}
+
+.history-item:hover .history-share-button,
+.history-share-button-open {
+  color: rgba(200,184,154,0.72);
+  border-color: rgba(200,184,154,0.18);
+  background: rgba(200,184,154,0.08);
+}
+
+.history-share-button:hover {
+  color: rgba(200,184,154,0.92);
+  background: rgba(200,184,154,0.12);
+}
+
+.history-share-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 148px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: #1a1a1a;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+}
+
+.history-share-option {
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(255,255,255,0.78);
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.history-share-option:hover {
+  background: rgba(255,255,255,0.06);
+}
+
+.history-share-status {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 19;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(74, 140, 74, 0.16);
+  border: 1px solid rgba(74, 140, 74, 0.24);
+  color: #8fd08f;
+  font-size: 10px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.canvas-share-menu {
+  position: absolute;
+  top: 16px;
+  right: -153px;
+  z-index: 3;
+}
+
+.canvas-share-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 10px;
+  background: rgba(255,255,255,0.03);
+  color: rgba(255,255,255,0.45);
+  cursor: pointer;
+  transition: color 0.2s, background 0.2s, border-color 0.2s;
+}
+
+.canvas-share-button .share-icon-image {
+  width: 16px;
+  height: 16px;
+}
+
+.share-icon-image {
+  display: block;
+  filter: invert(1);
+  opacity: 0.45;
+  transition: opacity 0.2s;
+}
+
+.history-item:hover .history-share-button .share-icon-image,
+.history-share-button-open .share-icon-image,
+.history-share-button:hover .share-icon-image {
+  opacity: 0.85;
+}
+
+.canvas-share-button-open .share-icon-image,
+.canvas-share-button:hover .share-icon-image {
+  opacity: 0.92;
+}
+
+.canvas-share-button-open,
+.canvas-share-button:hover {
+  color: rgba(200,184,154,0.92);
+  border-color: rgba(200,184,154,0.22);
+  background: rgba(200,184,154,0.1);
+}
+
+.canvas-share-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 160px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: #1a1a1a;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+}
+
+.canvas-share-option {
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(255,255,255,0.78);
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.canvas-share-option:hover {
+  background: rgba(255,255,255,0.06);
+}
+
+.canvas-share-status {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 19;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(74, 140, 74, 0.16);
+  border: 1px solid rgba(74, 140, 74, 0.24);
+  color: #8fd08f;
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .history-delete-button {

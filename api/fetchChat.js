@@ -1017,9 +1017,132 @@ function getGrokUrlInfo(url) {
       path: parsedUrl.pathname,
       shareId: shareMatch?.[1] || '',
       prompt: parsedUrl.searchParams.get('q') || '',
+      host: parsedUrl.hostname.replace(/^www\./, ''),
     }
   } catch {
-    return { path: '', shareId: '', prompt: '' }
+    return { path: '', shareId: '', prompt: '', host: '' }
+  }
+}
+
+function isXGrokShareUrl(url) {
+  try {
+    const parsedUrl = new URL(url)
+    const host = parsedUrl.hostname.replace(/^www\./, '')
+    return (host === 'x.com' || host === 'twitter.com') && /\/i\/grok\/share\//.test(parsedUrl.pathname)
+  } catch {
+    return /x\.com\/i\/grok\/share\//.test(url) || /twitter\.com\/i\/grok\/share\//.test(url)
+  }
+}
+
+function extractXGrokShareMessagesFromPayload(payload) {
+  const items = payload?.data?.grokShare?.items
+  if (!Array.isArray(items)) return []
+
+  return items
+    .map(item => {
+      if (!item || typeof item !== 'object') return ''
+      const text = normalizeText(String(item.message || ''))
+      if (!text) return ''
+      const sender = String(item.sender || '').toLowerCase()
+      const role = sender === 'user' ? 'User' : 'Grok'
+      return `${role}: ${text}`
+    })
+    .filter(Boolean)
+}
+
+async function fetchXGrokShareWithBrowser(url) {
+  const puppeteer = await import('puppeteer')
+  const browser = await puppeteer.default.launch({
+    headless: 'new',
+    executablePath: await getPuppeteerExecutablePath(),
+    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+  })
+
+  try {
+    const page = await browser.newPage()
+    await page.setUserAgent(chatGptBrowserHeaders()['User-Agent'])
+
+    let grokSharePayload = null
+    let grokShareStatus = null
+    let grokShareEndpoint = null
+
+    page.on('response', async (response) => {
+      const responseUrl = response.url()
+      if (!responseUrl.includes('GrokShare')) return
+
+      grokShareEndpoint = responseUrl.split('?')[0]
+      grokShareStatus = response.status()
+
+      try {
+        grokSharePayload = await response.json()
+      } catch {
+        // Ignore malformed GrokShare payloads and keep trying fallbacks.
+      }
+    })
+
+    const navigationError = await page.goto(url, { waitUntil: 'networkidle2', timeout: 45000 })
+      .then(() => null)
+      .catch(error => error)
+
+    await page.waitForFunction(
+      () => document.body?.innerText?.length > 100,
+      { timeout: 20000 }
+    ).catch(() => null)
+
+    if (!grokSharePayload) {
+      await new Promise(resolve => setTimeout(resolve, 2500))
+    }
+
+    let messages = uniqueMessages(extractXGrokShareMessagesFromPayload(grokSharePayload))
+    let domFallback = null
+
+    if (messages.length === 0) {
+      domFallback = await page.evaluate(() => {
+        const clean = text => String(text || '')
+          .replace(/\bDon’t miss what’s happening\b/gi, '')
+          .replace(/\bPeople on X are the first to know\b/gi, '')
+          .replace(/\bLog in\b/gi, '')
+          .replace(/\bSign up\b/gi, '')
+          .replace(/\bGrok Conversation\b/gi, '')
+          .replace(/\bSee new posts\b/gi, '')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim()
+
+        const columnText = clean(
+          document.querySelector('[data-testid="primaryColumn"]')?.innerText
+          || document.body?.innerText
+          || ''
+        )
+
+        return {
+          finalUrl: location.href,
+          bodyLength: columnText.length,
+          bodyPreview: columnText.slice(0, 300),
+        }
+      })
+
+      if (domFallback.bodyLength > 80) {
+        messages = [`User: ${domFallback.bodyPreview}`]
+      }
+    }
+
+    return {
+      messages,
+      debug: {
+        urlType: 'x-share',
+        shareEndpoint: grokShareEndpoint,
+        shareEndpointStatus: grokShareStatus,
+        topLevelKeys: grokSharePayload && typeof grokSharePayload === 'object' ? Object.keys(grokSharePayload).slice(0, 12) : [],
+        itemCount: Array.isArray(grokSharePayload?.data?.grokShare?.items) ? grokSharePayload.data.grokShare.items.length : 0,
+        messageCount: messages.length,
+        navigationTimeout: /timeout/i.test(navigationError?.message || ''),
+        finalUrl: domFallback?.finalUrl || page.url(),
+        usedDomFallback: Boolean(domFallback && messages.length > 0 && !grokSharePayload),
+        domBodyLength: domFallback?.bodyLength || 0,
+      },
+    }
+  } finally {
+    await browser.close()
   }
 }
 
@@ -1240,10 +1363,14 @@ async function fetchGrokShareJson(url) {
       debug: {
         urlType: prompt ? 'prompt-link' : 'unsupported-grok-url',
         detail: prompt
-          ? 'Grok prompt links prefill a new chat but do not contain a saved conversation. Use a public Grok share URL like https://grok.com/share/{id}.'
-          : 'Expected a public Grok share URL like https://grok.com/share/{id}.',
+          ? 'Grok prompt links prefill a new chat but do not contain a saved conversation. Use a public Grok share URL like https://grok.com/share/{id} or https://x.com/i/grok/share/{id}.'
+          : 'Expected a public Grok share URL like https://grok.com/share/{id} or https://x.com/i/grok/share/{id}.',
       },
     }
+  }
+
+  if (isXGrokShareUrl(url)) {
+    return fetchXGrokShareWithBrowser(url)
   }
 
   const headers = chatGptBrowserHeaders({
@@ -1530,6 +1657,13 @@ export default async function handler(req, res) {
       debug = { ...debug, grokShare: shareDebug }
       if (shareMessages.length > 0) {
         return res.status(200).json({ transcript: transcriptFromMessages(shareMessages) })
+      }
+
+      if (isXGrokShareUrl(url)) {
+        return res.status(400).json({
+          error: 'Could not extract messages from this X.com Grok share link. The conversation may be private or unavailable. Try pasting the transcript directly instead.',
+          debug,
+        })
       }
 
       if (shareDebug.detail) {

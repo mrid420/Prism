@@ -1,5 +1,6 @@
 import { Fragment, useState, useEffect, useRef, useMemo } from "react"
 import prismLogo from "../assets/Prism_white.png"
+import shareIcon from "../assets/share_icon.svg"
 import { refract } from "./lib/refract"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
 import { hydrateStoredClusters, refreshNoteClusters } from "./lib/clusterNotes"
@@ -1297,6 +1298,195 @@ function HistoryStarButton({ starred, onToggle }) {
   )
 }
 
+const SHARE_DESTINATIONS = [
+  { id: "notion", label: "Notion" },
+  { id: "obsidian", label: "Obsidian" },
+  { id: "google-docs", label: "Google Docs" },
+  { id: "logseq", label: "Logseq" },
+  { id: "markdown", label: "Markdown file" },
+]
+
+function sanitizeShareFilename(title) {
+  return String(title || "prism-chat")
+    .replace(/[^\w\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .slice(0, 80) || "prism-chat"
+}
+
+function escapeYamlString(value) {
+  return String(value || "").replace(/"/g, '\\"')
+}
+
+function buildShareNotesMarkdown(title, notes) {
+  const body = notes.map(note => `## ${note.title}\n\n${note.content}`).join("\n\n---\n\n")
+  return `# ${title}\n\n${body}`
+}
+
+function buildObsidianShareMarkdown(title, notes, createdAt) {
+  const date = createdAt ? createdAt.split("T")[0] : ""
+  const frontmatter = [
+    "---",
+    `title: "${escapeYamlString(title)}"`,
+    date ? `date: ${date}` : null,
+    "tags: [prism]",
+    "---",
+    "",
+  ].filter(Boolean).join("\n")
+
+  const body = notes.map(note => `## ${note.title}\n\n${note.content}`).join("\n\n")
+  return `${frontmatter}${body}`
+}
+
+function buildLogseqShareMarkdown(title, notes, createdAt) {
+  const date = createdAt ? createdAt.split("T")[0] : ""
+  const properties = [
+    `- title:: ${title}`,
+    date ? `- created:: [[${date}]]` : null,
+    "",
+  ].filter(item => item !== null).join("\n")
+
+  const body = notes.map(note => `- ## ${note.title}\n  ${note.content.replace(/\n/g, "\n  ")}`).join("\n\n")
+  return `${properties}${body}`
+}
+
+function buildGoogleDocsShareText(title, notes) {
+  const sections = notes.map(note => `${note.title}\n\n${note.content}`)
+  return `${title}\n\n${sections.join("\n\n")}`
+}
+
+function downloadShareFile(filename, content, mimeType = "text/markdown") {
+  const blob = new Blob([content], { type: mimeType })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement("a")
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
+async function exportConversationShare({ title, notes, createdAt, destination }) {
+  const markdown = buildShareNotesMarkdown(title, notes)
+  const filename = `${sanitizeShareFilename(title)}.md`
+
+  switch (destination) {
+    case "notion":
+      await navigator.clipboard.writeText(markdown)
+      return
+    case "google-docs":
+      await navigator.clipboard.writeText(buildGoogleDocsShareText(title, notes))
+      return
+    case "obsidian":
+      downloadShareFile(filename, buildObsidianShareMarkdown(title, notes, createdAt))
+      return
+    case "logseq":
+      downloadShareFile(filename, buildLogseqShareMarkdown(title, notes, createdAt))
+      return
+    case "markdown":
+      downloadShareFile(filename, markdown)
+      return
+    default:
+      throw new Error("Unknown share destination.")
+  }
+}
+
+function getShareSuccessMessage(destination) {
+  switch (destination) {
+    case "notion":
+      return "Copied for Notion"
+    case "google-docs":
+      return "Copied for Google Docs"
+    case "obsidian":
+      return "Downloaded for Obsidian"
+    case "logseq":
+      return "Downloaded for Logseq"
+    case "markdown":
+      return "Markdown file downloaded"
+    default:
+      return "Shared"
+  }
+}
+
+function ShareIcon() {
+  return (
+    <img className="share-icon-image" src={shareIcon} alt="" aria-hidden="true" />
+  )
+}
+
+function ShareMenu({ conversation, onShare, shareStatus, variant = "history" }) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef(null)
+  const isActive = shareStatus?.id === conversation.id
+  const isCanvas = variant === "canvas"
+
+  useEffect(() => {
+    if (!open) return
+    function handleClick(event) {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", handleClick)
+    return () => document.removeEventListener("mousedown", handleClick)
+  }, [open])
+
+  async function handleSelect(destination) {
+    setOpen(false)
+    await onShare(conversation, destination)
+  }
+
+  return (
+    <div
+      className={isCanvas ? "canvas-share-menu" : "history-share-menu"}
+      ref={containerRef}
+    >
+      <button
+        type="button"
+        className={`${isCanvas ? "canvas-share-button" : "history-share-button"}${open ? ` ${isCanvas ? "canvas-share-button-open" : "history-share-button-open"}` : ""}`}
+        onClick={(event) => {
+          event.stopPropagation()
+          setOpen(prev => !prev)
+        }}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label={`Share ${conversation.title}`}
+        title="Share chat"
+      >
+        <ShareIcon />
+      </button>
+
+      {open && (
+        <div
+          className={isCanvas ? "canvas-share-dropdown" : "history-share-dropdown"}
+          role="menu"
+          aria-label="Share destination"
+        >
+          {SHARE_DESTINATIONS.map(option => (
+            <button
+              key={option.id}
+              type="button"
+              role="menuitem"
+              className={isCanvas ? "canvas-share-option" : "history-share-option"}
+              onClick={(event) => {
+                event.stopPropagation()
+                handleSelect(option.id)
+              }}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {isActive && shareStatus.message && (
+        <span className={isCanvas ? "canvas-share-status" : "history-share-status"}>
+          {shareStatus.message}
+        </span>
+      )}
+    </div>
+  )
+}
+
 function HistoryRefreshButton({ loading, onClick }) {
   return (
     <button
@@ -1354,8 +1544,10 @@ function HistoryPanel({
   onSelectConversation,
   onDeleteConversation,
   onToggleStar,
+  onShareConversation,
 }) {
   const [activeTab, setActiveTab] = useState("chats")
+  const [shareStatus, setShareStatus] = useState(null)
   const [sortMode, setSortMode] = useState(DEFAULT_HISTORY_SORT)
   const [clusterSortMode, setClusterSortMode] = useState(readStoredClusterSort)
   const [clusterViewCounts, setClusterViewCounts] = useState(readStoredClusterViews)
@@ -1706,6 +1898,21 @@ function HistoryPanel({
                           {formatHistoryTimestamp(conversation.created_at)}
                         </span>
                       </button>
+                      <ShareMenu
+                        conversation={conversation}
+                        onShare={async (item, destination) => {
+                          const message = await onShareConversation(item, destination)
+                          if (message) {
+                            setShareStatus({ id: item.id, message })
+                            window.setTimeout(() => {
+                              setShareStatus(current => (
+                                current?.id === item.id ? null : current
+                              ))
+                            }, 2200)
+                          }
+                        }}
+                        shareStatus={shareStatus}
+                      />
                       <button
                         className="history-delete-button"
                         onClick={() => onDeleteConversation(conversation)}
@@ -2324,9 +2531,12 @@ function formatFetchChatDebug(debug) {
   if (grokShare) {
     if (grokShare.urlType) details.push(`Grok URL type: ${grokShare.urlType}`)
     if (grokShare.detail) details.push(grokShare.detail)
-    if (grokShare.shareEndpointStatus) details.push(`Grok share endpoint: ${grokShare.shareEndpointStatus}`)
+    if (grokShare.shareEndpoint) details.push(`Grok share API: ${grokShare.shareEndpoint}`)
+    if (grokShare.shareEndpointStatus !== undefined) details.push(`Grok share endpoint: ${grokShare.shareEndpointStatus}`)
+    if (grokShare.itemCount !== undefined) details.push(`Grok share items: ${grokShare.itemCount}`)
     if (grokShare.topLevelKeys?.length) details.push(`Grok response keys: ${grokShare.topLevelKeys.join(", ")}`)
     if (grokShare.messageCount !== undefined) details.push(`Grok messages: ${grokShare.messageCount}`)
+    if (grokShare.usedDomFallback) details.push("Grok used DOM fallback")
   }
   if (grokPageExtraction) {
     if (grokPageExtraction.finalUrl) details.push(`Grok final URL: ${grokPageExtraction.finalUrl}`)
@@ -2484,6 +2694,7 @@ export default function App() {
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState("")
   const [historyCollapsed, setHistoryCollapsed] = useState(false)
+  const [canvasShareStatus, setCanvasShareStatus] = useState(null)
   const [detailLevel, setDetailLevel] = useState(50)
   const [splitMode, setSplitMode] = useState("topic")
   const [customKeywords, setCustomKeywords] = useState(readStoredCustomKeywords)
@@ -2958,6 +3169,58 @@ export default function App() {
     URL.revokeObjectURL(url)
   }
 
+  async function handleShareConversation(conversation, destination) {
+    setHistoryError("")
+    try {
+      let title = conversation.title
+      let createdAt = conversation.created_at
+      let shareNotes = null
+
+      if (conversation.id === activeConversationId && notes.length > 0) {
+        shareNotes = notes.map(note => ({
+          title: note.title,
+          content: note.content,
+        }))
+      } else {
+        const fullConversation = await loadConversation(conversation.id)
+        title = fullConversation.title
+        createdAt = fullConversation.created_at
+        shareNotes = fullConversation.cards.map(card => ({
+          title: card.title,
+          content: card.content,
+        }))
+      }
+
+      if (!shareNotes.length) {
+        setHistoryError("This chat has no notes to share yet.")
+        return null
+      }
+
+      await exportConversationShare({
+        title,
+        notes: shareNotes,
+        createdAt,
+        destination,
+      })
+      return getShareSuccessMessage(destination)
+    } catch (error) {
+      setHistoryError(error.message)
+      return null
+    }
+  }
+
+  async function handleCanvasShare(conversation, destination) {
+    const message = await handleShareConversation(conversation, destination)
+    if (message) {
+      setCanvasShareStatus({ id: conversation.id, message })
+      window.setTimeout(() => {
+        setCanvasShareStatus(current => (
+          current?.id === conversation.id ? null : current
+        ))
+      }, 2200)
+    }
+  }
+
   const inputIsUrl = isUrl(input.trim())
   const importedFileName = inputSource.type === "file" ? inputSource.fileName : ""
   const importedFileExtension = importedFileName ? getFileExtension(importedFileName).toUpperCase() : ""
@@ -3082,9 +3345,18 @@ export default function App() {
           onSelectConversation={handleSelectConversation}
           onDeleteConversation={handleDeleteConversation}
           onToggleStar={handleToggleStar}
+          onShareConversation={handleShareConversation}
         />
 
         <main className="container">
+        {activeConversation && notes.length > 0 && (
+          <ShareMenu
+            variant="canvas"
+            conversation={activeConversation}
+            onShare={handleCanvasShare}
+            shareStatus={canvasShareStatus}
+          />
+        )}
 
         <div className="hero">
           <h1 className="hero-title">
