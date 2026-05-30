@@ -21,6 +21,12 @@ import {
   toggleConversationStar,
   markConversationViewed,
 } from "./lib/supabase"
+import {
+  exportNotesToNotion,
+  fetchNotionDestinations,
+  fetchNotionStatus,
+  startNotionOAuth,
+} from "./lib/notion"
 
 const TOPIC_COLORS = [
   { name: "Blue",   colorClass: "color-blue",   tagClass: "tag-blue",   dot: "#4a6aaa" },
@@ -985,6 +991,285 @@ function AuthModal({ onClose }) {
   )
 }
 
+const NOTION_RETURN_STORAGE_KEY = "prism-notion-return"
+const NOTION_DEFAULT_DESTINATION_KEY = "prism-notion-default-destination"
+
+function readStoredNotionDestination() {
+  try {
+    const raw = localStorage.getItem(NOTION_DEFAULT_DESTINATION_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed?.id || !parsed?.type) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function storeNotionDestination(destination) {
+  try {
+    localStorage.setItem(
+      NOTION_DEFAULT_DESTINATION_KEY,
+      JSON.stringify({
+        id: destination.id,
+        type: destination.type,
+        title: destination.title,
+      })
+    )
+  } catch {}
+}
+
+function pickNotionDestination(destinations) {
+  if (!destinations.length) return null
+  const stored = readStoredNotionDestination()
+  if (stored) {
+    const match = destinations.find(item => item.id === stored.id)
+    if (match) return match
+  }
+  return destinations[0]
+}
+
+function NotionExportModal({ exportContext, onClose }) {
+  const [loading, setLoading] = useState(true)
+  const [connected, setConnected] = useState(false)
+  const [workspaceName, setWorkspaceName] = useState("")
+  const [destinations, setDestinations] = useState([])
+  const [selectedDestinationId, setSelectedDestinationId] = useState("")
+  const [connecting, setConnecting] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [successMessage, setSuccessMessage] = useState("")
+  const [err, setErr] = useState("")
+  const [awaitingDestinationPick, setAwaitingDestinationPick] = useState(false)
+  const autoExportAttemptedRef = useRef(false)
+
+  useEffect(() => {
+    const handleKey = (event) => { if (event.key === "Escape") onClose() }
+    document.addEventListener("keydown", handleKey)
+    return () => document.removeEventListener("keydown", handleKey)
+  }, [onClose])
+
+  async function runExport(destination) {
+    if (!destination) {
+      setErr("Choose a Notion page or database.")
+      return false
+    }
+
+    setExporting(true)
+    setErr("")
+    setSuccessMessage("")
+    setSelectedDestinationId(destination.id)
+
+    try {
+      const result = await exportNotesToNotion({
+        destinationId: destination.id,
+        destinationType: destination.type,
+        notes: exportContext.notes,
+      })
+      storeNotionDestination(destination)
+      setSuccessMessage(
+        `Exported ${result.exportedCount} note${result.exportedCount === 1 ? "" : "s"} to Notion.`
+      )
+      setAwaitingDestinationPick(false)
+      return true
+    } catch (error) {
+      setErr(error.message)
+      setAwaitingDestinationPick(true)
+      return false
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    autoExportAttemptedRef.current = false
+
+    async function loadNotionState() {
+      setLoading(true)
+      setErr("")
+      setSuccessMessage("")
+      setAwaitingDestinationPick(false)
+
+      try {
+        const status = await fetchNotionStatus()
+        if (cancelled) return
+
+        setConnected(Boolean(status.connected))
+        setWorkspaceName(status.workspaceName || "")
+
+        if (!status.connected) {
+          setDestinations([])
+          setSelectedDestinationId("")
+          return
+        }
+
+        const destinationData = await fetchNotionDestinations()
+        if (cancelled) return
+
+        const items = destinationData.destinations || []
+        setDestinations(items)
+
+        if (items.length === 0) {
+          setSelectedDestinationId("")
+          setAwaitingDestinationPick(true)
+          setErr("No Notion pages found. Open a page in Notion, add your Prism integration under Connections, then try again.")
+          return
+        }
+
+        const preferred = pickNotionDestination(items)
+        setSelectedDestinationId(preferred?.id || items[0].id)
+
+        if (preferred && !autoExportAttemptedRef.current) {
+          autoExportAttemptedRef.current = true
+          await runExport(preferred)
+          if (cancelled) return
+          return
+        }
+
+        setAwaitingDestinationPick(true)
+      } catch (error) {
+        if (!cancelled) setErr(error.message)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    loadNotionState()
+    return () => { cancelled = true }
+  }, [exportContext.conversation.id, exportContext.autoExportAfterConnect])
+
+  async function handleConnect() {
+    setConnecting(true)
+    setErr("")
+    try {
+      sessionStorage.setItem(
+        NOTION_RETURN_STORAGE_KEY,
+        JSON.stringify({ conversationId: exportContext.conversation.id })
+      )
+      const { url } = await startNotionOAuth()
+      if (!url) {
+        throw new Error('Notion did not return an authorization URL.')
+      }
+      window.location.assign(url)
+    } catch (error) {
+      setErr(error.message)
+      setConnecting(false)
+    }
+  }
+
+  async function handleExport() {
+    const destination = destinations.find(item => item.id === selectedDestinationId)
+    await runExport(destination)
+  }
+
+  async function handleDestinationChange(event) {
+    const nextId = event.target.value
+    setSelectedDestinationId(nextId)
+    if (exporting || successMessage) return
+
+    const destination = destinations.find(item => item.id === nextId)
+    if (destination && awaitingDestinationPick) {
+      await runExport(destination)
+    }
+  }
+
+  const noteCount = exportContext.notes.length
+  const selectedDestination = destinations.find(item => item.id === selectedDestinationId)
+  const showDestinationPicker = connected && !loading && (awaitingDestinationPick || exporting) && !successMessage
+
+  return (
+    <div className="modal-overlay" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div className="modal notion-export-modal">
+        <div className="modal-header">
+          <span className="modal-title">Export to Notion</span>
+          <button className="modal-close" type="button" onClick={onClose}>×</button>
+        </div>
+
+        <div className="modal-body notion-export-body">
+          <p className="notion-export-lead">
+            {connected
+              ? exporting
+                ? `Exporting ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}" to Notion…`
+                : successMessage
+                  ? `Your notes from "${exportContext.title}" are in Notion.`
+                  : `Choose where to send ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}". Each note becomes its own Notion page.`
+              : "Connect your Notion account to export each note as a separate page with its title and content."}
+          </p>
+
+          {loading && <p className="notion-export-muted">Checking Notion connection…</p>}
+          {exporting && !loading && <p className="notion-export-muted">Creating pages in Notion…</p>}
+
+          {showDestinationPicker && (
+            <div className="notion-export-connected">
+              <p className="notion-export-workspace">
+                Connected to {workspaceName || "Notion"}
+              </p>
+
+              <label className="notion-export-label" htmlFor="notion-destination">
+                Destination page or database
+              </label>
+              <select
+                id="notion-destination"
+                className="notion-export-select"
+                value={selectedDestinationId}
+                onChange={handleDestinationChange}
+                disabled={exporting || destinations.length === 0}
+              >
+                {destinations.length === 0 && (
+                  <option value="">No pages or databases found</option>
+                )}
+                {destinations.map(destination => (
+                  <option key={destination.id} value={destination.id}>
+                    {destination.type === "database" ? "Database" : "Page"} · {destination.title}
+                  </option>
+                ))}
+              </select>
+
+              {selectedDestination && (
+                <p className="notion-export-hint">
+                  Notes will be created inside{" "}
+                  {selectedDestination.type === "database" ? "this database" : "this page"}.
+                </p>
+              )}
+            </div>
+          )}
+
+          {err && <p className="notion-export-error">{err}</p>}
+          {successMessage && <p className="notion-export-success">{successMessage}</p>}
+        </div>
+
+        <div className="modal-footer notion-export-footer">
+          <button className="btn-ghost" type="button" onClick={onClose}>
+            {successMessage ? "Close" : "Cancel"}
+          </button>
+
+          {!loading && !connected && (
+            <button
+              className="btn-accent"
+              type="button"
+              onClick={handleConnect}
+              disabled={connecting}
+            >
+              {connecting ? "Redirecting…" : "Connect Notion"}
+            </button>
+          )}
+
+          {!loading && connected && awaitingDestinationPick && !successMessage && !exporting && (
+            <button
+              className="btn-accent"
+              type="button"
+              onClick={handleExport}
+              disabled={!selectedDestinationId || destinations.length === 0}
+            >
+              Export
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function formatHistoryTimestamp(value) {
   return new Intl.DateTimeFormat(undefined, {
     year: "numeric",
@@ -1370,9 +1655,6 @@ async function exportConversationShare({ title, notes, createdAt, destination })
   const filename = `${sanitizeShareFilename(title)}.md`
 
   switch (destination) {
-    case "notion":
-      await navigator.clipboard.writeText(markdown)
-      return
     case "google-docs":
       await navigator.clipboard.writeText(buildGoogleDocsShareText(title, notes))
       return
@@ -1392,8 +1674,6 @@ async function exportConversationShare({ title, notes, createdAt, destination })
 
 function getShareSuccessMessage(destination) {
   switch (destination) {
-    case "notion":
-      return "Copied for Notion"
     case "google-docs":
       return "Copied for Google Docs"
     case "obsidian":
@@ -1413,7 +1693,7 @@ function ShareIcon() {
   )
 }
 
-function ShareMenu({ conversation, onShare, shareStatus, variant = "history" }) {
+function ShareMenu({ conversation, onShare, onOpenNotionExport, shareStatus, variant = "history" }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)
   const isActive = shareStatus?.id === conversation.id
@@ -1432,6 +1712,10 @@ function ShareMenu({ conversation, onShare, shareStatus, variant = "history" }) 
 
   async function handleSelect(destination) {
     setOpen(false)
+    if (destination === "notion") {
+      onOpenNotionExport(conversation)
+      return
+    }
     await onShare(conversation, destination)
   }
 
@@ -1545,6 +1829,7 @@ function HistoryPanel({
   onDeleteConversation,
   onToggleStar,
   onShareConversation,
+  onOpenNotionExport,
 }) {
   const [activeTab, setActiveTab] = useState("chats")
   const [shareStatus, setShareStatus] = useState(null)
@@ -1900,6 +2185,7 @@ function HistoryPanel({
                       </button>
                       <ShareMenu
                         conversation={conversation}
+                        onOpenNotionExport={onOpenNotionExport}
                         onShare={async (item, destination) => {
                           const message = await onShareConversation(item, destination)
                           if (message) {
@@ -2695,6 +2981,7 @@ export default function App() {
   const [historyError, setHistoryError] = useState("")
   const [historyCollapsed, setHistoryCollapsed] = useState(false)
   const [canvasShareStatus, setCanvasShareStatus] = useState(null)
+  const [notionExportContext, setNotionExportContext] = useState(null)
   const [detailLevel, setDetailLevel] = useState(50)
   const [splitMode, setSplitMode] = useState("topic")
   const [customKeywords, setCustomKeywords] = useState(readStoredCustomKeywords)
@@ -2740,7 +3027,7 @@ export default function App() {
   }, [customKeywords])
 
   useEffect(() => {
-    const anyModalOpen = modalOpen || authOpen || searchOpen
+    const anyModalOpen = modalOpen || authOpen || searchOpen || Boolean(notionExportContext)
 
     if (anyModalOpen && !modalScrollLockRef.current) {
       modalScrollYRef.current = window.scrollY
@@ -2756,7 +3043,7 @@ export default function App() {
       document.body.style.top = ""
       window.scrollTo(0, scrollY)
     }
-  }, [modalOpen, authOpen, searchOpen])
+  }, [modalOpen, authOpen, searchOpen, notionExportContext])
 
   useEffect(() => {
     return () => {
@@ -3209,6 +3496,47 @@ export default function App() {
     }
   }
 
+  async function openNotionExport(conversation, { autoExportAfterConnect = false } = {}) {
+    if (!user) {
+      setAuthOpen(true)
+      return
+    }
+
+    setHistoryError("")
+    try {
+      let title = conversation.title
+      let shareNotes = null
+
+      if (conversation.id === activeConversationId && notes.length > 0) {
+        shareNotes = notes.map(note => ({
+          title: note.title,
+          content: note.content,
+        }))
+      } else {
+        const fullConversation = await loadConversation(conversation.id)
+        title = fullConversation.title
+        shareNotes = fullConversation.cards.map(card => ({
+          title: card.title,
+          content: card.content,
+        }))
+      }
+
+      if (!shareNotes.length) {
+        setHistoryError("This chat has no notes to share yet.")
+        return
+      }
+
+      setNotionExportContext({
+        conversation,
+        title,
+        notes: shareNotes,
+        autoExportAfterConnect,
+      })
+    } catch (error) {
+      setHistoryError(error.message)
+    }
+  }
+
   async function handleCanvasShare(conversation, destination) {
     const message = await handleShareConversation(conversation, destination)
     if (message) {
@@ -3220,6 +3548,43 @@ export default function App() {
       }, 2200)
     }
   }
+
+  useEffect(() => {
+    if (!user) return
+
+    const params = new URLSearchParams(window.location.search)
+    const notionStatus = params.get("notion")
+    if (!notionStatus) return
+
+    const notionMessage = params.get("notion_message")
+    params.delete("notion")
+    params.delete("notion_message")
+    const nextSearch = params.toString()
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}`
+    window.history.replaceState({}, "", nextUrl)
+
+    if (notionStatus === "error") {
+      setHistoryError(notionMessage || "Could not connect Notion.")
+      sessionStorage.removeItem(NOTION_RETURN_STORAGE_KEY)
+      return
+    }
+
+    if (notionStatus !== "connected") return
+
+    const saved = sessionStorage.getItem(NOTION_RETURN_STORAGE_KEY)
+    sessionStorage.removeItem(NOTION_RETURN_STORAGE_KEY)
+    if (!saved) return
+
+    try {
+      const { conversationId } = JSON.parse(saved)
+      const conversation = conversations.find(item => item.id === conversationId)
+      if (conversation) {
+        openNotionExport(conversation, { autoExportAfterConnect: true })
+      }
+    } catch {
+      // Ignore malformed OAuth return state.
+    }
+  }, [user, conversations, activeConversationId, notes])
 
   const inputIsUrl = isUrl(input.trim())
   const importedFileName = inputSource.type === "file" ? inputSource.fileName : ""
@@ -3266,6 +3631,12 @@ export default function App() {
         />
       )}
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
+      {notionExportContext && (
+        <NotionExportModal
+          exportContext={notionExportContext}
+          onClose={() => setNotionExportContext(null)}
+        />
+      )}
       {searchOpen && searchView === "menu" && (
         <SearchMenuModal
           onClose={closeSearchModal}
@@ -3346,6 +3717,7 @@ export default function App() {
           onDeleteConversation={handleDeleteConversation}
           onToggleStar={handleToggleStar}
           onShareConversation={handleShareConversation}
+          onOpenNotionExport={openNotionExport}
         />
 
         <main className="container">
@@ -3354,6 +3726,7 @@ export default function App() {
             variant="canvas"
             conversation={activeConversation}
             onShare={handleCanvasShare}
+            onOpenNotionExport={openNotionExport}
             shareStatus={canvasShareStatus}
           />
         )}

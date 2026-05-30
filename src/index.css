@@ -2268,6 +2268,86 @@ body.history-panel-resizing {
   border-top: 1px solid rgba(255,255,255,0.06);
 }
 
+.notion-export-modal {
+  max-width: 460px;
+}
+
+.notion-export-body {
+  gap: 14px;
+}
+
+.notion-export-lead,
+.notion-export-muted,
+.notion-export-hint,
+.notion-export-workspace {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: rgba(255,255,255,0.48);
+}
+
+.notion-export-connected {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notion-export-workspace {
+  color: rgba(200,184,154,0.78);
+  font-size: 12px;
+}
+
+.notion-export-label {
+  font-family: monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: rgba(255,255,255,0.28);
+}
+
+.notion-export-select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.04);
+  color: rgba(255,255,255,0.78);
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+  outline: none;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, rgba(255,255,255,0.28) 50%), linear-gradient(135deg, rgba(255,255,255,0.28) 50%, transparent 50%);
+  background-position: calc(100% - 14px) calc(50% - 2px), calc(100% - 9px) calc(50% - 2px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.notion-export-select:focus {
+  border-color: rgba(200,184,154,0.24);
+}
+
+.notion-export-select option {
+  background: #141414;
+  color: #f5f1e8;
+}
+
+.notion-export-error {
+  margin: 0;
+  font-size: 13px;
+  color: #c07070;
+}
+
+.notion-export-success {
+  margin: 0;
+  font-size: 13px;
+  color: #8fd08f;
+}
+
+.notion-export-footer {
+  gap: 10px;
+}
+
 .msg-row-human { display: flex; justify-content: flex-end; }
 .msg-row-ai    { display: flex; justify-content: flex-start; }
 

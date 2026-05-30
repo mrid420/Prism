@@ -1,0 +1,77 @@
+import { existsSync, readFileSync } from 'fs'
+import { resolve } from 'path'
+
+let dotEnvLoaded = false
+
+function loadDotEnvFallback() {
+  if (dotEnvLoaded) return
+  dotEnvLoaded = true
+
+  const envPath = resolve(process.cwd(), '.env')
+  if (!existsSync(envPath)) return
+
+  const contents = readFileSync(envPath, 'utf8')
+  for (const line of contents.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#')) continue
+
+    const separatorIndex = trimmed.indexOf('=')
+    if (separatorIndex === -1) continue
+
+    const key = trimmed.slice(0, separatorIndex).trim()
+    let value = trimmed.slice(separatorIndex + 1).trim()
+
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1)
+    }
+
+    if (key && !String(process.env[key] ?? '').trim()) {
+      process.env[key] = value
+    }
+  }
+}
+
+export function getSupabaseUrl() {
+  loadDotEnvFallback()
+  return process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || ''
+}
+
+export function getSupabaseAnonKey() {
+  loadDotEnvFallback()
+  return process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || ''
+}
+
+export function getSupabaseServiceRoleKey() {
+  loadDotEnvFallback()
+  return process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    ''
+}
+
+export function getAppOrigin() {
+  loadDotEnvFallback()
+  return process.env.APP_ORIGIN?.trim() || 'http://localhost:5173'
+}
+
+export function getNotionRedirectUri() {
+  loadDotEnvFallback()
+  const appOrigin = process.env.APP_ORIGIN?.trim()
+  if (appOrigin) {
+    return `${appOrigin.replace(/\/$/, '')}/api/notion/oauth/callback`
+  }
+  return process.env.NOTION_REDIRECT_URI?.trim() ||
+    'http://localhost:5173/api/notion/oauth/callback'
+}
+
+export function getNotionClientId() {
+  loadDotEnvFallback()
+  return process.env.NOTION_CLIENT_ID?.trim() || ''
+}
+
+export function getNotionClientSecret() {
+  loadDotEnvFallback()
+  return process.env.NOTION_CLIENT_SECRET?.trim() || ''
+}
