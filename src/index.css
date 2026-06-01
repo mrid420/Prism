@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
 
+:root {
+  --font-ui: "Inter Variable", Inter, sans-serif;
+}
+
 html, body, #root {
   height: 100%;
 }
@@ -9,7 +13,7 @@ body {
   margin: 0;
   background: #0d0d0d;
   color: #f5f1e8;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
 }
 
 body.modal-open {
@@ -24,6 +28,113 @@ body.modal-open {
   min-height: 100vh;
   background: #0B101C;
   padding-bottom: 80px;
+}
+
+.app-guest {
+  --guest-frame-inset: 250px;
+  --guest-frame-line: rgba(255, 255, 255, 0.08);
+
+  /* Guest page layout — title, subtitle, paste box (logged-out only) */
+  --guest-content-padding-top: 100px;   /* move all three down */
+  --guest-content-gap: 24px;         /* space between title / subtitle / paste box */
+  --guest-hero-margin-top: 0;        /* extra space above title only */
+  --guest-title-subtitle-gap: 24px;  /* space between title and subtitle */
+  --guest-subtitle-margin-top: 0;    /* extra space above subtitle (adds to title-subtitle-gap) */
+  --guest-input-margin-top: 0;       /* extra space above paste box only */
+  --guest-input-textarea-min-height: 140px; /* paste box textarea height (decrease = shorter) */
+  --guest-frame-line-spacing: 224px; /* px from paste box to bottom divider (direct; increase = line moves down) */
+  --guest-frame-line-duplicate-offset: 80px; /* space between upper and lower divider lines */
+}
+
+.app-guest .container {
+  padding-top: var(--guest-content-padding-top);
+  gap: var(--guest-content-gap);
+  overflow: visible;
+}
+
+.app-guest .hero {
+  margin-top: var(--guest-hero-margin-top);
+}
+
+.app-guest .hero-title-guest {
+  margin-bottom: var(--guest-title-subtitle-gap);
+}
+
+.input-box-host {
+  display: contents;
+}
+
+.guest-paste-block {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+
+/* Keeps bottom line at --guest-frame-line-spacing; upper line sits duplicate-offset above it */
+.app-guest .guest-paste-block .input-box {
+  margin-bottom: calc(var(--guest-frame-line-spacing) - var(--guest-frame-line-duplicate-offset) - 1px);
+}
+
+.app-guest .guest-frame-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--guest-frame-line-duplicate-offset);
+  overflow: visible;
+}
+
+/* Upper divider — between vertical frame lines */
+.app-guest .guest-frame-lines .hero-line {
+  height: 1px;
+  background: var(--guest-frame-line);
+  margin-top: 0;
+  width: calc(100vw - 2 * var(--guest-frame-inset));
+  margin-left: calc(50% - 50vw + var(--guest-frame-inset));
+}
+
+/* Bottom divider — full width, crosses vertical frame lines at the sides */
+.app-guest .guest-frame-lines .hero-line-bottom {
+  position: relative;
+  z-index: 2;
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+}
+
+.app-guest .hero-subtitle {
+  margin-top: var(--guest-subtitle-margin-top);
+}
+
+.app-guest .input-box {
+  margin-top: var(--guest-input-margin-top);
+}
+
+.app-guest .input-textarea {
+  min-height: var(--guest-input-textarea-min-height);
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.app-guest .uploaded-file-preview {
+  min-height: var(--guest-input-textarea-min-height);
+}
+
+.app-guest::before,
+.app-guest::after {
+  content: "";
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--guest-frame-line);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.app-guest::before {
+  left: var(--guest-frame-inset);
+}
+
+.app-guest::after {
+  right: var(--guest-frame-inset);
 }
 
 .container {
@@ -127,7 +238,7 @@ body.history-panel-resizing {
   background: transparent;
   color: rgba(255,255,255,0.72);
   cursor: pointer;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 22px;
   line-height: 1;
   transition: color 0.2s;
@@ -214,7 +325,7 @@ body.history-panel-resizing {
   border-radius: 6px;
   background: transparent;
   color: rgba(255,255,255,0.35);
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 12px;
   cursor: pointer;
   transition: color 0.2s, background 0.2s;
@@ -298,7 +409,7 @@ body.history-panel-resizing {
   cursor: pointer;
   text-align: left;
   position: relative;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
 }
 
 .history-cluster-chevron {
@@ -346,7 +457,7 @@ body.history-panel-resizing {
   background: rgba(255,255,255,0.02);
   cursor: pointer;
   text-align: left;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   transition: border-color 0.2s, background 0.2s;
 }
 
@@ -398,7 +509,7 @@ body.history-panel-resizing {
   background: rgba(255,255,255,0.04);
   color: rgba(255,255,255,0.55);
   font-size: 12px;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   outline: none;
   cursor: pointer;
   appearance: none;
@@ -473,7 +584,7 @@ body.history-panel-resizing {
   background: transparent;
   cursor: pointer;
   text-align: left;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
 }
 
 .history-item-title {
@@ -594,7 +705,7 @@ body.history-panel-resizing {
   border-radius: 7px;
   background: transparent;
   color: rgba(255,255,255,0.78);
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 12px;
   text-align: left;
   cursor: pointer;
@@ -694,7 +805,7 @@ body.history-panel-resizing {
   border-radius: 7px;
   background: transparent;
   color: rgba(255,255,255,0.78);
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 13px;
   text-align: left;
   cursor: pointer;
@@ -767,10 +878,13 @@ body.history-panel-resizing {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 36px;
-  border-bottom: 1px solid 070B16;
-  background: #070B16;
+  padding: 20px 270px;
+  background: #0A101C;
   backdrop-filter: blur(12px);
+}
+
+.nav-guest {
+  border-bottom: 1px solid var(--guest-frame-line, rgba(255, 255, 255, 0.08));
 }
 
 .nav-logo {
@@ -788,7 +902,7 @@ body.history-panel-resizing {
 .nav-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 100px;
 }
 
 .nav-search-button {
@@ -825,7 +939,7 @@ body.history-panel-resizing {
   font-size: 12px;
   color: rgba(255,255,255,0.4);
   cursor: pointer;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   transition: color 0.2s;
 }
 
@@ -841,7 +955,7 @@ body.history-panel-resizing {
   font-size: 12px;
   color: #c8b89a;
   cursor: pointer;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   transition: background 0.2s;
 }
 
@@ -853,12 +967,12 @@ body.history-panel-resizing {
 /*
   Guest headline — edit :root variables below.
   Line 1: "Turn endless AI chats into"
-  Line 2: "organised knowledge."
+  Line 2: "organised knowledge" — animated VIBGYOR gradient (--hero-guest-line2-gradient-duration in :root).
   font-weight: 100–900 (Inter Variable). Presets: --light 300 · --regular 400 · --medium 500 · --semibold 600 · --bold 700 · --extra-bold 800
   Or add preset classes on each <span> in App.jsx (e.g. hero-title-guest-line2--bold).
 */
 :root {
-  --hero-guest-font-family: "Inter Variable", Inter, sans-serif;
+  --hero-guest-font-family: var(--font-ui);
   --hero-guest-letter-spacing: -0.02em;
   --hero-guest-line-height: 1.15;
 
@@ -869,6 +983,7 @@ body.history-panel-resizing {
   --hero-guest-line2-font-size: clamp(35px, 4.5vw, 55px);
   --hero-guest-line2-font-weight: 500;
   --hero-guest-line2-color: #ffffff;
+  --hero-guest-line2-gradient-duration: 8s;
 }
 
 .hero {
@@ -910,7 +1025,38 @@ body.history-panel-resizing {
 .hero-title-guest-line2 {
   font-size: var(--hero-guest-line2-font-size);
   font-weight: var(--hero-guest-line2-font-weight);
-  color: var(--hero-guest-line2-color);
+  background: linear-gradient(
+    90deg,
+    #8b6ad4,
+    #6b6fd8,
+    #4a7fd4,
+    #4a9c5a,
+    #c4a840,
+    #d08048,
+    #d45a5a,
+    #8b6ad4
+  );
+  background-size: 300% 100%;
+  background-position: 0% center;
+  animation: hero-guest-vibgyor var(--hero-guest-line2-gradient-duration) linear infinite;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+@keyframes hero-guest-vibgyor {
+  to {
+    background-position: 300% center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-title-guest-line2 {
+    animation: none;
+    background-size: 100% 100%;
+    background-position: center;
+  }
 }
 
 /* Line 1 weight presets — add class on hero-title-guest-line1 in App.jsx */
@@ -1040,7 +1186,7 @@ body.history-panel-resizing {
   outline: none;
   resize: vertical;
   box-sizing: border-box;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
 }
 
 .input-textarea::placeholder {
@@ -1300,7 +1446,7 @@ body.history-panel-resizing {
   background: rgba(13,13,13,0.24);
   color: rgba(122,186,122,0.78);
   cursor: pointer;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 11px;
   line-height: 1;
   transition: color 0.2s, border-color 0.2s, background 0.2s;
@@ -1329,7 +1475,7 @@ body.history-panel-resizing {
   background: rgba(13,13,13,0.24);
   color: rgba(255,255,255,0.58);
   cursor: pointer;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 11px;
   line-height: 1;
   transition: color 0.2s, border-color 0.2s, background 0.2s;
@@ -1452,7 +1598,7 @@ body.history-panel-resizing {
   font-size: 24px;
   font-weight: 300;
   line-height: 1;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   transition: background 0.2s, color 0.2s;
 }
 
@@ -1536,7 +1682,7 @@ body.history-panel-resizing {
   background: transparent;
   cursor: pointer;
   text-align: left;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   transition: background 0.15s;
 }
 
@@ -1595,7 +1741,7 @@ body.history-panel-resizing {
   font-size: 12px;
   color: #f5f1e8;
   outline: none;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
 }
 
 .split-mode-keywords-input::placeholder {
@@ -1726,7 +1872,7 @@ body.history-panel-resizing {
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   transition: opacity 0.2s;
 }
 
@@ -1827,7 +1973,7 @@ body.history-panel-resizing {
   font-size: 12px;
   color: #f5f1e8;
   outline: none;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
 }
 
 .search-input::placeholder {
@@ -1948,7 +2094,7 @@ body.history-panel-resizing {
   background: rgba(255,255,255,0.03);
   cursor: pointer;
   text-align: left;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   transition: border-color 0.2s, background 0.2s;
 }
 
@@ -2012,7 +2158,7 @@ body.history-panel-resizing {
   font-size: 14px;
   color: #f5f1e8;
   outline: none;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
 }
 
 .notes-search-input::placeholder {
@@ -2175,7 +2321,7 @@ body.history-panel-resizing {
   font-size: 11px;
   color: rgba(255,255,255,0.3);
   cursor: pointer;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   transition: color 0.2s;
 }
 
@@ -2231,7 +2377,7 @@ body.history-panel-resizing {
   border: none;
   background: transparent;
   cursor: pointer;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   transition: background 0.15s;
   text-align: left;
 }
@@ -2309,7 +2455,7 @@ body.history-panel-resizing {
   font-size: 16px;
   color: rgba(255,255,255,0.5);
   cursor: pointer;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   transition: background 0.2s;
 }
 
@@ -2413,7 +2559,7 @@ body.history-panel-resizing {
   border: 1px solid rgba(255,255,255,0.08);
   background: rgba(255,255,255,0.04);
   color: rgba(255,255,255,0.78);
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 13px;
   outline: none;
   appearance: none;

@@ -3706,7 +3706,7 @@ export default function App() {
   const canRefract = Boolean(input.trim() || (activeConversationId && transcript.trim()))
 
   return (
-    <div className="app">
+    <div className={`app${!user ? " app-guest" : ""}`}>
       {modalOpen && (
         <ConversationModal
           segments={modalSegments}
@@ -3747,7 +3747,7 @@ export default function App() {
         />
       )}
 
-      <nav className="nav">
+      <nav className={`nav${!user ? " nav-guest" : ""}`}>
         <div className="nav-logo">
           <PrismLogo />
         </div>
@@ -3838,11 +3838,13 @@ export default function App() {
           </h1>
           {!activeConversationId && (
             <p className="hero-subtitle">
-              Paste a transcript, paste an individual chat link, or upload a chat file — Prism splits it into clean topic notes.
+            
+            Paste it.  Prism splits it.
             </p>
           )}
         </div>
 
+        <div className={!user && !activeConversationId ? "guest-paste-block" : "input-box-host"}>
         <div className={`input-box ${pasteBoxCollapsed ? "input-box-collapsed" : ""}`}>
           <div
             className={`input-header ${pasteBoxCollapsed ? "input-header-expandable" : ""}`}
@@ -4028,6 +4030,14 @@ export default function App() {
               </div>
             </>
           )}
+        </div>
+
+        {!user && !activeConversationId && (
+          <div className="guest-frame-lines">
+            <div className="hero-line" aria-hidden="true" />
+            <div className="hero-line hero-line-bottom" aria-hidden="true" />
+          </div>
+        )}
         </div>
 
         {error && <div className="error-box">{error}</div>}
