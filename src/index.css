@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
 
 html, body, #root {
   height: 100%;
@@ -866,6 +867,11 @@ body.history-panel-resizing {
 .hero-title em {
   color: #c8b89a;
   font-style: italic;
+}
+
+.hero-title-guest {
+  font-family: "Geist Variable", "Geist", sans-serif;
+  font-weight: 400;
 }
 
 .hero-subtitle {
@@ -2395,8 +2401,181 @@ body.history-panel-resizing {
   padding: 12px 16px;
   font-size: 13px;
   line-height: 1.7;
-  white-space: pre-wrap;
   word-break: break-word;
+}
+
+.message-markdown {
+  color: inherit;
+}
+
+.message-markdown > :first-child {
+  margin-top: 0;
+}
+
+.message-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.message-markdown p,
+.message-markdown ul,
+.message-markdown ol,
+.message-markdown pre,
+.message-markdown blockquote,
+.message-markdown table {
+  margin: 0 0 0.75em;
+}
+
+.message-markdown p:last-child,
+.message-markdown ul:last-child,
+.message-markdown ol:last-child,
+.message-markdown pre:last-child,
+.message-markdown blockquote:last-child,
+.message-markdown table:last-child {
+  margin-bottom: 0;
+}
+
+.message-markdown ul,
+.message-markdown ol {
+  padding-left: 1.25em;
+}
+
+.message-markdown li + li {
+  margin-top: 0.25em;
+}
+
+.message-markdown strong {
+  color: rgba(255,255,255,0.88);
+  font-weight: 600;
+}
+
+.message-markdown em {
+  color: rgba(255,255,255,0.72);
+}
+
+.message-markdown a {
+  color: #c8b89a;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.message-markdown a:hover {
+  color: #f5f1e8;
+}
+
+.message-markdown code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.92em;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: rgba(255,255,255,0.08);
+}
+
+.message-markdown pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(0,0,0,0.28);
+}
+
+.message-markdown pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.message-markdown blockquote {
+  padding-left: 12px;
+  border-left: 2px solid rgba(200,184,154,0.35);
+  color: rgba(255,255,255,0.62);
+}
+
+.chat-artifact-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0.5em 0;
+}
+
+.chat-artifact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(255,255,255,0.05);
+}
+
+.chat-artifact-index {
+  flex-shrink: 0;
+  color: rgba(255,255,255,0.38);
+  font-family: monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.chat-artifact-name {
+  color: rgba(255,255,255,0.72);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.message-markdown h1,
+.message-markdown h2,
+.message-markdown h3,
+.message-markdown h4 {
+  margin: 0 0 0.5em;
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgba(255,255,255,0.88);
+}
+
+.message-markdown h1 { font-size: 1.15em; }
+.message-markdown h2 { font-size: 1.08em; }
+.message-markdown h3 { font-size: 1.02em; }
+.message-markdown h4 { font-size: 0.98em; }
+
+.message-markdown .table-scroll,
+.message-markdown table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+}
+
+.message-markdown table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.message-markdown th,
+.message-markdown td {
+  border: 1px solid rgba(255,255,255,0.1);
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.message-markdown th {
+  background: rgba(255,255,255,0.06);
+  color: rgba(255,255,255,0.78);
+  font-weight: 600;
+}
+
+.message-markdown td:first-child,
+.message-markdown th:first-child {
+  white-space: normal;
+  min-width: 120px;
+}
+
+.msg-bubble-human .message-markdown strong {
+  color: #f5f1e8;
+}
+
+.msg-bubble-ai .message-markdown strong {
+  color: rgba(255,255,255,0.82);
 }
 
 .msg-bubble-human {
@@ -2429,7 +2608,6 @@ body.history-panel-resizing {
   font-size: 13px;
   line-height: 1.8;
   color: rgba(255,255,255,0.5);
-  white-space: pre-wrap;
   word-break: break-word;
 }
 

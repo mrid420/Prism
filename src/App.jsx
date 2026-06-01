@@ -22,6 +22,7 @@ import {
   toggleConversationStar,
   markConversationViewed,
 } from "./lib/supabase"
+import { MessageMarkdown } from "./lib/messageMarkdown"
 import {
   exportNotesToNotion,
   fetchNotionDestinations,
@@ -172,24 +173,13 @@ function isPerplexityUiLine(line) {
     /^We use cookies, pixels, SDKs, APIs/i.test(trimmed)
 }
 
-function cleanMarkdownText(text) {
-  return text
+function prepareConversationDisplayText(text) {
+  return String(text || "")
     .split("\n")
-    .map(line => {
+    .filter(line => {
       const trimmed = line.trim()
-      if (trimmed && !/[\s()]/.test(trimmed) && (/^[a-z]/.test(trimmed) || /\+\d/.test(trimmed))) return null
-
-      return trimmed
-        .replace(/^#+\s*/, "")
-        .replace(/^\[[^\]]*\]\([^)]+\)\s*/, "")
-        .replace(/\*\*([^*\n]+)\*\*/g, "$1")
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-        .replace(/^([*-])\s+/, "• ")
-        .replace(/^(\d+)\.\s{2,}/, "$1. ")
-        .replace(/\+\d+\b/g, "")
-        .replace(/([.!?,;]["”]?)([A-Z]?[a-z][a-zA-Z\d]*)$/, "$1")
+      return trimmed && !isPerplexityUiLine(line)
     })
-    .filter(line => line !== null)
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim()
@@ -200,17 +190,14 @@ function repairPerplexityDisplayMessages(messages) {
   let skippedPerplexityMetadata = false
 
   const appendCleanedAiText = (message, lines) => {
-    const cleaned = cleanMarkdownText(lines.filter(line => line && !isPerplexityUiLine(line)).join("\n"))
+    const cleaned = prepareConversationDisplayText(lines.join("\n"))
     if (cleaned) repaired.push({ ...message, text: cleaned })
   }
 
   const appendQuestionAndAnswer = (message, lines) => {
-    const cleanedLines = lines
-      .filter(line => line && !isPerplexityUiLine(line))
-      .map(line => cleanMarkdownText(line))
-      .filter(Boolean)
-    const [question, ...answerLines] = cleanedLines
-    const answer = cleanMarkdownText(answerLines.join("\n"))
+    const contentLines = lines.filter(line => line?.trim() && !isPerplexityUiLine(line))
+    const question = contentLines[0]?.trim()
+    const answer = prepareConversationDisplayText(contentLines.slice(1).join("\n"))
 
     if (question) repaired.push({ role: "human", text: question })
     if (answer) repaired.push({ ...message, text: answer })
@@ -278,10 +265,10 @@ function parsePerplexityRawTranscript(transcript) {
     .map(line => line.trim())
     .filter(Boolean)
 
-  const cleanLine = line => cleanMarkdownText(line)
+  const displayLine = line => line.trim()
   const isContentLine = line => {
-    const cleaned = cleanLine(line)
-    return cleaned && !/^!\[[^\]]*\]\([^)]+\)/.test(line.trim()) && !isPerplexityUiLine(line)
+    const trimmed = line.trim()
+    return trimmed && !/^!\[[^\]]*\]\([^)]+\)/.test(trimmed) && !isPerplexityUiLine(line)
   }
 
   const stepIndices = allLines
@@ -292,9 +279,9 @@ function parsePerplexityRawTranscript(transcript) {
     .filter(index => index >= 0)
 
   const appendRawQuestionAndAnswer = (lines, targetMessages) => {
-    const contentLines = lines.filter(isContentLine).map(cleanLine)
-    const [question, ...answerLines] = contentLines
-    const answer = cleanMarkdownText(answerLines.join("\n"))
+    const contentLines = lines.filter(isContentLine).map(displayLine)
+    const question = contentLines[0]
+    const answer = prepareConversationDisplayText(contentLines.slice(1).join("\n"))
 
     if (question) targetMessages.push({ role: "human", text: question })
     if (answer) targetMessages.push({ role: "ai", text: answer })
@@ -314,8 +301,8 @@ function parsePerplexityRawTranscript(transcript) {
       })
       .filter(index => index >= 0)
     const appendIndexedQuestionAndAnswer = (order, questionIndex, answerIndices) => {
-      const question = cleanLine(allLines[questionIndex])
-      const answer = cleanMarkdownText(answerIndices.map(index => cleanLine(allLines[index])).join("\n"))
+      const question = displayLine(allLines[questionIndex])
+      const answer = prepareConversationDisplayText(answerIndices.map(index => allLines[index]).join("\n"))
 
       if (question) turns.push({ order: questionIndex, message: { role: "human", text: question } })
       if (answer) turns.push({ order, message: { role: "ai", text: answer } })
@@ -325,20 +312,20 @@ function parsePerplexityRawTranscript(transcript) {
       if (indices.length < 2) return
 
       let firstQuestionIndex = indices[0]
-      const firstQuestion = cleanLine(allLines[firstQuestionIndex])
+      const firstQuestion = displayLine(allLines[firstQuestionIndex])
       const expandedQuestionIndex = indices.slice(1).find(index => {
-        const candidate = cleanLine(allLines[index])
+        const candidate = displayLine(allLines[index])
         const prefix = firstQuestion.replace(/\.\.\.$/, "").trim()
         return firstQuestion.endsWith("...") && candidate.length > firstQuestion.length && candidate.startsWith(prefix)
       })
 
       if (expandedQuestionIndex !== undefined) firstQuestionIndex = expandedQuestionIndex
 
-      const question = cleanLine(allLines[firstQuestionIndex])
+      const question = displayLine(allLines[firstQuestionIndex])
       let lastQuestionIndex = firstQuestionIndex
 
       for (const index of indices.slice(1)) {
-        if (cleanLine(allLines[index]) === question) lastQuestionIndex = index
+        if (displayLine(allLines[index]) === question) lastQuestionIndex = index
       }
 
       appendIndexedQuestionAndAnswer(
@@ -414,8 +401,10 @@ function parsePerplexityRawTranscript(transcript) {
       }
     }
 
-    const question = cleanLine(allLines[questionIndex])
-    const answer = cleanMarkdownText(allLines.slice(stepIndex + 1, endIndex).filter(isContentLine).map(cleanLine).join("\n"))
+    const question = displayLine(allLines[questionIndex])
+    const answer = prepareConversationDisplayText(
+      allLines.slice(stepIndex + 1, endIndex).filter(isContentLine).join("\n")
+    )
 
     if (question) messages.push({ role: "human", text: question })
     if (answer) messages.push({ role: "ai", text: answer })
@@ -570,11 +559,11 @@ function ConversationModal({ segments = [], onClose }) {
                       <span className={`msg-role ${msg.role === "human" ? "msg-role-human" : "msg-role-ai"}`}>
                         {msg.role === "human" ? "You" : "AI"}
                       </span>
-                      {msg.text}
+                      <MessageMarkdown text={msg.text} />
                     </div>
                   </div>
                 )) : (
-                  <p className="modal-plain-text">{segment.transcript}</p>
+                  <MessageMarkdown text={segment.transcript} className="modal-plain-text" />
                 )}
               </Fragment>
             )
@@ -3792,22 +3781,24 @@ export default function App() {
       </nav>
 
       <div className="app-body">
-        <HistoryPanel
-          user={user}
-          profile={profile}
-          conversations={conversations}
-          activeId={activeConversationId}
-          loading={historyLoading}
-          error={historyError}
-          collapsed={historyCollapsed}
-          onToggleCollapsed={() => setHistoryCollapsed(prev => !prev)}
-          onNewChat={handleNewChat}
-          onSelectConversation={handleSelectConversation}
-          onDeleteConversation={handleDeleteConversation}
-          onToggleStar={handleToggleStar}
-          onShareConversation={handleShareConversation}
-          onOpenNotionExport={openNotionExport}
-        />
+        {user && (
+          <HistoryPanel
+            user={user}
+            profile={profile}
+            conversations={conversations}
+            activeId={activeConversationId}
+            loading={historyLoading}
+            error={historyError}
+            collapsed={historyCollapsed}
+            onToggleCollapsed={() => setHistoryCollapsed(prev => !prev)}
+            onNewChat={handleNewChat}
+            onSelectConversation={handleSelectConversation}
+            onDeleteConversation={handleDeleteConversation}
+            onToggleStar={handleToggleStar}
+            onShareConversation={handleShareConversation}
+            onOpenNotionExport={openNotionExport}
+          />
+        )}
 
         <main className="container">
         {activeConversation && notes.length > 0 && (
@@ -3821,10 +3812,24 @@ export default function App() {
         )}
 
         <div className="hero">
-          <h1 className="hero-title">
+          <h1
+            className={`hero-title${
+              !user && !(activeConversationId && activeConversation?.title)
+                ? " hero-title-guest"
+                : ""
+            }`}
+          >
             {activeConversationId && activeConversation?.title
               ? activeConversation.title
-              : "Paste or upload a chat."}
+              : user
+                ? "Paste or upload a chat."
+                : (
+                  <>
+                    Stop losing your
+                    <br />
+                    best thinking to the scroll.
+                  </>
+                )}
           </h1>
           {!activeConversationId && (
             <p className="hero-subtitle">
