@@ -3769,14 +3769,16 @@ export default function App() {
               Sign in
             </button>
           )}
-          <button
-            className="nav-search-button"
-            onClick={openSearchModal}
-            aria-label="Search notes"
-            title="Search notes"
-          >
-            <SearchIcon />
-          </button>
+          {user && (
+            <button
+              className="nav-search-button"
+              onClick={openSearchModal}
+              aria-label="Search notes"
+              title="Search notes"
+            >
+              <SearchIcon />
+            </button>
+          )}
         </div>
       </nav>
 
@@ -3825,9 +3827,12 @@ export default function App() {
                 ? "Paste or upload a chat."
                 : (
                   <>
-                    Stop losing your
-                    <br />
-                    best thinking to the scroll.
+                    <span className="hero-title-guest-line1">
+                      Turn endless AI chats into
+                    </span>
+                    <span className="hero-title-guest-line2">
+                      organised knowledge
+                    </span>
                   </>
                 )}
           </h1>

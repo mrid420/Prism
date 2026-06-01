@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/inter";
 
 html, body, #root {
   height: 100%;
@@ -850,6 +850,27 @@ body.history-panel-resizing {
 }
 
 /* ── Hero ── */
+/*
+  Guest headline — edit :root variables below.
+  Line 1: "Turn endless AI chats into"
+  Line 2: "organised knowledge."
+  font-weight: 100–900 (Inter Variable). Presets: --light 300 · --regular 400 · --medium 500 · --semibold 600 · --bold 700 · --extra-bold 800
+  Or add preset classes on each <span> in App.jsx (e.g. hero-title-guest-line2--bold).
+*/
+:root {
+  --hero-guest-font-family: "Inter Variable", Inter, sans-serif;
+  --hero-guest-letter-spacing: -0.02em;
+  --hero-guest-line-height: 1.15;
+
+  --hero-guest-line1-font-size: clamp(35px, 4.5vw, 44px);
+  --hero-guest-line1-font-weight: 500;
+  --hero-guest-line1-color: #ffffff;
+
+  --hero-guest-line2-font-size: clamp(35px, 4.5vw, 55px);
+  --hero-guest-line2-font-weight: 500;
+  --hero-guest-line2-color: #ffffff;
+}
+
 .hero {
   text-align: center;
   padding-bottom: 8px;
@@ -870,9 +891,43 @@ body.history-panel-resizing {
 }
 
 .hero-title-guest {
-  font-family: "Geist Variable", "Geist", sans-serif;
-  font-weight: 400;
+  font-family: var(--hero-guest-font-family);
+  letter-spacing: var(--hero-guest-letter-spacing);
+  line-height: var(--hero-guest-line-height);
 }
+
+.hero-title-guest-line1,
+.hero-title-guest-line2 {
+  display: block;
+}
+
+.hero-title-guest-line1 {
+  font-size: var(--hero-guest-line1-font-size);
+  font-weight: var(--hero-guest-line1-font-weight);
+  color: var(--hero-guest-line1-color);
+}
+
+.hero-title-guest-line2 {
+  font-size: var(--hero-guest-line2-font-size);
+  font-weight: var(--hero-guest-line2-font-weight);
+  color: var(--hero-guest-line2-color);
+}
+
+/* Line 1 weight presets — add class on hero-title-guest-line1 in App.jsx */
+.hero-title-guest-line1--light { --hero-guest-line1-font-weight: 300; }
+.hero-title-guest-line1--regular { --hero-guest-line1-font-weight: 400; }
+.hero-title-guest-line1--medium { --hero-guest-line1-font-weight: 500; }
+.hero-title-guest-line1--semibold { --hero-guest-line1-font-weight: 600; }
+.hero-title-guest-line1--bold { --hero-guest-line1-font-weight: 700; }
+.hero-title-guest-line1--extra-bold { --hero-guest-line1-font-weight: 800; }
+
+/* Line 2 weight presets — add class on hero-title-guest-line2 in App.jsx */
+.hero-title-guest-line2--light { --hero-guest-line2-font-weight: 300; }
+.hero-title-guest-line2--regular { --hero-guest-line2-font-weight: 400; }
+.hero-title-guest-line2--medium { --hero-guest-line2-font-weight: 500; }
+.hero-title-guest-line2--semibold { --hero-guest-line2-font-weight: 600; }
+.hero-title-guest-line2--bold { --hero-guest-line2-font-weight: 700; }
+.hero-title-guest-line2--extra-bold { --hero-guest-line2-font-weight: 800; }
 
 .hero-subtitle {
   font-size: 14px;
