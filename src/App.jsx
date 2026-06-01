@@ -1,5 +1,5 @@
 import { Fragment, useState, useEffect, useRef, useMemo } from "react"
-import prismLogo from "../assets/Prism_white.png"
+import prismLogo from "../assets/prism copy.png"
 import shareIcon from "../assets/share_icon.svg"
 import { refract } from "./lib/refract"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
@@ -11,6 +11,7 @@ import {
   loadProfile,
   saveConversationWithCards,
   appendConversationWithCards,
+  updateConversationWithCards,
   loadConversations,
   loadConversation,
   loadSavedCards,
@@ -28,14 +29,23 @@ import {
   startNotionOAuth,
 } from "./lib/notion"
 
+function reindexNoteColors(noteColors, deletedIndex) {
+  return Object.entries(noteColors).reduce((acc, [key, value]) => {
+    const index = Number(key)
+    if (index < deletedIndex) acc[index] = value
+    else if (index > deletedIndex) acc[index - 1] = value
+    return acc
+  }, {})
+}
+
 const TOPIC_COLORS = [
-  { name: "Blue",   colorClass: "color-blue",   tagClass: "tag-blue",   dot: "#4a6aaa" },
-  { name: "Green",  colorClass: "color-green",  tagClass: "tag-green",  dot: "#4a8c4a" },
-  { name: "Red",    colorClass: "color-red",    tagClass: "tag-red",    dot: "#8a4a4a" },
-  { name: "Amber",  colorClass: "color-amber",  tagClass: "tag-amber",  dot: "#8a6a3a" },
-  { name: "Teal",   colorClass: "color-teal",   tagClass: "tag-teal",   dot: "#3a8a8a" },
-  { name: "Purple", colorClass: "color-purple", tagClass: "tag-purple", dot: "#7a4a9a" },
-  { name: "Grey",   colorClass: "color-grey",   tagClass: "tag-grey",   dot: "#6a6a6a" },
+  { name: "Violet", colorClass: "color-violet", tagClass: "tag-violet", dot: "#8b6ad4" },
+  { name: "Indigo", colorClass: "color-indigo", tagClass: "tag-indigo", dot: "#6b6fd8" },
+  { name: "Blue",   colorClass: "color-blue",   tagClass: "tag-blue",   dot: "#4a7fd4" },
+  { name: "Green",  colorClass: "color-green",  tagClass: "tag-green",  dot: "#4a9c5a" },
+  { name: "Yellow", colorClass: "color-yellow", tagClass: "tag-yellow", dot: "#c4a840" },
+  { name: "Orange", colorClass: "color-orange", tagClass: "tag-orange", dot: "#d08048" },
+  { name: "Red",    colorClass: "color-red",    tagClass: "tag-red",    dot: "#d45a5a" },
 ]
 
 function PrismLogo() {
@@ -835,7 +845,21 @@ function NotesSearchModal({
   )
 }
 
-function NoteCard({ number, title, content, source, colorIndex, onColorChange, onViewConversation }) {
+function CardCloseButton({ onClick, label, title = "Delete" }) {
+  return (
+    <button
+      type="button"
+      className="card-close-button"
+      onClick={onClick}
+      aria-label={label}
+      title={title}
+    >
+      ×
+    </button>
+  )
+}
+
+function NoteCard({ number, title, content, source, colorIndex, onColorChange, onViewConversation, onDelete }) {
   const [copied, setCopied] = useState(false)
   const [contextMenu, setContextMenu] = useState(null)
   const color = TOPIC_COLORS[colorIndex % TOPIC_COLORS.length]
@@ -854,6 +878,16 @@ function NoteCard({ number, title, content, source, colorIndex, onColorChange, o
   return (
     <>
       <div className={`note-card ${color.colorClass}`} onContextMenu={handleRightClick}>
+        {onDelete && (
+          <CardCloseButton
+            onClick={(e) => {
+              e.stopPropagation()
+              onDelete()
+            }}
+            label={`Delete ${title}`}
+            title="Delete note"
+          />
+        )}
         <span className={`note-tag ${color.tagClass}`}>{number}</span>
         <h2 className="note-title">{title}</h2>
         <p className="note-content">{content}</p>
@@ -2199,28 +2233,11 @@ function HistoryPanel({
                         }}
                         shareStatus={shareStatus}
                       />
-                      <button
-                        className="history-delete-button"
+                      <CardCloseButton
                         onClick={() => onDeleteConversation(conversation)}
-                        aria-label={`Delete ${conversation.title}`}
+                        label={`Delete ${conversation.title}`}
                         title="Delete chat"
-                      >
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M3 6h18" />
-                          <path d="M8 6V4h8v2" />
-                          <path d="M19 6l-1 14H6L5 6" />
-                          <path d="M10 11v5" />
-                          <path d="M14 11v5" />
-                        </svg>
-                      </button>
+                      />
                     </div>
                   )
                 })}
@@ -2420,28 +2437,30 @@ function normalizeTranscriptForComparison(text) {
 function prepareContinuedTranscript(existingTranscript, nextText) {
   const existing = normalizeImportedText(existingTranscript)
   const next = normalizeImportedText(nextText)
-  if (!existing) return { transcript: next, refractText: next }
-  if (!next) return { transcript: existing, refractText: existing }
+  if (!existing) return { transcript: next, refractText: next, hasNewContent: Boolean(next) }
+  if (!next) return { transcript: existing, refractText: existing, hasNewContent: false }
 
-  if (next === existing) return { transcript: existing, refractText: existing }
+  if (next === existing) return { transcript: existing, refractText: existing, hasNewContent: false }
 
   if (next.startsWith(existing)) {
     const addition = normalizeImportedText(next.slice(existing.length))
     return {
       transcript: next,
       refractText: addition || next,
+      hasNewContent: Boolean(addition),
     }
   }
 
   const existingComparable = normalizeTranscriptForComparison(existing)
   const nextComparable = normalizeTranscriptForComparison(next)
 
-  if (nextComparable === existingComparable) return { transcript: existing, refractText: existing }
-  if (existingComparable.includes(nextComparable)) return { transcript: existing, refractText: next }
+  if (nextComparable === existingComparable) return { transcript: existing, refractText: existing, hasNewContent: false }
+  if (existingComparable.includes(nextComparable)) return { transcript: existing, refractText: next, hasNewContent: true }
 
   return {
     transcript: `${existing}\n\n${next}`,
     refractText: next,
+    hasNewContent: true,
   }
 }
 
@@ -2950,7 +2969,10 @@ export default function App() {
   const [noteColors, setNoteColors] = useState({})
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const [search, setSearch] = useState("")
+  const [conversationQuery, setConversationQuery] = useState("")
+  const [conversationSearchLoading, setConversationSearchLoading] = useState(false)
+  const [conversationSearchError, setConversationSearchError] = useState("")
+  const [conversationSearchResult, setConversationSearchResult] = useState(null)
   const [aiQuery, setAiQuery] = useState("")
   const [aiSearchLoading, setAiSearchLoading] = useState(false)
   const [aiSearchError, setAiSearchError] = useState("")
@@ -3085,6 +3107,49 @@ export default function App() {
     setSearchView("search")
   }
 
+  function clearConversationSearch() {
+    setConversationQuery("")
+    setConversationSearchError("")
+    setConversationSearchResult(null)
+  }
+
+  async function handleConversationNotesSearch(e) {
+    e.preventDefault()
+    if (!conversationQuery.trim() || conversationSearchLoading || notes.length === 0) return
+
+    setConversationSearchLoading(true)
+    setConversationSearchError("")
+    setConversationSearchResult(null)
+
+    try {
+      const corpus = normalizeNotesForSearch(
+        notes.map((note, index) => ({ ...note, id: note.id ?? `session-${index}` }))
+      )
+      const result = await searchNotes(conversationQuery, corpus)
+      setConversationSearchResult(result)
+    } catch (error) {
+      setConversationSearchError(error.message)
+    } finally {
+      setConversationSearchLoading(false)
+    }
+  }
+
+  const notesWithIndex = useMemo(
+    () => notes.map((note, index) => ({ note, index })),
+    [notes]
+  )
+
+  const displayedNotes = useMemo(() => {
+    if (!conversationSearchResult) return notesWithIndex
+
+    const relevantIds = new Set(
+      conversationSearchResult.relevantNotes.map(note => String(note.id))
+    )
+    return notesWithIndex.filter(({ note, index }) =>
+      relevantIds.has(String(note.id ?? `session-${index}`))
+    )
+  }, [notesWithIndex, conversationSearchResult])
+
   async function handleAiSearch(e) {
     e.preventDefault()
     if (!aiQuery.trim() || aiSearchLoading) return
@@ -3115,12 +3180,6 @@ export default function App() {
     }
   }
 
-  const filteredNotes = notes
-    .map((note, index) => ({ note, index }))
-    .filter(({ note }) =>
-      note.title.toLowerCase().includes(search.toLowerCase()) ||
-      note.content.toLowerCase().includes(search.toLowerCase())
-  )
   function openFullConversationModal() {
     const segments = getConversationSegmentsForView(transcript, activeSourceAttachments, notes)
     openConversationModal(segments)
@@ -3157,8 +3216,9 @@ export default function App() {
   }
 
   async function handleRefract() {
-    if (!input.trim()) return
     const continuingConversationId = activeConversationId
+    let text = input.trim() || (continuingConversationId ? transcript.trim() : "")
+    if (!text) return
     const existingConversation = continuingConversationId
       ? conversations.find(conversation => conversation.id === continuingConversationId)
       : null
@@ -3173,7 +3233,6 @@ export default function App() {
     setInputCollapseEnabled(false)
 
     try {
-      let text = input.trim()
       let sourceType = inputSource.type === "file" ? "file" : "paste"
       let sourceUrl = sourceType === "file" ? inputSource.fileName : null
       const shouldPreserveExistingSource = Boolean(continuingConversationId && existingConversation)
@@ -3200,11 +3259,13 @@ export default function App() {
       }
 
       let textToRefract = text
+      let hasNewContent = false
 
       if (continuingConversationId) {
         const continued = prepareContinuedTranscript(transcript, text)
         text = continued.transcript
         textToRefract = continued.refractText
+        hasNewContent = continued.hasNewContent
         setInput(existingConversation?.source_type === "url" ? "" : text)
         setInputSource({ type: "paste", fileName: "" })
       }
@@ -3221,7 +3282,7 @@ export default function App() {
             transcript: textToRefract,
             createdAt: batchTimestamp,
           })
-        } else if (textToRefract) {
+        } else if (hasNewContent && textToRefract) {
           sourceAttachments.push({ type: "text", text: textToRefract, createdAt: batchTimestamp })
         }
 
@@ -3248,6 +3309,7 @@ export default function App() {
       const displayResult = result.map(note => ({ ...note, createdAt: appendedAt, detailLevel }))
       setNotes(continuingConversationId ? [...existingNotes, ...displayResult] : displayResult)
       setNoteColors(continuingConversationId ? existingNoteColors : {})
+      clearConversationSearch()
 
       if (user) {
         setSaveMsg(continuingConversationId ? "Updating history..." : "Saving to history...")
@@ -3310,7 +3372,7 @@ export default function App() {
       setTranscript("")
       setNotes([])
       setNoteColors({})
-      setSearch("")
+      clearConversationSearch()
       setActiveConversationId(null)
       setInputCollapsed(false)
       setInputCollapseEnabled(false)
@@ -3329,7 +3391,7 @@ export default function App() {
     setTranscript("")
     setNotes([])
     setNoteColors({})
-    setSearch("")
+    clearConversationSearch()
     setError(null)
     setSaveMsg("")
     setActiveConversationId(null)
@@ -3364,7 +3426,7 @@ export default function App() {
     setTranscript("")
     setNotes([])
     setNoteColors({})
-    setSearch("")
+    clearConversationSearch()
     setError(null)
     setSaveMsg("")
     setActiveConversationId(null)
@@ -3379,6 +3441,7 @@ export default function App() {
     try {
       const conversation = await loadConversation(id)
       const restoredNotes = conversation.cards.map(card => ({
+        id: card.id,
         title: card.title,
         content: card.content,
         source: card.source,
@@ -3395,7 +3458,7 @@ export default function App() {
       setInput(conversation.source_type === "url" ? "" : conversation.transcript)
       setNotes(restoredNotes)
       setNoteColors(restoredColors)
-      setSearch("")
+      clearConversationSearch()
       setError(null)
       setSaveMsg("")
       setInputCollapsed(true)
@@ -3428,6 +3491,47 @@ export default function App() {
     }
   }
 
+  async function handleDeleteNote(index) {
+    const note = notes[index]
+    if (!note) return
+
+    const confirmed = window.confirm(`Delete "${note.title}"?`)
+    if (!confirmed) return
+
+    const nextNotes = notes.filter((_, i) => i !== index)
+    const nextColors = reindexNoteColors(noteColors, index)
+    const previousNotes = notes
+    const previousColors = noteColors
+
+    setNotes(nextNotes)
+    setNoteColors(nextColors)
+    clearConversationSearch()
+
+    if (!user || !activeConversationId) return
+
+    const conversation = conversations.find(item => item.id === activeConversationId)
+
+    try {
+      const updatedConversation = await updateConversationWithCards({
+        id: activeConversationId,
+        transcript,
+        notes: nextNotes,
+        noteColors: nextColors,
+        sourceType: conversation?.source_type ?? "paste",
+        sourceUrl: conversation?.source_url ?? null,
+      })
+      setConversations(prev => prev.map(item =>
+        item.id === activeConversationId
+          ? { ...item, ...updatedConversation, topic_count: nextNotes.length }
+          : item
+      ))
+    } catch (error) {
+      setNotes(previousNotes)
+      setNoteColors(previousColors)
+      setError(error.message)
+    }
+  }
+
   async function handleDeleteConversation(conversation) {
     const confirmed = window.confirm(`Delete "${conversation.title}" from your history?`)
     if (!confirmed) return
@@ -3443,17 +3547,6 @@ export default function App() {
     } catch (error) {
       setHistoryError(error.message)
     }
-  }
-
-  function handleExport() {
-    const text = notes.map(n => `# ${n.title}\n\n${n.content}`).join("\n\n---\n\n")
-    const blob = new Blob([text], { type: "text/plain" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = "prism-notes.txt"
-    a.click()
-    URL.revokeObjectURL(url)
   }
 
   async function handleShareConversation(conversation, destination) {
@@ -3621,6 +3714,7 @@ export default function App() {
   )
   const pasteChatText = transcript?.trim() || inputDisplayValue?.trim() || input?.trim()
   const showPasteCopyButton = !importedFileName && !hasPasteBoxLinks && Boolean(pasteChatText)
+  const canRefract = Boolean(input.trim() || (activeConversationId && transcript.trim()))
 
   return (
     <div className="app">
@@ -3677,11 +3771,6 @@ export default function App() {
               View conversation
             </button>
           )}
-          {notes.length > 0 && (
-            <button className="btn-accent" onClick={handleExport}>
-              Export all
-            </button>
-          )}
           {user ? (
             <button className="btn-ghost" onClick={handleSignOut} style={{ fontSize: 12, opacity: 0.7 }}>
               {profile?.username || user.email?.split("@")[0]} · Sign out
@@ -3733,11 +3822,15 @@ export default function App() {
 
         <div className="hero">
           <h1 className="hero-title">
-            Paste or upload a chat.
+            {activeConversationId && activeConversation?.title
+              ? activeConversation.title
+              : "Paste or upload a chat."}
           </h1>
-          <p className="hero-subtitle">
-            Paste a transcript, paste an individual chat link, or upload a chat file — Prism splits it into clean topic notes.
-          </p>
+          {!activeConversationId && (
+            <p className="hero-subtitle">
+              Paste a transcript, paste an individual chat link, or upload a chat file — Prism splits it into clean topic notes.
+            </p>
+          )}
         </div>
 
         <div className={`input-box ${pasteBoxCollapsed ? "input-box-collapsed" : ""}`}>
@@ -3909,7 +4002,7 @@ export default function App() {
                   <button
                     className="btn-refract"
                     onClick={handleRefract}
-                    disabled={loading || !input.trim()}
+                    disabled={loading || !canRefract}
                   >
                     {loading && <span className="spinner" />}
                     {loading ? loadingMessage || "Refracting..." : "Refract"}
@@ -3932,33 +4025,70 @@ export default function App() {
         {notes.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
             <div className="notes-header">
-              <span className="notes-count">
-                {filteredNotes.length} of {notes.length} topics
-              </span>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div className="notes-header-left">
+                <span className="notes-section-label">Ask your notes</span>
+                <span className="notes-count">
+                  {conversationSearchResult
+                    ? `${displayedNotes.length} relevant · ${notes.length} topics`
+                    : `${notes.length} topics`}
+                </span>
                 {saveMsg && (
-                  <span style={{ fontSize: 12, color: /^(Saved|Updated)/.test(saveMsg) ? "#4a8c4a" : "rgba(255,255,255,0.35)" }}>
+                  <span className={`notes-save-msg${/^(Saved|Updated)/.test(saveMsg) ? " notes-save-msg-success" : ""}`}>
                     {saveMsg}
                   </span>
                 )}
-                <input
-                  className="search-input"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Filter notes..."
-                />
               </div>
+              <form
+                className="notes-search-form notes-search-form-inline"
+                onSubmit={handleConversationNotesSearch}
+              >
+                <input
+                  className="notes-search-input"
+                  value={conversationQuery}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    setConversationQuery(value)
+                    if (!value.trim()) {
+                      setConversationSearchError("")
+                      setConversationSearchResult(null)
+                    }
+                  }}
+                  placeholder="What did I learn about deployment strategies?"
+                  disabled={conversationSearchLoading}
+                />
+                <button
+                  className="btn-accent notes-search-button"
+                  type="submit"
+                  disabled={conversationSearchLoading || !conversationQuery.trim()}
+                >
+                  {conversationSearchLoading && <span className="spinner" />}
+                  {conversationSearchLoading ? "Searching..." : "Ask"}
+                </button>
+              </form>
             </div>
 
+            {conversationSearchError && (
+              <div className="error-box notes-search-error">{conversationSearchError}</div>
+            )}
+
+            {conversationSearchResult && (
+              <div className="notes-search-results notes-search-results-inline">
+                <div className="notes-search-answer">
+                  <p className="notes-search-answer-label">Answer</p>
+                  <p className="notes-search-answer-text">{conversationSearchResult.answer}</p>
+                </div>
+              </div>
+            )}
+
             <div className="notes-grid">
-              {filteredNotes.map(({ note, index }, visibleIndex) => (
+              {displayedNotes.map(({ note, index }, visibleIndex) => (
                 <Fragment key={index}>
-                  {shouldShowNoteBatchStart(filteredNotes, visibleIndex) && (
+                  {shouldShowNoteBatchStart(displayedNotes, visibleIndex) && (
                     <div className="note-batch-start">
                       <NoteBatchMeta note={note} />
                     </div>
                   )}
-                  {shouldShowNoteBatchDivider(filteredNotes, visibleIndex) && (
+                  {shouldShowNoteBatchDivider(displayedNotes, visibleIndex) && (
                     <div className="note-batch-divider">
                       <NoteBatchMeta note={note} />
                     </div>
@@ -3971,13 +4101,14 @@ export default function App() {
                     colorIndex={noteColors[index] !== undefined ? noteColors[index] : index}
                     onColorChange={(colorIndex) => setNoteColors(prev => ({ ...prev, [index]: colorIndex }))}
                     onViewConversation={() => handleViewNoteConversation(note)}
+                    onDelete={() => handleDeleteNote(index)}
                   />
                 </Fragment>
               ))}
             </div>
 
-            {filteredNotes.length === 0 && (
-              <p className="notes-empty">No notes match your search</p>
+            {conversationSearchResult && displayedNotes.length === 0 && (
+              <p className="notes-empty">No notes in this chat match your question</p>
             )}
           </div>
         )}
