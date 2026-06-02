@@ -2934,27 +2934,30 @@ function SplitModeMenu({ mode, customKeywords, onModeChange, onCustomKeywordsCha
 
       {open && (
         <div className="split-mode-dropdown" role="listbox" aria-label="Split mode">
-          {SPLIT_MODES.map(option => (
-            <button
-              key={option.id}
-              className={`split-mode-option${mode === option.id ? " split-mode-option-active" : ""}`}
-              type="button"
-              role="option"
-              aria-selected={mode === option.id}
-              onClick={() => {
-                onModeChange(option.id)
-                if (option.id !== "custom") setOpen(false)
-              }}
-            >
-              <span className="split-mode-option-label-row">
-                <span className="split-mode-option-label">{option.label}</span>
-                {option.default && (
-                  <span className="split-mode-option-default">default</span>
-                )}
-              </span>
-              <span className="split-mode-option-desc">{option.description}</span>
-            </button>
-          ))}
+          <p className="split-mode-dropdown-label">Split mode</p>
+          <div className="split-mode-options">
+            {SPLIT_MODES.map(option => (
+              <button
+                key={option.id}
+                className={`split-mode-option${mode === option.id ? " split-mode-option-active" : ""}`}
+                type="button"
+                role="option"
+                aria-selected={mode === option.id}
+                onClick={() => {
+                  onModeChange(option.id)
+                  if (option.id !== "custom") setOpen(false)
+                }}
+              >
+                <span className="split-mode-option-label-row">
+                  <span className="split-mode-option-label">{option.label}</span>
+                  {option.default && (
+                    <span className="split-mode-option-default">default</span>
+                  )}
+                </span>
+                <span className="split-mode-option-desc">{option.description}</span>
+              </button>
+            ))}
+          </div>
 
           {mode === "custom" && (
             <div className="split-mode-keywords">
@@ -4041,7 +4044,7 @@ export default function App() {
                   >
                     <span aria-hidden="true">+</span>
                   </button>
-                  <span className="input-char-count">
+                  <span className={`input-char-count${input.length === 0 ? " input-char-count-idle" : ""}`}>
                     {input.length > 0 ? `${input.length} characters` : "Supports .txt, .rtf, .sdoc, .json, .md"}
                   </span>
                 </div>
