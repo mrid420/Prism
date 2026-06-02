@@ -1358,6 +1358,30 @@ function formatHistoryTimestamp(value) {
 
 const DETAIL_SLIDER_SEGMENT_COUNT = 12
 
+const SPLIT_MODE_LABELS = {
+  topic: "By Topic",
+  "action-items": "By Action Items",
+  qa: "By Q&A",
+  importance: "By Importance",
+  custom: "By Custom Keywords",
+}
+
+function getSplitModeLabel(mode) {
+  return SPLIT_MODE_LABELS[mode] ?? null
+}
+
+function getSplitButtonLabel(loading, loadingMessage) {
+  if (!loading) return "Split"
+  switch (loadingMessage) {
+    case "Fetching conversation...":
+      return "Fetching..."
+    case "Extracting topics...":
+      return "Extracting..."
+    default:
+      return loadingMessage || "Splitting..."
+  }
+}
+
 function DetailSlider({ value, onChange, disabled = false, readOnly = false }) {
   return (
     <div className={`detail-slider${readOnly ? " detail-slider-readonly" : ""}`}>
@@ -1401,13 +1425,19 @@ function DetailSlider({ value, onChange, disabled = false, readOnly = false }) {
 function NoteBatchMeta({ note }) {
   const hasTimestamp = Boolean(note.createdAt)
   const hasDetailLevel = note.detailLevel != null
+  const splitModeLabel = getSplitModeLabel(note.splitMode)
 
-  if (!hasTimestamp && !hasDetailLevel) return null
+  if (!hasTimestamp && !hasDetailLevel && !splitModeLabel) return null
 
   return (
     <div className="note-batch-meta">
       {hasTimestamp && <span className="note-batch-timestamp">{formatHistoryTimestamp(note.createdAt)}</span>}
-      {hasDetailLevel && <DetailSlider value={note.detailLevel} readOnly />}
+      {(hasDetailLevel || splitModeLabel) && (
+        <div className="note-batch-split-settings">
+          {hasDetailLevel && <DetailSlider value={note.detailLevel} readOnly />}
+          {splitModeLabel && <span className="note-batch-split-mode">{splitModeLabel}</span>}
+        </div>
+      )}
     </div>
   )
 }
@@ -2936,11 +2966,11 @@ function formatFetchChatDebug(debug) {
 const CUSTOM_KEYWORDS_STORAGE_KEY = "prism-custom-keywords"
 
 const SPLIT_MODES = [
-  { id: "topic", label: "By Topic", description: "Split by different subjects discussed", default: true },
-  { id: "action-items", label: "By Action Items", description: "Tasks, decisions, and next steps only" },
-  { id: "qa", label: "By Q&A", description: "Each question paired with the AI's answer" },
-  { id: "importance", label: "By Importance", description: "Only the most valuable insights" },
-  { id: "custom", label: "By Custom Keywords", description: "Organise around your own categories" },
+  { id: "topic", label: SPLIT_MODE_LABELS.topic, description: "Split by different subjects discussed", default: true },
+  { id: "action-items", label: SPLIT_MODE_LABELS["action-items"], description: "Tasks, decisions, and next steps only" },
+  { id: "qa", label: SPLIT_MODE_LABELS.qa, description: "Each question paired with the AI's answer" },
+  { id: "importance", label: SPLIT_MODE_LABELS.importance, description: "Only the most valuable insights" },
+  { id: "custom", label: SPLIT_MODE_LABELS.custom, description: "Organise around your own categories" },
 ]
 
 function readStoredCustomKeywords() {
@@ -3059,6 +3089,7 @@ export default function App() {
   const [inputCollapseEnabled, setInputCollapseEnabled] = useState(false)
   const [inputSource, setInputSource] = useState({ type: "paste", fileName: "" })
   const [pendingSourceAttachments, setPendingSourceAttachments] = useState([])
+  const [sessionSourceAttachments, setSessionSourceAttachments] = useState([])
   const [copiedLinkAddress, setCopiedLinkAddress] = useState(false)
   const [copiedPasteChat, setCopiedPasteChat] = useState(false)
   const [uploadBtnPop, setUploadBtnPop] = useState(false)
@@ -3346,9 +3377,13 @@ export default function App() {
       let sourceType = inputSource.type === "file" ? "file" : "paste"
       let sourceUrl = sourceType === "file" ? inputSource.fileName : null
       const shouldPreserveExistingSource = Boolean(continuingConversationId && existingConversation)
+      const shouldPreserveSessionSource = !user && sessionSourceAttachments.length > 0
+      const shouldAppendToSource = shouldPreserveExistingSource || shouldPreserveSessionSource
       const sourceAttachments = shouldPreserveExistingSource
         ? parseConversationSourceAttachments(existingConversation.source_url)
-        : []
+        : shouldPreserveSessionSource
+          ? [...sessionSourceAttachments]
+          : []
       let inputWasUrl = false
       let textToRefract = text
       let hasNewContent = Boolean(inputText || pendingLinks.length > 0)
@@ -3409,7 +3444,7 @@ export default function App() {
         }
       }
 
-      if (continuingConversationId) {
+      if (continuingConversationId || (!user && transcript.trim() && inputText)) {
         const continued = prepareContinuedTranscript(transcript, text)
         text = continued.transcript
         textToRefract = continued.refractText
@@ -3418,7 +3453,7 @@ export default function App() {
 
       let batchTimestamp = null
 
-      if (shouldPreserveExistingSource) {
+      if (shouldAppendToSource) {
         batchTimestamp = new Date().toISOString()
 
         if (pendingLinks.length > 0) {
@@ -3440,8 +3475,12 @@ export default function App() {
           sourceAttachments.push({ type: "text", text: textToRefract, createdAt: batchTimestamp })
         }
 
-        sourceUrl = serializeConversationSourceAttachments(sourceAttachments) || existingConversation.source_url || sourceUrl
-        sourceType = sourceAttachments.some(item => item.type === "link") ? "url" : existingConversation.source_type || sourceType
+        sourceUrl = serializeConversationSourceAttachments(sourceAttachments) || (shouldPreserveExistingSource ? existingConversation.source_url : null) || sourceUrl
+        sourceType = sourceAttachments.some(item => item.type === "link")
+          ? "url"
+          : shouldPreserveExistingSource
+            ? existingConversation.source_type || sourceType
+            : sourceType
       } else if (pendingLinks.length > 0) {
         batchTimestamp = new Date().toISOString()
         sourceUrl = serializeConversationSourceAttachments(
@@ -3462,18 +3501,24 @@ export default function App() {
           createdAt: batchTimestamp,
         }])
         sourceType = "url"
+      } else if (hasNewContent && textToRefract && sourceType !== "file") {
+        batchTimestamp = new Date().toISOString()
+        sourceUrl = serializeConversationSourceAttachments([{
+          type: "text",
+          text: textToRefract,
+          createdAt: batchTimestamp,
+        }])
+        sourceType = "paste"
       }
 
       setTranscript(text)
-      setPendingSourceAttachments([])
-      setInput("")
       setLoadingMessage("Extracting topics...")
       const result = await refract(textToRefract, detailLevel, {
         mode: splitMode,
         customKeywords,
       })
       const appendedAt = batchTimestamp || new Date().toISOString()
-      const displayResult = result.map(note => ({ ...note, createdAt: appendedAt, detailLevel }))
+      const displayResult = result.map(note => ({ ...note, createdAt: appendedAt, detailLevel, splitMode }))
       setNotes(continuingConversationId ? [...existingNotes, ...displayResult] : displayResult)
       setNoteColors(continuingConversationId ? existingNoteColors : {})
       clearConversationSearch()
@@ -3512,6 +3557,17 @@ export default function App() {
         setActiveConversationId(conversation.id)
         setSaveMsg(continuingConversationId ? "Updated history" : "Saved to history")
         setTimeout(() => setSaveMsg(""), 3000)
+        setPendingSourceAttachments([])
+        setInput("")
+      } else {
+        if (sourceUrl) {
+          const attachments = parseConversationSourceAttachments(sourceUrl)
+          if (attachments.length > 0) {
+            setSessionSourceAttachments(attachments)
+          }
+        }
+        setPendingSourceAttachments([])
+        setInput("")
       }
     } catch (err) {
       setError(err.message)
@@ -3571,6 +3627,7 @@ export default function App() {
     setActiveConversationId(null)
     setInputSource({ type: "paste", fileName: "" })
     clearPendingSourceAttachments()
+    setSessionSourceAttachments([])
   }
 
   function handleOpenImportedLink(url) {
@@ -3609,6 +3666,7 @@ export default function App() {
     setInputCollapseEnabled(false)
     setInputSource({ type: "paste", fileName: "" })
     clearPendingSourceAttachments()
+    setSessionSourceAttachments([])
   }
 
   async function handleSelectConversation(id) {
@@ -3623,6 +3681,7 @@ export default function App() {
         source: card.source,
         createdAt: card.created_at,
         detailLevel: card.detail_level ?? null,
+        splitMode: card.split_mode ?? null,
       }))
       const restoredColors = conversation.cards.reduce((acc, card, index) => {
         acc[index] = card.color_index ?? index
@@ -3641,6 +3700,7 @@ export default function App() {
       setInputCollapseEnabled(true)
       setInputSource({ type: "paste", fileName: "" })
       clearPendingSourceAttachments()
+      setSessionSourceAttachments([])
 
       try {
         const viewed = await markConversationViewed(id)
@@ -3865,7 +3925,7 @@ export default function App() {
     : null
   const activeSourceAttachments = activeConversation
     ? parseConversationSourceAttachments(activeConversation.source_url)
-    : []
+    : sessionSourceAttachments
   const activeImportedLinkUrls = activeSourceAttachments
     .filter(item => item.type === "link")
     .map(item => item.url)
@@ -3892,6 +3952,97 @@ export default function App() {
     pendingLinkAttachments.length > 0 ||
     (activeConversationId && transcript.trim())
   )
+  const isGuestLanding = !user && !activeConversationId
+  const notesPanel = notes.length > 0 ? (
+    <div className="notes-panel" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+      <div className="notes-header">
+        <div className="notes-header-left">
+          <span className="notes-count">
+            {conversationSearchResult
+              ? `${displayedNotes.length} relevant · ${notes.length} topics`
+              : `${notes.length} topics`}
+          </span>
+          {saveMsg && (
+            <span className={`notes-save-msg${/^(Saved|Updated)/.test(saveMsg) ? " notes-save-msg-success" : ""}`}>
+              {saveMsg}
+            </span>
+          )}
+        </div>
+        <form
+          className="notes-search-form notes-search-form-inline"
+          onSubmit={handleConversationNotesSearch}
+        >
+          <input
+            className="notes-search-input"
+            value={conversationQuery}
+            onChange={(e) => {
+              const value = e.target.value
+              setConversationQuery(value)
+              if (!value.trim()) {
+                setConversationSearchError("")
+                setConversationSearchResult(null)
+              }
+            }}
+            placeholder="Ask your notes"
+            aria-label="Ask your notes"
+            disabled={conversationSearchLoading}
+          />
+          <button
+            className="btn-accent notes-search-button"
+            type="submit"
+            disabled={conversationSearchLoading || !conversationQuery.trim()}
+          >
+            {conversationSearchLoading && <span className="spinner" />}
+            {conversationSearchLoading ? "Searching..." : "Ask"}
+          </button>
+        </form>
+      </div>
+
+      {conversationSearchError && (
+        <div className="error-box notes-search-error">{conversationSearchError}</div>
+      )}
+
+      {conversationSearchResult && (
+        <div className="notes-search-results notes-search-results-inline">
+          <div className="notes-search-answer">
+            <p className="notes-search-answer-label">Answer</p>
+            <p className="notes-search-answer-text">{conversationSearchResult.answer}</p>
+          </div>
+        </div>
+      )}
+
+      <div className="notes-grid">
+        {displayedNotes.map(({ note, index }, visibleIndex) => (
+          <Fragment key={index}>
+            {shouldShowNoteBatchStart(displayedNotes, visibleIndex) && (
+              <div className="note-batch-start">
+                <NoteBatchMeta note={note} />
+              </div>
+            )}
+            {shouldShowNoteBatchDivider(displayedNotes, visibleIndex) && (
+              <div className="note-batch-divider">
+                <NoteBatchMeta note={note} />
+              </div>
+            )}
+            <NoteCard
+              number={index + 1}
+              title={note.title}
+              content={note.content}
+              source={note.source}
+              colorIndex={noteColors[index] !== undefined ? noteColors[index] : index}
+              onColorChange={(colorIndex) => setNoteColors(prev => ({ ...prev, [index]: colorIndex }))}
+              onViewConversation={() => handleViewNoteConversation(note)}
+              onDelete={() => handleDeleteNote(index)}
+            />
+          </Fragment>
+        ))}
+      </div>
+
+      {conversationSearchResult && displayedNotes.length === 0 && (
+        <p className="notes-empty">No notes in this chat match your question</p>
+      )}
+    </div>
+  ) : null
 
   return (
     <div className={`app${!user ? " app-guest" : ""}`}>
@@ -4032,7 +4183,7 @@ export default function App() {
           )}
         </div>
 
-        <div className={!user && !activeConversationId ? "guest-paste-block" : "input-box-host"}>
+        <div className={isGuestLanding ? "guest-paste-block" : "input-box-host"}>
         <div className={`input-box ${pasteBoxCollapsed ? "input-box-collapsed" : ""}`}>
           <div
             className={`input-header ${pasteBoxCollapsed ? "input-header-expandable" : ""}`}
@@ -4197,13 +4348,16 @@ export default function App() {
                     disabled={loading}
                   />
                   <button
-                    className={`btn-refract${!canRefract && !loading ? " btn-refract-idle" : ""}`}
+                    className={`btn-refract${!canRefract && !loading ? " btn-refract-idle" : ""}${loading ? " btn-refract-loading" : ""}`}
                     onClick={handleRefract}
                     disabled={loading}
                     type="button"
+                    aria-label={loading ? loadingMessage || "Splitting..." : "Split"}
                   >
                     {loading && <span className="spinner" />}
-                    {loading ? loadingMessage || "Splitting..." : "Split"}
+                    <span className="btn-refract-label">
+                      {getSplitButtonLabel(loading, loadingMessage)}
+                    </span>
                   </button>
                   <SplitModeMenu
                     mode={splitMode}
@@ -4218,7 +4372,8 @@ export default function App() {
           )}
         </div>
 
-        {!user && !activeConversationId && (
+        {isGuestLanding && notesPanel}
+        {isGuestLanding && (
           <div className="guest-frame-lines">
             <div className="hero-line" aria-hidden="true" />
             <div className="hero-line hero-line-bottom" aria-hidden="true" />
@@ -4228,96 +4383,7 @@ export default function App() {
 
         {error && <div className="error-box">{error}</div>}
 
-        {notes.length > 0 && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-            <div className="notes-header">
-              <div className="notes-header-left">
-                <span className="notes-section-label">Ask your notes</span>
-                <span className="notes-count">
-                  {conversationSearchResult
-                    ? `${displayedNotes.length} relevant · ${notes.length} topics`
-                    : `${notes.length} topics`}
-                </span>
-                {saveMsg && (
-                  <span className={`notes-save-msg${/^(Saved|Updated)/.test(saveMsg) ? " notes-save-msg-success" : ""}`}>
-                    {saveMsg}
-                  </span>
-                )}
-              </div>
-              <form
-                className="notes-search-form notes-search-form-inline"
-                onSubmit={handleConversationNotesSearch}
-              >
-                <input
-                  className="notes-search-input"
-                  value={conversationQuery}
-                  onChange={(e) => {
-                    const value = e.target.value
-                    setConversationQuery(value)
-                    if (!value.trim()) {
-                      setConversationSearchError("")
-                      setConversationSearchResult(null)
-                    }
-                  }}
-                  placeholder="What did I learn about deployment strategies?"
-                  disabled={conversationSearchLoading}
-                />
-                <button
-                  className="btn-accent notes-search-button"
-                  type="submit"
-                  disabled={conversationSearchLoading || !conversationQuery.trim()}
-                >
-                  {conversationSearchLoading && <span className="spinner" />}
-                  {conversationSearchLoading ? "Searching..." : "Ask"}
-                </button>
-              </form>
-            </div>
-
-            {conversationSearchError && (
-              <div className="error-box notes-search-error">{conversationSearchError}</div>
-            )}
-
-            {conversationSearchResult && (
-              <div className="notes-search-results notes-search-results-inline">
-                <div className="notes-search-answer">
-                  <p className="notes-search-answer-label">Answer</p>
-                  <p className="notes-search-answer-text">{conversationSearchResult.answer}</p>
-                </div>
-              </div>
-            )}
-
-            <div className="notes-grid">
-              {displayedNotes.map(({ note, index }, visibleIndex) => (
-                <Fragment key={index}>
-                  {shouldShowNoteBatchStart(displayedNotes, visibleIndex) && (
-                    <div className="note-batch-start">
-                      <NoteBatchMeta note={note} />
-                    </div>
-                  )}
-                  {shouldShowNoteBatchDivider(displayedNotes, visibleIndex) && (
-                    <div className="note-batch-divider">
-                      <NoteBatchMeta note={note} />
-                    </div>
-                  )}
-                  <NoteCard
-                    number={index + 1}
-                    title={note.title}
-                    content={note.content}
-                    source={note.source}
-                    colorIndex={noteColors[index] !== undefined ? noteColors[index] : index}
-                    onColorChange={(colorIndex) => setNoteColors(prev => ({ ...prev, [index]: colorIndex }))}
-                    onViewConversation={() => handleViewNoteConversation(note)}
-                    onDelete={() => handleDeleteNote(index)}
-                  />
-                </Fragment>
-              ))}
-            </div>
-
-            {conversationSearchResult && displayedNotes.length === 0 && (
-              <p className="notes-empty">No notes in this chat match your question</p>
-            )}
-          </div>
-        )}
+        {!isGuestLanding && notesPanel}
         </main>
       </div>
     </div>

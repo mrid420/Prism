@@ -46,6 +46,9 @@ alter table if exists public.topic_cards
 alter table if exists public.topic_cards
   add column if not exists detail_level integer;
 
+alter table if exists public.topic_cards
+  add column if not exists split_mode text;
+
 create index if not exists conversations_user_created_idx
   on public.conversations (user_id, created_at desc);
 

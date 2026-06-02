@@ -126,6 +126,7 @@ export async function saveConversationWithCards({ transcript, notes, noteColors,
       color_index: noteColors[i] ?? i,
       position: i,
       detail_level: note.detailLevel ?? null,
+      split_mode: note.splitMode ?? null,
     }))
 
     const { error: cardsError } = await supabase.from("topic_cards").insert(rows)
@@ -172,6 +173,7 @@ export async function updateConversationWithCards({ id, transcript, notes, noteC
       color_index: noteColors[i] ?? i,
       position: i,
       detail_level: note.detailLevel ?? null,
+      split_mode: note.splitMode ?? null,
     }))
 
     const { error: cardsError } = await supabase.from("topic_cards").insert(rows)
@@ -221,6 +223,7 @@ export async function appendConversationWithCards({ id, transcript, notes, noteC
       color_index: noteColors[i] ?? startPosition + i,
       position: startPosition + i,
       detail_level: note.detailLevel ?? null,
+      split_mode: note.splitMode ?? null,
     }))
 
     const { error: cardsError } = await supabase.from("topic_cards").insert(rows)
