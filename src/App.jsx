@@ -3,6 +3,10 @@ import prismLogo from "../assets/prism copy.png"
 import chatGptLogo from "../assets/AI_logos/chatGPT_logo.svg"
 import claudeLogo from "../assets/AI_logos/claude_logo.svg"
 import grokLogo from "../assets/AI_logos/grok_logo.svg"
+import perplexityLogo from "../assets/AI_logos/perplexity_logo.svg"
+import kimiLogo from "../assets/AI_logos/kimi_logo.svg"
+import geminiLogo from "../assets/AI_logos/gemini_logo.svg"
+import metaLogo from "../assets/AI_logos/meta_logo.svg"
 import shareIcon from "../assets/share_icon.svg"
 import { refract } from "./lib/refract"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
@@ -596,6 +600,26 @@ const CHAT_LINK_PLATFORM_BRANDING = {
     label: "Grok",
     logo: grokLogo,
     className: "chat-link-card--grok",
+  },
+  perplexity: {
+    label: "Perplexity",
+    logo: perplexityLogo,
+    className: "chat-link-card--perplexity",
+  },
+  kimi: {
+    label: "Kimi",
+    logo: kimiLogo,
+    className: "chat-link-card--kimi",
+  },
+  gemini: {
+    label: "Gemini",
+    logo: geminiLogo,
+    className: "chat-link-card--gemini",
+  },
+  meta: {
+    label: "Meta AI",
+    logo: metaLogo,
+    className: "chat-link-card--meta",
   },
 }
 
@@ -1519,9 +1543,14 @@ function getHostFromUrl(value) {
 
 function platformFromUrl(url) {
   const host = getHostFromUrl(url)
+  const normalized = String(url).trim().toLowerCase()
   if (host.includes("claude.ai")) return "claude"
   if (host.includes("chatgpt.com") || host.includes("chat.openai.com")) return "chatgpt"
   if (host.includes("grok.com") || host.includes("x.ai") || host.includes("x.com")) return "grok"
+  if (host.includes("perplexity.ai") || host.includes("pplx.ai")) return "perplexity"
+  if (host.includes("kimi.com") || host.includes("kimi.moonshot.cn") || host.includes("moonshot.cn")) return "kimi"
+  if (host.includes("gemini.google.com") || normalized.includes("g.co/gemini")) return "gemini"
+  if (host.includes("meta.ai") || normalized.includes("artifacts.meta.ai")) return "meta"
   return null
 }
 
