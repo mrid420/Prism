@@ -63,28 +63,7 @@ function localApiPlugin() {
 
   async function getRoutes() {
     if (!routesPromise) {
-      routesPromise = Promise.all([
-        import('./api/fetchChat.js'),
-        import('./api/notion/oauth/start.js'),
-        import('./api/notion/oauth/callback.js'),
-        import('./api/notion/status.js'),
-        import('./api/notion/destinations.js'),
-        import('./api/notion/export.js'),
-      ]).then(([
-        fetchChatModule,
-        notionOauthStartModule,
-        notionOauthCallbackModule,
-        notionStatusModule,
-        notionDestinationsModule,
-        notionExportModule,
-      ]) => ({
-        '/api/fetchChat': fetchChatModule.default,
-        '/api/notion/oauth/start': notionOauthStartModule.default,
-        '/api/notion/oauth/callback': notionOauthCallbackModule.default,
-        '/api/notion/status': notionStatusModule.default,
-        '/api/notion/destinations': notionDestinationsModule.default,
-        '/api/notion/export': notionExportModule.default,
-      }))
+      routesPromise = import('./api/lib/routes.js').then(module => module.loadApiRoutes())
     }
     return routesPromise
   }

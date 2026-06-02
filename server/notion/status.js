@@ -1,5 +1,5 @@
-import { requireAuthUser, sendError } from '../lib/auth.js'
-import { getNotionIntegration } from '../lib/notion.js'
+import { requireAuthUser, sendError } from '../../api/lib/auth.js'
+import { getNotionIntegration } from '../../api/lib/notion.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {

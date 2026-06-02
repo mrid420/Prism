@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio'
 import process from 'node:process'
+import { readJsonBody } from '../api/lib/localApi.js'
 
 function normalizeText(text) {
   return String(text || '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
@@ -1614,7 +1615,8 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  const { url } = req.body
+  const body = req.body && typeof req.body === 'object' ? req.body : await readJsonBody(req)
+  const url = typeof body?.url === 'string' ? body.url.trim() : ''
 
   if (!url) {
     return res.status(400).json({ error: 'No URL provided' })

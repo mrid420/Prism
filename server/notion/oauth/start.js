@@ -1,9 +1,9 @@
-import { requireAuthUser, sendError } from '../../lib/auth.js'
+import { requireAuthUser, sendError } from '../../../api/lib/auth.js'
 import {
   buildNotionAuthorizeUrl,
   createOAuthState,
   getAppOrigin,
-} from '../../lib/notion.js'
+} from '../../../api/lib/notion.js'
 
 function getRequestOrigin(req) {
   const host = req.headers?.['x-forwarded-host'] || req.headers?.host

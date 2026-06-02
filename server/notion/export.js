@@ -1,6 +1,6 @@
-import { readJsonBody } from '../lib/localApi.js'
-import { requireAuthUser, sendError } from '../lib/auth.js'
-import { exportNotesToNotion, getNotionIntegration } from '../lib/notion.js'
+import { readJsonBody } from '../../api/lib/localApi.js'
+import { requireAuthUser, sendError } from '../../api/lib/auth.js'
+import { exportNotesToNotion, getNotionIntegration } from '../../api/lib/notion.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
