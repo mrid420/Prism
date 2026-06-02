@@ -1304,22 +1304,44 @@ function formatHistoryTimestamp(value) {
   }).format(new Date(value))
 }
 
+const DETAIL_SLIDER_SEGMENT_COUNT = 12
+
 function DetailSlider({ value, onChange, disabled = false, readOnly = false }) {
   return (
     <div className={`detail-slider${readOnly ? " detail-slider-readonly" : ""}`}>
-      <span className="detail-slider-label">Broad</span>
-      <input
-        type="range"
-        min={0}
-        max={100}
-        value={value}
-        onChange={readOnly ? undefined : (e) => onChange?.(Number(e.target.value))}
-        className="detail-slider-input"
-        disabled={disabled || readOnly}
-        aria-label={readOnly ? `Detail level: ${value}` : "Note detail level"}
-        tabIndex={readOnly ? -1 : 0}
-      />
-      <span className="detail-slider-label">Granular</span>
+      <span className="detail-slider-label detail-slider-label--broad">Broad</span>
+      <div className="detail-slider-track-wrap">
+        <div className="detail-slider-segments" aria-hidden="true">
+          {Array.from({ length: DETAIL_SLIDER_SEGMENT_COUNT }, (_, index) => {
+            const progress = index === 0 ? 0 : (index - 1) / (DETAIL_SLIDER_SEGMENT_COUNT - 1)
+            return (
+              <span
+                key={index}
+                className="detail-slider-segment"
+                style={
+                  index === 0
+                    ? undefined
+                    : {
+                        marginLeft: `calc(var(--detail-slider-dash-gap-broad) - ${progress} * (var(--detail-slider-dash-gap-broad) - var(--detail-slider-dash-gap-granular)))`,
+                      }
+                }
+              />
+            )
+          })}
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={value}
+          onChange={readOnly ? undefined : (e) => onChange?.(Number(e.target.value))}
+          className="detail-slider-input"
+          disabled={disabled || readOnly}
+          aria-label={readOnly ? `Detail level: ${value}` : "Note detail level"}
+          tabIndex={readOnly ? -1 : 0}
+        />
+      </div>
+      <span className="detail-slider-label detail-slider-label--granular">Granular</span>
     </div>
   )
 }
@@ -2977,6 +2999,7 @@ export default function App() {
   const [inputSource, setInputSource] = useState({ type: "paste", fileName: "" })
   const [copiedLinkAddress, setCopiedLinkAddress] = useState(false)
   const [copiedPasteChat, setCopiedPasteChat] = useState(false)
+  const [uploadBtnPop, setUploadBtnPop] = useState(false)
   const fileInputRef = useRef(null)
   const modalScrollYRef = useRef(0)
   const modalScrollLockRef = useRef(false)
@@ -3207,7 +3230,11 @@ export default function App() {
   async function handleRefract() {
     const continuingConversationId = activeConversationId
     let text = input.trim() || (continuingConversationId ? transcript.trim() : "")
-    if (!text) return
+    if (!text) {
+      setError("Paste a chat, add a link, or upload a file to split.")
+      setInputCollapsed(false)
+      return
+    }
     const existingConversation = continuingConversationId
       ? conversations.find(conversation => conversation.id === continuingConversationId)
       : null
@@ -3342,6 +3369,12 @@ export default function App() {
       setLoading(false)
       setLoadingMessage("")
     }
+  }
+
+  function handleUploadButtonClick() {
+    if (loading) return
+    setUploadBtnPop(true)
+    fileInputRef.current?.click()
   }
 
   async function handleFileUpload(event) {
@@ -3692,7 +3725,7 @@ export default function App() {
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
   const inputPlaceholder = activeImportedLinkUrl
     ? "Add more text or paste another chat link..."
-    : "Paste your AI chat transcript here...\n\nYou can also paste a Claude.ai, ChatGPT, Gemini, Meta AI, Perplexity, Grok, or DeepSeek share link, or upload txt, rtf, docx, sdoc, json, md, or doc."
+    : "Paste chat links, transcripts or upload chat files"
   const inputDisplayValue = continuationLinkUrl ? "" : input
   const showCompactAddMoreField = Boolean(activeImportedLinkUrl || importedLinkUrl || continuationLinkUrl)
   const hasPasteBoxLinks = Boolean(
@@ -3851,7 +3884,7 @@ export default function App() {
             onClick={pasteBoxCollapsed ? () => setInputCollapsed(false) : undefined}
           >
             <span className="input-label">
-              {continuationLinkUrl ? "Chat link + transcript" : activeImportedLinkUrl ? "Imported link + transcript" : importedLinkUrl ? "Chat link" : importedFileName ? "Uploaded file" : "Paste transcript"}
+              {continuationLinkUrl ? "Chat link + transcript" : activeImportedLinkUrl ? "Imported link + transcript" : importedLinkUrl ? "Chat link" : importedFileName ? "Uploaded file" : "Prism"}
             </span>
             <div className="input-header-actions">
               {activeImportedLinkUrl && (
@@ -3959,6 +3992,11 @@ export default function App() {
 
               {!importedFileName && !importedLinkUrl && (
                 <div className={`input-textarea-wrap${showPasteCopyButton ? " input-textarea-wrap-has-copy" : ""}`}>
+                  {!inputDisplayValue.trim() && !showCompactAddMoreField && (
+                    <div className="input-textarea-hint" aria-hidden="true">
+                      {inputPlaceholder}
+                    </div>
+                  )}
                   <textarea
                     className={`input-textarea ${showCompactAddMoreField ? "input-textarea-compact" : ""}`}
                     value={inputDisplayValue}
@@ -3966,7 +4004,8 @@ export default function App() {
                       setInput(e.target.value)
                       setInputSource({ type: "paste", fileName: "" })
                     }}
-                    placeholder={inputPlaceholder}
+                    placeholder={showCompactAddMoreField ? inputPlaceholder : ""}
+                    aria-label={!showCompactAddMoreField ? inputPlaceholder : undefined}
                   />
                   {showPasteCopyButton && (
                     <button
@@ -3992,8 +4031,9 @@ export default function App() {
                     onChange={handleFileUpload}
                   />
                   <button
-                    className="btn-upload"
-                    onClick={() => fileInputRef.current?.click()}
+                    className={`btn-upload${uploadBtnPop ? " btn-upload-pop" : ""}`}
+                    onClick={handleUploadButtonClick}
+                    onAnimationEnd={() => setUploadBtnPop(false)}
                     disabled={loading}
                     type="button"
                     aria-label="Upload chat file"
@@ -4002,7 +4042,7 @@ export default function App() {
                     <span aria-hidden="true">+</span>
                   </button>
                   <span className="input-char-count">
-                    {input.length > 0 ? `${input.length} characters` : "Any AI conversation works"}
+                    {input.length > 0 ? `${input.length} characters` : "Supports .txt, .rtf, .sdoc, .json, .md"}
                   </span>
                 </div>
                 <div className="input-footer-right">
@@ -4012,12 +4052,13 @@ export default function App() {
                     disabled={loading}
                   />
                   <button
-                    className="btn-refract"
+                    className={`btn-refract${!canRefract && !loading ? " btn-refract-idle" : ""}`}
                     onClick={handleRefract}
-                    disabled={loading || !canRefract}
+                    disabled={loading}
+                    type="button"
                   >
                     {loading && <span className="spinner" />}
-                    {loading ? loadingMessage || "Refracting..." : "Refract"}
+                    {loading ? loadingMessage || "Splitting..." : "Split"}
                   </button>
                   <SplitModeMenu
                     mode={splitMode}
