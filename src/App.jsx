@@ -1,5 +1,8 @@
 import { Fragment, useState, useEffect, useRef, useMemo } from "react"
 import prismLogo from "../assets/prism copy.png"
+import chatGptLogo from "../assets/AI_logos/chatGPT_logo.svg"
+import claudeLogo from "../assets/AI_logos/claude_logo.svg"
+import grokLogo from "../assets/AI_logos/grok_logo.svg"
 import shareIcon from "../assets/share_icon.svg"
 import { refract } from "./lib/refract"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
@@ -578,11 +581,32 @@ function ConversationModal({ segments = [], onClose }) {
   )
 }
 
+const CHAT_LINK_PLATFORM_BRANDING = {
+  chatgpt: {
+    label: "ChatGPT",
+    logo: chatGptLogo,
+    className: "chat-link-card--chatgpt",
+  },
+  claude: {
+    label: "Claude",
+    logo: claudeLogo,
+    className: "chat-link-card--claude",
+  },
+  grok: {
+    label: "Grok",
+    logo: grokLogo,
+    className: "chat-link-card--grok",
+  },
+}
+
 function ChatLinkCard({ url, host, copied, order, compact = false, onOpen, onCopy, onRemove, onViewConversation }) {
+  const platform = platformFromUrl(url)
+  const branding = platform ? CHAT_LINK_PLATFORM_BRANDING[platform] : null
+
   return (
     <div
-      className={`chat-link-card ${compact ? "chat-link-card-compact" : ""}`}
-      title="Open chat link"
+      className={`chat-link-card${branding ? ` ${branding.className}` : ""}${compact ? " chat-link-card-compact" : ""}`}
+      title={branding ? `Open ${branding.label} link` : "Open chat link"}
       role="button"
       tabIndex={0}
       onClick={onOpen}
@@ -595,7 +619,7 @@ function ChatLinkCard({ url, host, copied, order, compact = false, onOpen, onCop
     >
       {onRemove && (
         <button
-          className="uploaded-file-close"
+          className="chat-link-card-close"
           onClick={(e) => {
             e.stopPropagation()
             onRemove()
@@ -611,15 +635,20 @@ function ChatLinkCard({ url, host, copied, order, compact = false, onOpen, onCop
         <div className="chat-link-icon" aria-hidden="true">URL</div>
         {order !== undefined && <div className="chat-link-order">#{order}</div>}
       </div>
-      <div className="chat-link-title">{compact ? "Original chat link" : "Chat link"}</div>
+      {branding && (
+        <img className="chat-link-platform-logo" src={branding.logo} alt="" aria-hidden="true" />
+      )}
+      <div className="chat-link-title">
+        {compact ? "Original chat link" : branding ? branding.label : "Chat link"}
+      </div>
       <div className="chat-link-host">{host}</div>
       <div className="chat-link-url">{url}</div>
       <button
         className="chat-link-copy"
         onClick={onCopy}
         type="button"
-        aria-label="Copy link address"
-        title="Copy link address"
+        aria-label={copied ? "Copied link address" : "Copy link address"}
+        title={copied ? "Copied" : "Copy link address"}
       >
         <svg
           aria-hidden="true"
@@ -633,7 +662,6 @@ function ChatLinkCard({ url, host, copied, order, compact = false, onOpen, onCop
           <rect x="9" y="9" width="11" height="11" rx="2" />
           <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
         </svg>
-        <span>{copied ? "Copied" : "Copy link"}</span>
       </button>
       {onViewConversation && (
         <button
@@ -1493,6 +1521,7 @@ function platformFromUrl(url) {
   const host = getHostFromUrl(url)
   if (host.includes("claude.ai")) return "claude"
   if (host.includes("chatgpt.com") || host.includes("chat.openai.com")) return "chatgpt"
+  if (host.includes("grok.com") || host.includes("x.ai") || host.includes("x.com")) return "grok"
   return null
 }
 
@@ -3000,6 +3029,7 @@ export default function App() {
   const [inputCollapsed, setInputCollapsed] = useState(false)
   const [inputCollapseEnabled, setInputCollapseEnabled] = useState(false)
   const [inputSource, setInputSource] = useState({ type: "paste", fileName: "" })
+  const [pendingSourceAttachments, setPendingSourceAttachments] = useState([])
   const [copiedLinkAddress, setCopiedLinkAddress] = useState(false)
   const [copiedPasteChat, setCopiedPasteChat] = useState(false)
   const [uploadBtnPop, setUploadBtnPop] = useState(false)
@@ -3230,10 +3260,42 @@ export default function App() {
     }
   }
 
+  function isOnlyUrlInput(value) {
+    const trimmed = value.trim()
+    return Boolean(trimmed && isUrl(trimmed) && value.trim() === trimmed && !/\s/.test(trimmed))
+  }
+
+  function handlePasteBoxInputChange(event) {
+    const value = event.target.value
+    if (isOnlyUrlInput(value)) {
+      const url = value.trim()
+      setPendingSourceAttachments(prev =>
+        prev.some(item => item.type === "link" && item.url === url)
+          ? prev
+          : [...prev, { type: "link", url }]
+      )
+      setInput("")
+    } else {
+      setInput(value)
+    }
+    setInputSource({ type: "paste", fileName: "" })
+  }
+
+  function removePendingSourceAttachment(url) {
+    setPendingSourceAttachments(prev => prev.filter(item => !(item.type === "link" && item.url === url)))
+  }
+
+  function clearPendingSourceAttachments() {
+    setPendingSourceAttachments([])
+  }
+
   async function handleRefract() {
     const continuingConversationId = activeConversationId
-    let text = input.trim() || (continuingConversationId ? transcript.trim() : "")
-    if (!text) {
+    const pendingLinks = pendingSourceAttachments.filter(item => item.type === "link")
+    const inputText = input.trim()
+    let text = inputText || (continuingConversationId ? transcript.trim() : "")
+
+    if (!text && pendingLinks.length === 0) {
       setError("Paste a chat, add a link, or upload a file to split.")
       setInputCollapsed(false)
       return
@@ -3258,35 +3320,71 @@ export default function App() {
       const sourceAttachments = shouldPreserveExistingSource
         ? parseConversationSourceAttachments(existingConversation.source_url)
         : []
-      const inputWasUrl = sourceType !== "file" && isUrl(text)
-
-      if (inputWasUrl) {
-        sourceType = "url"
-        sourceUrl = text
-        setLoadingMessage("Fetching conversation...")
-        const res = await fetch("/api/fetchChat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: text })
-        })
-        const data = await readJsonResponse(res)
-        if (!res.ok) {
-          throw new Error(`${data?.error || "Failed to fetch conversation"}${formatFetchChatDebug(data?.debug)}`)
-        }
-        if (!data?.transcript) throw new Error("The chat link response did not include a transcript.")
-        text = data.transcript
-      }
-
+      let inputWasUrl = false
       let textToRefract = text
-      let hasNewContent = false
+      let hasNewContent = Boolean(inputText || pendingLinks.length > 0)
+
+      if (pendingLinks.length > 0 && sourceType !== "file") {
+        inputWasUrl = true
+        setLoadingMessage("Fetching conversation...")
+        let combinedTranscript = ""
+
+        for (const link of pendingLinks) {
+          const res = await fetch("/api/fetchChat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url: link.url }),
+          })
+          const data = await readJsonResponse(res)
+          if (!res.ok) {
+            throw new Error(`${data?.error || "Failed to fetch conversation"}${formatFetchChatDebug(data?.debug)}`)
+          }
+          if (!data?.transcript) throw new Error("The chat link response did not include a transcript.")
+
+          combinedTranscript = combinedTranscript
+            ? prepareContinuedTranscript(combinedTranscript, data.transcript).transcript
+            : data.transcript
+        }
+
+        sourceUrl = pendingLinks.length === 1 ? pendingLinks[0].url : null
+        sourceType = "url"
+
+        if (inputText) {
+          const continued = prepareContinuedTranscript(combinedTranscript, inputText)
+          text = continued.transcript
+          textToRefract = continued.refractText
+          hasNewContent = continued.hasNewContent
+        } else {
+          text = combinedTranscript
+          textToRefract = combinedTranscript
+        }
+      } else {
+        inputWasUrl = sourceType !== "file" && isUrl(text)
+
+        if (inputWasUrl) {
+          sourceType = "url"
+          sourceUrl = text
+          setLoadingMessage("Fetching conversation...")
+          const res = await fetch("/api/fetchChat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url: text }),
+          })
+          const data = await readJsonResponse(res)
+          if (!res.ok) {
+            throw new Error(`${data?.error || "Failed to fetch conversation"}${formatFetchChatDebug(data?.debug)}`)
+          }
+          if (!data?.transcript) throw new Error("The chat link response did not include a transcript.")
+          text = data.transcript
+          textToRefract = data.transcript
+        }
+      }
 
       if (continuingConversationId) {
         const continued = prepareContinuedTranscript(transcript, text)
         text = continued.transcript
         textToRefract = continued.refractText
         hasNewContent = continued.hasNewContent
-        setInput(existingConversation?.source_type === "url" ? "" : text)
-        setInputSource({ type: "paste", fileName: "" })
       }
 
       let batchTimestamp = null
@@ -3294,7 +3392,15 @@ export default function App() {
       if (shouldPreserveExistingSource) {
         batchTimestamp = new Date().toISOString()
 
-        if (inputWasUrl && sourceUrl) {
+        if (pendingLinks.length > 0) {
+          pendingLinks.forEach(link => {
+            sourceAttachments.push({
+              type: "link",
+              url: link.url,
+              createdAt: batchTimestamp,
+            })
+          })
+        } else if (inputWasUrl && sourceUrl) {
           sourceAttachments.push({
             type: "link",
             url: sourceUrl,
@@ -3307,6 +3413,17 @@ export default function App() {
 
         sourceUrl = serializeConversationSourceAttachments(sourceAttachments) || existingConversation.source_url || sourceUrl
         sourceType = sourceAttachments.some(item => item.type === "link") ? "url" : existingConversation.source_type || sourceType
+      } else if (pendingLinks.length > 0) {
+        batchTimestamp = new Date().toISOString()
+        sourceUrl = serializeConversationSourceAttachments(
+          pendingLinks.map(link => ({
+            type: "link",
+            url: link.url,
+            transcript: textToRefract,
+            createdAt: batchTimestamp,
+          }))
+        )
+        sourceType = "url"
       } else if (inputWasUrl && sourceUrl) {
         batchTimestamp = new Date().toISOString()
         sourceUrl = serializeConversationSourceAttachments([{
@@ -3319,6 +3436,8 @@ export default function App() {
       }
 
       setTranscript(text)
+      setPendingSourceAttachments([])
+      setInput("")
       setLoadingMessage("Extracting topics...")
       const result = await refract(textToRefract, detailLevel, {
         mode: splitMode,
@@ -3402,6 +3521,7 @@ export default function App() {
       setInputCollapsed(false)
       setInputCollapseEnabled(false)
       setInputSource({ type: "file", fileName: file.name })
+      clearPendingSourceAttachments()
     } catch (err) {
       setError(err.message)
     } finally {
@@ -3421,6 +3541,7 @@ export default function App() {
     setSaveMsg("")
     setActiveConversationId(null)
     setInputSource({ type: "paste", fileName: "" })
+    clearPendingSourceAttachments()
   }
 
   function handleOpenImportedLink(url) {
@@ -3458,6 +3579,7 @@ export default function App() {
     setInputCollapsed(false)
     setInputCollapseEnabled(false)
     setInputSource({ type: "paste", fileName: "" })
+    clearPendingSourceAttachments()
   }
 
   async function handleSelectConversation(id) {
@@ -3489,6 +3611,7 @@ export default function App() {
       setInputCollapsed(true)
       setInputCollapseEnabled(true)
       setInputSource({ type: "paste", fileName: "" })
+      clearPendingSourceAttachments()
 
       try {
         const viewed = await markConversationViewed(id)
@@ -3704,13 +3827,10 @@ export default function App() {
     }
   }, [user, conversations, activeConversationId, notes])
 
-  const inputIsUrl = isUrl(input.trim())
   const importedFileName = inputSource.type === "file" ? inputSource.fileName : ""
   const importedFileExtension = importedFileName ? getFileExtension(importedFileName).toUpperCase() : ""
   const importedFileLineCount = importedFileName && input ? input.split("\n").filter(line => line.trim()).length : 0
-  const importedLinkUrl = !activeConversationId && !importedFileName && inputIsUrl ? input.trim() : ""
-  const importedLinkHost = importedLinkUrl ? getUrlHost(importedLinkUrl) : ""
-  const continuationLinkUrl = activeConversationId && !importedFileName && inputIsUrl ? input.trim() : ""
+  const pendingLinkAttachments = pendingSourceAttachments.filter(item => item.type === "link")
   const activeConversation = activeConversationId
     ? conversations.find(conversation => conversation.id === activeConversationId)
     : null
@@ -3721,25 +3841,28 @@ export default function App() {
     .filter(item => item.type === "link")
     .map(item => item.url)
   const activeImportedLinkUrl = activeImportedLinkUrls[0] || ""
-  const visibleContinuationLinkUrl = continuationLinkUrl && !activeImportedLinkUrls.includes(continuationLinkUrl)
-    ? continuationLinkUrl
-    : ""
-  const visibleContinuationLinkHost = visibleContinuationLinkUrl ? getUrlHost(visibleContinuationLinkUrl) : ""
+  const visiblePendingLinkAttachments = pendingLinkAttachments.filter(
+    item => !activeImportedLinkUrls.includes(item.url)
+  )
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
-  const inputPlaceholder = activeImportedLinkUrl
+  const inputPlaceholder = activeImportedLinkUrl || pendingLinkAttachments.length > 0
     ? "Add more text or paste another chat link..."
     : "Paste chat links, transcripts or upload chat files"
-  const inputDisplayValue = continuationLinkUrl ? "" : input
-  const showCompactAddMoreField = Boolean(activeImportedLinkUrl || importedLinkUrl || continuationLinkUrl)
+  const showCompactAddMoreField = Boolean(
+    activeImportedLinkUrl || pendingLinkAttachments.length > 0
+  )
   const hasPasteBoxLinks = Boolean(
-    importedLinkUrl ||
-    visibleContinuationLinkUrl ||
+    pendingLinkAttachments.length > 0 ||
     activeImportedLinkUrl ||
     activeSourceAttachments.some(attachment => attachment.type === "link")
   )
-  const pasteChatText = transcript?.trim() || inputDisplayValue?.trim() || input?.trim()
+  const pasteChatText = transcript?.trim() || input?.trim()
   const showPasteCopyButton = !importedFileName && !hasPasteBoxLinks && Boolean(pasteChatText)
-  const canRefract = Boolean(input.trim() || (activeConversationId && transcript.trim()))
+  const canRefract = Boolean(
+    input.trim() ||
+    pendingLinkAttachments.length > 0 ||
+    (activeConversationId && transcript.trim())
+  )
 
   return (
     <div className={`app${!user ? " app-guest" : ""}`}>
@@ -3887,14 +4010,22 @@ export default function App() {
             onClick={pasteBoxCollapsed ? () => setInputCollapsed(false) : undefined}
           >
             <span className="input-label">
-              {continuationLinkUrl ? "Chat link + transcript" : activeImportedLinkUrl ? "Imported link + transcript" : importedLinkUrl ? "Chat link" : importedFileName ? "Uploaded file" : "Prism"}
+              {pendingLinkAttachments.length > 0 && input.trim()
+                ? "Chat link + transcript"
+                : pendingLinkAttachments.length > 0
+                  ? "Chat link"
+                  : activeImportedLinkUrl
+                    ? "Imported link + transcript"
+                    : importedFileName
+                      ? "Uploaded file"
+                      : "Prism"}
             </span>
             <div className="input-header-actions">
               {activeImportedLinkUrl && (
                 <span className="input-link-badge">Original link attached</span>
               )}
-              {(importedLinkUrl || continuationLinkUrl) && (
-                <span className="input-link-badge">Will fetch automatically</span>
+              {pendingLinkAttachments.length > 0 && (
+                <span className="input-link-badge"></span>
               )}
               {importedFileName && (
                 <span className="input-file-badge">{importedFileName}</span>
@@ -3918,44 +4049,6 @@ export default function App() {
 
           {!pasteBoxCollapsed && (
             <>
-              {!importedFileName && (activeSourceAttachments.length > 0 || visibleContinuationLinkUrl) && (
-                <div className="uploaded-file-preview input-attachment-preview input-link-attachments">
-                  {activeSourceAttachments.map((attachment, attachmentIndex) => (
-                    attachment.type === "link" ? (
-                      <ChatLinkCard
-                        key={`${attachment.type}-${attachment.url}`}
-                        url={attachment.url}
-                        host={getUrlHost(attachment.url)}
-                        copied={copiedLinkAddress}
-                        order={attachmentIndex + 1}
-                        onOpen={() => handleOpenImportedLink(attachment.url)}
-                        onCopy={(e) => handleCopyImportedLinkAddress(e, attachment.url)}
-                        onViewConversation={() => openAttachmentConversationModal(attachmentIndex, activeSourceAttachments)}
-                      />
-                    ) : (
-                      <TextAttachmentCard
-                        key={`${attachment.type}-${attachment.createdAt || attachmentIndex}`}
-                        text={attachment.text}
-                        timestamp={attachment.createdAt}
-                        order={attachmentIndex + 1}
-                        onViewConversation={() => openAttachmentConversationModal(attachmentIndex, activeSourceAttachments)}
-                      />
-                    )
-                  ))}
-                  {visibleContinuationLinkUrl && (
-                    <ChatLinkCard
-                      url={visibleContinuationLinkUrl}
-                      host={visibleContinuationLinkHost}
-                      copied={copiedLinkAddress}
-                      order={activeSourceAttachments.length + 1}
-                      onOpen={() => handleOpenImportedLink(visibleContinuationLinkUrl)}
-                      onCopy={(e) => handleCopyImportedLinkAddress(e, visibleContinuationLinkUrl)}
-                      onRemove={() => setInput("")}
-                    />
-                  )}
-                </div>
-              )}
-
               {importedFileName ? (
                 <div className="uploaded-file-preview">
                   <div className="uploaded-file-card" title={importedFileName}>
@@ -3975,52 +4068,72 @@ export default function App() {
                     <div className="uploaded-file-type">{importedFileExtension || "FILE"}</div>
                   </div>
                 </div>
-              ) : importedLinkUrl ? (
-                <div className="uploaded-file-preview">
-                  <ChatLinkCard
-                    url={importedLinkUrl}
-                    host={importedLinkHost}
-                    copied={copiedLinkAddress}
-                    order={1}
-                    onOpen={() => handleOpenImportedLink(importedLinkUrl)}
-                    onCopy={(e) => handleCopyImportedLinkAddress(e, importedLinkUrl)}
-                    onRemove={handleClearInputSource}
-                  />
-                </div>
-              ) : null}
-
-              {importedLinkUrl && (
-                <div className="input-add-more-line">Add more text or paste another chat link...</div>
-              )}
-
-              {!importedFileName && !importedLinkUrl && (
-                <div className={`input-textarea-wrap${showPasteCopyButton ? " input-textarea-wrap-has-copy" : ""}`}>
-                  {!inputDisplayValue.trim() && !showCompactAddMoreField && (
-                    <div className="input-textarea-hint" aria-hidden="true">
-                      {inputPlaceholder}
+              ) : (
+                <div className="input-paste-body">
+                  {(activeSourceAttachments.length > 0 || visiblePendingLinkAttachments.length > 0) && (
+                    <div className="uploaded-file-preview input-attachment-preview input-link-attachments">
+                      {activeSourceAttachments.map((attachment, attachmentIndex) => (
+                        attachment.type === "link" ? (
+                          <ChatLinkCard
+                            key={`${attachment.type}-${attachment.url}`}
+                            url={attachment.url}
+                            host={getUrlHost(attachment.url)}
+                            copied={copiedLinkAddress}
+                            order={attachmentIndex + 1}
+                            onOpen={() => handleOpenImportedLink(attachment.url)}
+                            onCopy={(e) => handleCopyImportedLinkAddress(e, attachment.url)}
+                            onViewConversation={() => openAttachmentConversationModal(attachmentIndex, activeSourceAttachments)}
+                          />
+                        ) : (
+                          <TextAttachmentCard
+                            key={`${attachment.type}-${attachment.createdAt || attachmentIndex}`}
+                            text={attachment.text}
+                            timestamp={attachment.createdAt}
+                            order={attachmentIndex + 1}
+                            onViewConversation={() => openAttachmentConversationModal(attachmentIndex, activeSourceAttachments)}
+                          />
+                        )
+                      ))}
+                      {visiblePendingLinkAttachments.map((attachment, attachmentIndex) => (
+                        <ChatLinkCard
+                          key={`pending-${attachment.url}`}
+                          url={attachment.url}
+                          host={getUrlHost(attachment.url)}
+                          copied={copiedLinkAddress}
+                          order={activeSourceAttachments.length + attachmentIndex + 1}
+                          onOpen={() => handleOpenImportedLink(attachment.url)}
+                          onCopy={(e) => handleCopyImportedLinkAddress(e, attachment.url)}
+                          onRemove={() => removePendingSourceAttachment(attachment.url)}
+                        />
+                      ))}
                     </div>
                   )}
-                  <textarea
-                    className={`input-textarea ${showCompactAddMoreField ? "input-textarea-compact" : ""}`}
-                    value={inputDisplayValue}
-                    onChange={(e) => {
-                      setInput(e.target.value)
-                      setInputSource({ type: "paste", fileName: "" })
-                    }}
-                    placeholder={showCompactAddMoreField ? inputPlaceholder : ""}
-                    aria-label={!showCompactAddMoreField ? inputPlaceholder : undefined}
-                  />
-                  {showPasteCopyButton && (
-                    <button
-                      className={`input-textarea-copy${copiedPasteChat ? " input-textarea-copy-copied" : ""}`}
-                      onClick={handleCopyPasteChat}
-                      type="button"
-                      aria-label={copiedPasteChat ? "Copied chat" : "Copy entire chat"}
-                      title={copiedPasteChat ? "Copied" : "Copy entire chat"}
-                    >
-                      <CopyIcon />
-                    </button>
-                  )}
+
+                  <div className={`input-textarea-wrap${showPasteCopyButton ? " input-textarea-wrap-has-copy" : ""}`}>
+                    {!input.trim() && !showCompactAddMoreField && (
+                      <div className="input-textarea-hint" aria-hidden="true">
+                        {inputPlaceholder}
+                      </div>
+                    )}
+                    <textarea
+                      className="input-textarea"
+                      value={input}
+                      onChange={handlePasteBoxInputChange}
+                      placeholder={showCompactAddMoreField ? inputPlaceholder : ""}
+                      aria-label={!showCompactAddMoreField ? inputPlaceholder : undefined}
+                    />
+                    {showPasteCopyButton && (
+                      <button
+                        className={`input-textarea-copy${copiedPasteChat ? " input-textarea-copy-copied" : ""}`}
+                        onClick={handleCopyPasteChat}
+                        type="button"
+                        aria-label={copiedPasteChat ? "Copied chat" : "Copy entire chat"}
+                        title={copiedPasteChat ? "Copied" : "Copy entire chat"}
+                      >
+                        <CopyIcon />
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 
