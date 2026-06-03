@@ -348,18 +348,49 @@ function extractGeminiJsonObjectsFromHtml($) {
   return []
 }
 
-async function getPuppeteerExecutablePath() {
-  if (process.env.PUPPETEER_EXECUTABLE_PATH) return process.env.PUPPETEER_EXECUTABLE_PATH
-  return undefined
+function shouldUseServerlessChromium() {
+  if (process.platform !== 'linux') return false
+  return Boolean(
+    process.env.VERCEL ||
+    process.env.AWS_LAMBDA_FUNCTION_VERSION ||
+    process.env.AWS_EXECUTION_ENV
+  )
+}
+
+async function launchPuppeteerBrowser() {
+  const sandboxArgs = ['--no-sandbox', '--disable-setuid-sandbox']
+
+  if (process.env.PUPPETEER_EXECUTABLE_PATH) {
+    const puppeteer = await import('puppeteer-core')
+    return puppeteer.default.launch({
+      headless: true,
+      executablePath: process.env.PUPPETEER_EXECUTABLE_PATH,
+      args: sandboxArgs,
+    })
+  }
+
+  if (shouldUseServerlessChromium()) {
+    const puppeteer = await import('puppeteer-core')
+    const chromium = await import('@sparticuz/chromium')
+    chromium.default.setGraphicsMode = false
+
+    return puppeteer.default.launch({
+      args: [...chromium.default.args, ...sandboxArgs],
+      defaultViewport: chromium.default.defaultViewport,
+      executablePath: await chromium.default.executablePath(),
+      headless: chromium.default.headless,
+    })
+  }
+
+  const puppeteer = await import('puppeteer')
+  return puppeteer.default.launch({
+    headless: 'new',
+    args: sandboxArgs,
+  })
 }
 
 async function extractGeminiMessagesWithBrowser(url) {
-  const puppeteer = await import('puppeteer')
-  const browser = await puppeteer.default.launch({
-    headless: 'new',
-    executablePath: await getPuppeteerExecutablePath(),
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  })
+  const browser = await launchPuppeteerBrowser()
 
   try {
     const page = await browser.newPage()
@@ -445,12 +476,7 @@ async function extractGeminiMessagesWithBrowser(url) {
 }
 
 async function extractMetaMessagesWithBrowser(url) {
-  const puppeteer = await import('puppeteer')
-  const browser = await puppeteer.default.launch({
-    headless: 'new',
-    executablePath: await getPuppeteerExecutablePath(),
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  })
+  const browser = await launchPuppeteerBrowser()
 
   try {
     const page = await browser.newPage()
@@ -533,12 +559,7 @@ async function extractMetaMessagesWithBrowser(url) {
 }
 
 async function extractPerplexityMessagesWithBrowser(url) {
-  const puppeteer = await import('puppeteer')
-  const browser = await puppeteer.default.launch({
-    headless: 'new',
-    executablePath: await getPuppeteerExecutablePath(),
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  })
+  const browser = await launchPuppeteerBrowser()
 
   try {
     const page = await browser.newPage()
@@ -1052,12 +1073,7 @@ function extractXGrokShareMessagesFromPayload(payload) {
 }
 
 async function fetchXGrokShareWithBrowser(url) {
-  const puppeteer = await import('puppeteer')
-  const browser = await puppeteer.default.launch({
-    headless: 'new',
-    executablePath: await getPuppeteerExecutablePath(),
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  })
+  const browser = await launchPuppeteerBrowser()
 
   try {
     const page = await browser.newPage()
@@ -1445,12 +1461,7 @@ function extractGrokMessagesFromHtml($) {
 }
 
 async function extractDeepSeekMessagesWithBrowser(url) {
-  const puppeteer = await import('puppeteer')
-  const browser = await puppeteer.default.launch({
-    headless: 'new',
-    executablePath: await getPuppeteerExecutablePath(),
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  })
+  const browser = await launchPuppeteerBrowser()
 
   try {
     const page = await browser.newPage()
