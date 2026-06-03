@@ -1653,6 +1653,16 @@ body.history-panel-resizing {
   opacity: 1;
 }
 
+.chat-link-card--deepseek {
+  --chat-link-accent: #3C5DFF;
+  --chat-link-accent-rgb: 60, 93, 255;
+}
+
+.chat-link-card--deepseek .chat-link-platform-logo {
+  filter: none;
+  opacity: 1;
+}
+
 .chat-link-card--claude {
   --chat-link-accent: #D97757;
   --chat-link-accent-rgb: 217, 119, 87;

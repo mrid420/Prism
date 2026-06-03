@@ -7,6 +7,7 @@ import perplexityLogo from "../assets/AI_logos/perplexity_logo.svg"
 import kimiLogo from "../assets/AI_logos/kimi_logo.svg"
 import geminiLogo from "../assets/AI_logos/gemini_logo.svg"
 import metaLogo from "../assets/AI_logos/meta_logo.svg"
+import deepseekLogo from "../assets/AI_logos/deepseek_logo.svg"
 import shareIcon from "../assets/share_icon.svg"
 import infoIcon from "../assets/info_icon.svg"
 import { refract } from "./lib/refract"
@@ -621,6 +622,11 @@ const CHAT_LINK_PLATFORM_BRANDING = {
     label: "Meta AI",
     logo: metaLogo,
     className: "chat-link-card--meta",
+  },
+  deepseek: {
+    label: "DeepSeek",
+    logo: deepseekLogo,
+    className: "chat-link-card--deepseek",
   },
 }
 
@@ -1623,6 +1629,7 @@ function platformFromUrl(url) {
   if (host.includes("kimi.com") || host.includes("kimi.moonshot.cn") || host.includes("moonshot.cn")) return "kimi"
   if (host.includes("gemini.google.com") || normalized.includes("g.co/gemini")) return "gemini"
   if (host.includes("meta.ai") || normalized.includes("artifacts.meta.ai")) return "meta"
+  if (host.includes("deepseek.com")) return "deepseek"
   return null
 }
 
