@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useRef, useMemo } from "react"
+import { Fragment, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react"
 import prismLogo from "../assets/prism copy.png"
 import chatGptLogo from "../assets/AI_logos/chatGPT_logo.svg"
 import claudeLogo from "../assets/AI_logos/claude_logo.svg"
@@ -1383,11 +1383,52 @@ function getSplitButtonLabel(loading, loadingMessage) {
 }
 
 function DetailSlider({ value, onChange, disabled = false, readOnly = false }) {
+  const segmentsRef = useRef(null)
+  const trackWrapRef = useRef(null)
+
+  const syncTrackMetrics = useCallback(() => {
+    const segments = segmentsRef.current
+    const trackWrap = trackWrapRef.current
+    if (!segments || !trackWrap) return
+
+    const segmentEls = segments.querySelectorAll(".detail-slider-segment")
+    if (!segmentEls.length) return
+
+    const thumbSize = parseFloat(getComputedStyle(trackWrap).getPropertyValue("--detail-slider-thumb-size")) || 10
+    const thumbInset = thumbSize / 2
+    const first = segmentEls[0]
+    const last = segmentEls[segmentEls.length - 1]
+    const lineStart = segments.offsetLeft + first.offsetLeft + first.offsetWidth / 2
+    const lastDashRight = segments.offsetLeft + last.offsetLeft + last.offsetWidth
+    const lineEnd = lastDashRight - thumbInset
+    const travel = lineEnd - lineStart
+
+    trackWrap.style.setProperty("--detail-slider-input-width", `${travel + thumbSize}px`)
+    trackWrap.style.setProperty("--detail-slider-input-offset", `${lineStart - thumbInset}px`)
+    trackWrap.style.setProperty("--detail-slider-track-measured-width", `${lastDashRight}px`)
+    segments.style.width = `${segments.scrollWidth}px`
+  }, [])
+
+  useLayoutEffect(() => {
+    syncTrackMetrics()
+    const observer = new ResizeObserver(syncTrackMetrics)
+    const segments = segmentsRef.current
+    const trackWrap = trackWrapRef.current
+    const slider = trackWrap?.closest(".detail-slider")
+    if (segments) observer.observe(segments)
+    if (slider) observer.observe(slider)
+    window.addEventListener("resize", syncTrackMetrics)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener("resize", syncTrackMetrics)
+    }
+  }, [syncTrackMetrics])
+
   return (
     <div className={`detail-slider${readOnly ? " detail-slider-readonly" : ""}`}>
       <span className="detail-slider-label detail-slider-label--broad">Broad</span>
-      <div className="detail-slider-track-wrap">
-        <div className="detail-slider-segments" aria-hidden="true">
+      <div className="detail-slider-track-wrap" ref={trackWrapRef}>
+        <div className="detail-slider-segments" ref={segmentsRef} aria-hidden="true">
           {Array.from({ length: DETAIL_SLIDER_SEGMENT_COUNT }, (_, index) => {
             const progress = index === 0 ? 0 : (index - 1) / (DETAIL_SLIDER_SEGMENT_COUNT - 1)
             return (
@@ -3936,7 +3977,7 @@ export default function App() {
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
   const inputPlaceholder = activeImportedLinkUrl || pendingLinkAttachments.length > 0
     ? "Add more text or paste another chat link..."
-    : "Paste chat links, transcripts or upload chat files"
+    : "Any piece of text that will pasted here will be split into multiple topics"
   const showCompactAddMoreField = Boolean(
     activeImportedLinkUrl || pendingLinkAttachments.length > 0
   )
