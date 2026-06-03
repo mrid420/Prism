@@ -73,6 +73,7 @@
   --btn-upload-font-size: 24px;
   --split-mode-trigger-size: 32px;
   --split-mode-icon-size: 20px;
+  --split-mode-dropdown-scale: 1;
   --btn-refract-font-size: 13px;
   --btn-refract-padding-y: 10px;
   --btn-refract-padding-x: 24px;
@@ -2243,6 +2244,8 @@ body.history-panel-resizing {
     rgba(255, 255, 255, 0.02);
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(10px);
+  transform: scale(var(--split-mode-dropdown-scale));
+  transform-origin: bottom right;
 }
 
 .split-mode-dropdown-label {
@@ -3624,6 +3627,7 @@ body.history-panel-resizing {
     --btn-upload-font-size: clamp(22px, 3.2vw, 24px);
     --split-mode-trigger-size: 36px;
     --split-mode-icon-size: 19px;
+    --split-mode-dropdown-scale: 0.85;
     --btn-refract-font-size: clamp(12px, 1.8vw, 13px);
     --btn-refract-padding-y: 10px;
     --btn-refract-padding-x: clamp(18px, 3vw, 24px);
@@ -3819,6 +3823,7 @@ body.history-panel-resizing {
     --split-mode-trigger-size: 32px;
     --btn-refract-padding-y: 6px;
     --detail-slider-ui-scale: 0.88;
+    --split-mode-dropdown-scale: 0.85;
   }
 }
 
@@ -3853,6 +3858,7 @@ body.history-panel-resizing {
     --btn-upload-font-size: clamp(22px, 5.5vw, 26px);
     --split-mode-trigger-size: clamp(32px, 8.5vw, 40px);
     --split-mode-icon-size: clamp(16px, 4.2vw, 18px);
+    --split-mode-dropdown-scale: 0.8;
     --btn-refract-font-size: clamp(12px, 3.4vw, 13px);
     --btn-refract-padding-y: 7px;
     --btn-refract-padding-x: clamp(14px, 4vw, 20px);
@@ -4207,6 +4213,7 @@ body.history-panel-resizing {
     --nav-padding-x: clamp(24px, 12vw, 270px);
     --nav-actions-gap: 12px;
     --detail-slider-ui-scale: 1;
+    --split-mode-dropdown-scale: 1;
   }
 
   .app-guest {
