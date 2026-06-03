@@ -3858,6 +3858,12 @@ body.history-panel-resizing {
     justify-self: center;
   }
 
+  .btn-upload,
+  .detail-slider,
+  .split-mode-menu {
+    transform: translateY(-4px);
+  }
+
   .btn-refract {
     justify-self: center;
     width: 30%;
