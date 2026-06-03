@@ -3860,9 +3860,10 @@ body.history-panel-resizing {
 
   .btn-refract {
     justify-self: center;
-    width: auto;
+    width: 30%;
+    max-width: 100%;
     max-width: min(72%, 280px);
-    margin-top: -4px;
+    margin-top: -10px;
     --btn-refract-padding-x: clamp(12px, 3.2vw, 16px);
   }
 
