@@ -19,17 +19,61 @@ function titleFromNotes(notes, fallback = "Untitled chat") {
   return firstTitle || fallback
 }
 
+function supabaseErrorText(error) {
+  return [error?.message, error?.details, error?.hint, error?.code]
+    .filter(Boolean)
+    .join(" ")
+}
+
 function isMissingColumnError(error, column) {
-  const message = String(error?.message ?? "").toLowerCase()
-  return message.includes("column") &&
-    message.includes(String(column).toLowerCase()) &&
-    (message.includes("does not exist") || message.includes("could not find"))
+  const message = supabaseErrorText(error).toLowerCase()
+  const columnName = String(column).toLowerCase()
+  return message.includes(columnName) &&
+    (message.includes("schema cache") ||
+      message.includes("does not exist") ||
+      message.includes("could not find"))
 }
 
 const TOPIC_CARD_OPTIONAL_COLUMNS = ["split_mode", "detail_level"]
 
+let topicCardsOptionalColumnsSupported
+
+async function topicCardsSupportOptionalColumns() {
+  if (topicCardsOptionalColumnsSupported !== undefined) {
+    return topicCardsOptionalColumnsSupported
+  }
+
+  const { error } = await supabase
+    .from("topic_cards")
+    .select("split_mode, detail_level")
+    .limit(0)
+
+  if (!error) {
+    topicCardsOptionalColumnsSupported = true
+    return true
+  }
+
+  if (TOPIC_CARD_OPTIONAL_COLUMNS.some(column => isMissingColumnError(error, column))) {
+    topicCardsOptionalColumnsSupported = false
+    return false
+  }
+
+  throw error
+}
+
+function stripOptionalTopicCardFields(row) {
+  const next = { ...row }
+  for (const column of TOPIC_CARD_OPTIONAL_COLUMNS) {
+    delete next[column]
+  }
+  return next
+}
+
 async function insertTopicCards(rows) {
-  let payload = rows.map(row => ({ ...row }))
+  const includeOptional = await topicCardsSupportOptionalColumns()
+  let payload = includeOptional
+    ? rows.map(row => ({ ...row }))
+    : rows.map(stripOptionalTopicCardFields)
 
   while (true) {
     const { error } = await supabase.from("topic_cards").insert(payload)
@@ -40,7 +84,8 @@ async function insertTopicCards(rows) {
     )
     if (!missingColumn) throw error
 
-    payload = payload.map(({ [missingColumn]: _removed, ...rest }) => rest)
+    topicCardsOptionalColumnsSupported = false
+    payload = payload.map(stripOptionalTopicCardFields)
   }
 }
 
