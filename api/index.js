@@ -1,6 +1,10 @@
 import { readJsonBody } from './lib/localApi.js'
 import { loadApiRoutes } from './lib/routes.js'
 
+export const config = {
+  maxDuration: 300,
+}
+
 let routesPromise = null
 
 function getRoutes() {

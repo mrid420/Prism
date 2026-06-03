@@ -357,6 +357,18 @@ function shouldUseServerlessChromium() {
   )
 }
 
+async function configureFastBrowserPage(page) {
+  await page.setRequestInterception(true)
+  page.on('request', request => {
+    const type = request.resourceType()
+    if (type === 'image' || type === 'stylesheet' || type === 'font' || type === 'media') {
+      request.abort()
+    } else {
+      request.continue()
+    }
+  })
+}
+
 async function launchPuppeteerBrowser() {
   const sandboxArgs = ['--no-sandbox', '--disable-setuid-sandbox']
 
@@ -389,82 +401,206 @@ async function launchPuppeteerBrowser() {
   })
 }
 
+async function fetchGeminiConversation(url) {
+  let messages = []
+  const debug = {}
+
+  const response = await fetchWithTimeout(url, {
+    headers: chatGptBrowserHeaders(),
+    redirect: 'follow',
+  }, 12000).catch(() => null)
+
+  if (response?.ok) {
+    const html = await response.text()
+    const $ = cheerio.load(html)
+    messages = extractGeminiMessagesFromHtml($)
+    if (messages.length === 0) {
+      messages = extractGeminiJsonObjectsFromHtml($)
+    }
+
+    debug.geminiPageExtraction = {
+      finalUrl: response.url,
+      userQueryCount: $('user-query, [class*="user-query"], [class*="query-text"]').length,
+      modelResponseCount: $('model-response, [class*="model-response"], [class*="response-container"]').length,
+      scriptCount: $('script').length,
+      messageCount: messages.length,
+    }
+  } else {
+    debug.geminiPageExtraction = {
+      fetchFailed: true,
+      status: response?.status || 0,
+    }
+  }
+
+  if (messages.length === 0) {
+    const { messages: browserMessages, debug: browserDebug } = await extractGeminiMessagesWithBrowser(url)
+    messages = browserMessages
+    debug.geminiBrowserExtraction = browserDebug
+  }
+
+  return { messages, debug }
+}
+
 async function extractGeminiMessagesWithBrowser(url) {
   const browser = await launchPuppeteerBrowser()
 
   try {
     const page = await browser.newPage()
+    await configureFastBrowserPage(page)
     await page.setUserAgent(chatGptBrowserHeaders()['User-Agent'])
-    await page.goto(url, { waitUntil: 'networkidle2', timeout: 30000 })
-    await page.waitForFunction(
-      () => document.querySelector('user-query, model-response, [class*="user-query"], [class*="model-response"], [class*="response-container"]'),
-      { timeout: 15000 }
-    ).catch(() => null)
 
-    const result = await page.evaluate(() => {
-      const clean = text => String(text || '')
-        .replace(/^You said\s*/i, '')
-        .replace(/\bExport to Docs\b/gi, '')
-        .replace(/\bDraft in Gmail\b/gi, '')
-        .replace(/\bGoogle it\b/gi, '')
-        .replace(/\bShare\b/gi, '')
-        .replace(/\bMore\b/gi, '')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim()
+    const navigationError = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 })
+      .then(() => null)
+      .catch(error => error)
 
-      const classify = node => {
-        const tag = node.tagName?.toLowerCase() || ''
-        const className = String(node.className || '').toLowerCase()
-        const testId = String(node.getAttribute?.('data-test-id') || '').toLowerCase()
+    let result = {
+      finalUrl: url,
+      messageCount: 0,
+      userNodeCount: 0,
+      responseNodeCount: 0,
+      bodyLength: 0,
+      messages: [],
+      scriptMessageCount: 0,
+    }
 
-        if (tag.includes('user') || className.includes('user') || className.includes('query') || testId.includes('user')) return 'User'
-        if (tag.includes('model') || className.includes('model') || className.includes('response') || testId.includes('response')) return 'Gemini'
-        return ''
-      }
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      result = await page.evaluate(() => {
+        const parseScriptMessages = () => {
+          const candidates = []
+          for (const script of document.querySelectorAll('script')) {
+            const raw = script.textContent?.trim()
+            if (!raw) continue
+            if (raw.startsWith('{') || raw.startsWith('[')) candidates.push(raw)
+            for (const match of raw.matchAll(/AF_initDataCallback\((\{.*?\})\);/gs)) {
+              candidates.push(match[1])
+            }
+          }
 
-      const primarySelectors = 'user-query, model-response, response-container'
-      const fallbackSelectors = [
-        '[class*="user-query"]',
-        '[class*="query-text"]',
-        '[class*="model-response"]',
-        '[class*="response-container"]',
-        '[data-test-id*="user"]',
-        '[data-test-id*="response"]',
-      ].join(',')
-      const nodes = document.querySelectorAll(primarySelectors).length > 0
-        ? document.querySelectorAll(primarySelectors)
-        : document.querySelectorAll(fallbackSelectors)
-      const selectorUsed = document.querySelectorAll(primarySelectors).length > 0 ? primarySelectors : fallbackSelectors
+          const tryParse = value => {
+            if (!value || typeof value !== 'object') return []
+            if (Array.isArray(value)) {
+              const pairs = value
+                .map(item => {
+                  if (!Array.isArray(item)) return ''
+                  const role = item.find(part => part === 'user' || part === 'model' || part === 'human' || part === 'assistant')
+                  const text = item.find(part => typeof part === 'string' && part.trim().length > 12 && part !== role)
+                  if (!role || !text) return ''
+                  const label = role === 'user' || role === 'human' ? 'User' : 'Gemini'
+                  return `${label}: ${String(text).trim()}`
+                })
+                .filter(Boolean)
+              if (pairs.length > 1) return pairs
+            }
 
-      const seen = new Set()
-      const messages = []
+            if (Array.isArray(value.messages) || Array.isArray(value.turns)) {
+              const turns = value.messages || value.turns
+              return turns.map(turn => {
+                const role = turn.role || turn.sender || turn.author?.role
+                const text = typeof turn.text === 'string'
+                  ? turn.text
+                  : typeof turn.content === 'string'
+                    ? turn.content
+                    : Array.isArray(turn.content?.parts)
+                      ? turn.content.parts.filter(part => typeof part === 'string').join('\n')
+                      : ''
+                if (!role || !text) return ''
+                const label = role === 'user' || role === 'human' ? 'User' : 'Gemini'
+                return `${label}: ${String(text).trim()}`
+              }).filter(Boolean)
+            }
 
-      for (const node of nodes) {
-        if ([...node.querySelectorAll(selectorUsed)].some(child => child !== node)) continue
-        const role = classify(node)
-        const text = clean(node.innerText || node.textContent)
-        const key = `${role}:${text.slice(0, 500)}`
-        if (role && text && !seen.has(key)) {
-          seen.add(key)
-          messages.push(`${role}: ${text}`)
+            const children = Array.isArray(value) ? value : Object.values(value)
+            for (const child of children) {
+              const nested = tryParse(child)
+              if (nested.length > 0) return nested
+            }
+            return []
+          }
+
+          for (const candidate of candidates) {
+            try {
+              const messages = tryParse(JSON.parse(candidate))
+              if (messages.length > 0) return messages
+            } catch {
+              // Keep trying other hydration payloads.
+            }
+          }
+          return []
         }
-      }
 
-      return {
-        finalUrl: location.href,
-        messageCount: messages.length,
-        userNodeCount: document.querySelectorAll('user-query, [class*="user-query"], [class*="query-text"], [data-test-id*="user"]').length,
-        responseNodeCount: document.querySelectorAll('model-response, [class*="model-response"], [class*="response-container"], [data-test-id*="response"]').length,
-        bodyLength: document.body?.innerText?.length || 0,
-        messages,
-      }
-    })
+        const clean = text => String(text || '')
+          .replace(/^You said\s*/i, '')
+          .replace(/\bExport to Docs\b/gi, '')
+          .replace(/\bDraft in Gmail\b/gi, '')
+          .replace(/\bGoogle it\b/gi, '')
+          .replace(/\bShare\b/gi, '')
+          .replace(/\bMore\b/gi, '')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim()
+
+        const classify = node => {
+          const tag = node.tagName?.toLowerCase() || ''
+          const className = String(node.className || '').toLowerCase()
+          const testId = String(node.getAttribute?.('data-test-id') || '').toLowerCase()
+
+          if (tag.includes('user') || className.includes('user') || className.includes('query') || testId.includes('user')) return 'User'
+          if (tag.includes('model') || className.includes('model') || className.includes('response') || testId.includes('response')) return 'Gemini'
+          return ''
+        }
+
+        const scriptMessages = parseScriptMessages()
+        const primarySelectors = 'user-query, model-response, response-container'
+        const fallbackSelectors = [
+          '[class*="user-query"]',
+          '[class*="query-text"]',
+          '[class*="model-response"]',
+          '[class*="response-container"]',
+          '[data-test-id*="user"]',
+          '[data-test-id*="response"]',
+        ].join(',')
+        const nodes = document.querySelectorAll(primarySelectors).length > 0
+          ? document.querySelectorAll(primarySelectors)
+          : document.querySelectorAll(fallbackSelectors)
+        const selectorUsed = document.querySelectorAll(primarySelectors).length > 0 ? primarySelectors : fallbackSelectors
+
+        const seen = new Set()
+        const domMessages = []
+
+        for (const node of nodes) {
+          if ([...node.querySelectorAll(selectorUsed)].some(child => child !== node)) continue
+          const role = classify(node)
+          const text = clean(node.innerText || node.textContent)
+          const key = `${role}:${text.slice(0, 500)}`
+          if (role && text && !seen.has(key)) {
+            seen.add(key)
+            domMessages.push(`${role}: ${text}`)
+          }
+        }
+
+        const messages = scriptMessages.length > 0 ? scriptMessages : domMessages
+
+        return {
+          finalUrl: location.href,
+          messageCount: messages.length,
+          scriptMessageCount: scriptMessages.length,
+          userNodeCount: document.querySelectorAll('user-query, [class*="user-query"], [class*="query-text"], [data-test-id*="user"]').length,
+          responseNodeCount: document.querySelectorAll('model-response, [class*="model-response"], [class*="response-container"], [data-test-id*="response"]').length,
+          bodyLength: document.body?.innerText?.length || 0,
+          messages,
+        }
+      })
+
+      if ((result.messages || []).length > 0) break
+      await new Promise(resolve => setTimeout(resolve, 500))
+    }
 
     return {
       messages: uniqueMessages(result.messages || []),
       debug: {
         finalUrl: result.finalUrl,
+        navigationTimeout: /timeout/i.test(navigationError?.message || ''),
         browserMessageCount: result.messageCount,
+        browserScriptMessageCount: result.scriptMessageCount,
         browserUserNodeCount: result.userNodeCount,
         browserResponseNodeCount: result.responseNodeCount,
         browserBodyLength: result.bodyLength,
@@ -1734,6 +1870,20 @@ export default async function handler(req, res) {
       })
     }
 
+    if (isGemini) {
+      const { messages, debug: geminiDebug } = await fetchGeminiConversation(url)
+      debug = { ...debug, ...geminiDebug }
+
+      if (messages.length > 0) {
+        return res.status(200).json({ transcript: transcriptFromMessages(messages) })
+      }
+
+      return res.status(400).json({
+        error: 'Could not extract messages from this Gemini link. The conversation may be private or the format has changed. Try pasting the transcript directly instead.',
+        debug,
+      })
+    }
+
     const response = await fetchWithTimeout(url, {
       headers: {
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -1795,28 +1945,6 @@ export default async function handler(req, res) {
           scriptCount: $('script').length,
           embeddedJsonMessageCount: messages.length,
         }
-      }
-    }
-
-    if (isGemini) {
-      messages = extractGeminiMessagesFromHtml($)
-
-      if (messages.length === 0) {
-        messages = extractGeminiJsonObjectsFromHtml($)
-      }
-
-      debug.geminiPageExtraction = {
-        finalUrl: response.url,
-        userQueryCount: $('user-query, [class*="user-query"], [class*="query-text"]').length,
-        modelResponseCount: $('model-response, [class*="model-response"], [class*="response-container"]').length,
-        scriptCount: $('script').length,
-        messageCount: messages.length,
-      }
-
-      if (messages.length === 0) {
-        const { messages: browserMessages, debug: browserDebug } = await extractGeminiMessagesWithBrowser(url)
-        messages = browserMessages
-        debug.geminiBrowserExtraction = browserDebug
       }
     }
 

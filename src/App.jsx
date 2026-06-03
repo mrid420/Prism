@@ -2899,6 +2899,9 @@ async function readJsonResponse(response) {
   try {
     return JSON.parse(text)
   } catch {
+    if (/FUNCTION_INVOCATION_TIMEOUT/i.test(text)) {
+      throw new Error("Fetching this Gemini link timed out on the server. Try again in a moment, or paste the transcript directly.")
+    }
     throw new Error(`Expected JSON but received: ${text.slice(0, 120)}`)
   }
 }
