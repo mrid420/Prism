@@ -3814,7 +3814,7 @@ body.history-panel-resizing {
     --input-textarea-padding: 12px;
     --input-textarea-font-size: 16px;
     --input-textarea-line-height: 1.65;
-    --input-footer-padding: 10px 16px;
+    --input-footer-padding: 10px 14px;
     --input-footer-gap: 10px;
     --input-attachments-min-col: 200px;
     --chat-link-card-size: 132px;
@@ -3823,15 +3823,15 @@ body.history-panel-resizing {
     --btn-upload-width: clamp(36px, 10vw, 44px);
     --btn-upload-height: clamp(36px, 10vw, 44px);
     --btn-upload-font-size: clamp(22px, 5.5vw, 26px);
-    --split-mode-trigger-size: clamp(36px, 10vw, 44px);
-    --split-mode-icon-size: clamp(18px, 4.8vw, 20px);
+    --split-mode-trigger-size: clamp(32px, 8.5vw, 40px);
+    --split-mode-icon-size: clamp(16px, 4.2vw, 18px);
     --btn-refract-font-size: clamp(12px, 3.4vw, 13px);
     --btn-refract-padding-y: 7px;
     --btn-refract-padding-x: clamp(14px, 4vw, 20px);
     --input-textarea-hint-font-size: 14px;
     --input-textarea-hint-line-height: 1.45;
-    --input-box-mobile-gutter: 40px;
-    --btn-upload-mobile-nudge: -4px;
+    --input-box-mobile-gutter: 20px;
+    --btn-upload-mobile-nudge: 0;
   }
 
   .btn-upload {
@@ -3840,13 +3840,14 @@ body.history-panel-resizing {
 
   /* Two-row footer: controls on top, split button below */
   .input-footer {
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       "upload slider menu"
       "split split split"
       "chars chars chars";
     row-gap: 6px;
-    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-inline: 12px max(14px, env(safe-area-inset-right, 0px));
+    box-sizing: border-box;
   }
 
   .input-footer:not(:has(.input-char-count:not(.input-char-count-idle))) {
@@ -3865,7 +3866,11 @@ body.history-panel-resizing {
   }
 
   .split-mode-menu {
-    margin-inline-end: 4px;
+    grid-area: menu;
+    justify-self: end;
+    align-self: center;
+    max-width: 100%;
+    margin-inline-end: 0;
   }
 
   .btn-refract {
@@ -3925,7 +3930,9 @@ body.history-panel-resizing {
   .app-guest .guest-paste-block .input-box {
     width: 100%;
     max-width: 100%;
+    min-width: 0;
     margin-inline: 0;
+    box-sizing: border-box;
   }
 
   .app-guest .nav {
