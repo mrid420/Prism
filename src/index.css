@@ -3587,14 +3587,14 @@ body.history-panel-resizing {
 
     --input-box-radius: 14px;
     --input-header-padding: 10px 14px;
-    --input-textarea-min-height: 260px;
+    --input-textarea-min-height: 200px;
     --input-textarea-padding: 16px;
     --input-textarea-font-size: 14px;
     --input-footer-padding: 10px 14px;
     --input-footer-gap: 12px;
     --input-attachments-min-col: 200px;
     --chat-link-card-size: 148px;
-    --input-preview-min-height: 260px;
+    --input-preview-min-height: 200px;
     --btn-upload-width: 36px;
     --btn-upload-height: 38px;
     --btn-upload-font-size: clamp(22px, 3.2vw, 24px);
@@ -3615,7 +3615,7 @@ body.history-panel-resizing {
     --guest-title-subtitle-gap: 20px;
     --guest-frame-line-spacing: 160px;
     --guest-frame-line-duplicate-offset: 56px;
-    --guest-input-textarea-min-height: 180px;
+    --guest-input-textarea-min-height: 140px;
   }
 
   .app-body {
@@ -3814,7 +3814,7 @@ body.history-panel-resizing {
 
     --input-box-radius: 12px;
     --input-header-padding: 10px 12px;
-    --input-textarea-min-height: clamp(112px, 28vh, 168px);
+    --input-textarea-min-height: clamp(88px, 20vh, 128px);
     --input-textarea-padding: 12px;
     --input-textarea-font-size: 16px;
     --input-textarea-line-height: 1.65;
@@ -3822,7 +3822,7 @@ body.history-panel-resizing {
     --input-footer-gap: 10px;
     --input-attachments-min-col: 200px;
     --chat-link-card-size: 132px;
-    --input-preview-min-height: clamp(120px, 24vh, 160px);
+    --input-preview-min-height: clamp(96px, 18vh, 128px);
     --detail-slider-ui-scale: 0.82;
     --btn-upload-width: clamp(36px, 10vw, 44px);
     --btn-upload-height: clamp(36px, 10vw, 44px);
@@ -3894,7 +3894,7 @@ body.history-panel-resizing {
     --guest-title-subtitle-gap: 16px;
     --guest-frame-line-spacing: 100px;
     --guest-frame-line-duplicate-offset: 40px;
-    --guest-input-textarea-min-height: clamp(112px, 28vh, 168px);
+    --guest-input-textarea-min-height: clamp(88px, 20vh, 128px);
   }
 
   /* No vertical side frame lines on mobile */
