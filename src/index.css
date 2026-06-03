@@ -3845,13 +3845,13 @@ body.history-panel-resizing {
       "upload slider menu"
       "split split split"
       "chars chars chars";
+    row-gap: 6px;
   }
 
   .input-footer:not(:has(.input-char-count:not(.input-char-count-idle))) {
     grid-template-areas:
       "upload slider menu"
       "split split split";
-    row-gap: var(--input-footer-gap);
   }
 
   .detail-slider {
@@ -3860,8 +3860,10 @@ body.history-panel-resizing {
 
   .btn-refract {
     justify-self: center;
-    width: 100%;
-    max-width: 100%;
+    width: auto;
+    max-width: min(72%, 280px);
+    margin-top: -4px;
+    --btn-refract-padding-x: clamp(12px, 3.2vw, 16px);
   }
 
   .app-guest {
