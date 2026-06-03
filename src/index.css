@@ -3860,8 +3860,7 @@ body.history-panel-resizing {
   }
 
   .btn-upload,
-  .detail-slider,
-  .split-mode-menu {
+  .detail-slider {
     transform: translateY(-4px);
   }
 
@@ -3921,7 +3920,6 @@ body.history-panel-resizing {
     width: calc(100% + 2 * (var(--layout-gutter) - var(--input-box-mobile-gutter)));
     max-width: min(900px, calc(100dvw - 2 * var(--input-box-mobile-gutter)));
     margin-inline: calc(-1 * (var(--layout-gutter) - var(--input-box-mobile-gutter)));
-    overflow: visible;
   }
 
   .app-guest .guest-paste-block .input-box {
