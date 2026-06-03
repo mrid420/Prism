@@ -3814,7 +3814,7 @@ body.history-panel-resizing {
     --input-textarea-padding: 12px;
     --input-textarea-font-size: 16px;
     --input-textarea-line-height: 1.65;
-    --input-footer-padding: 10px 12px;
+    --input-footer-padding: 10px 16px;
     --input-footer-gap: 10px;
     --input-attachments-min-col: 200px;
     --chat-link-card-size: 132px;
@@ -3831,7 +3831,7 @@ body.history-panel-resizing {
     --input-textarea-hint-font-size: 14px;
     --input-textarea-hint-line-height: 1.45;
     --input-box-mobile-gutter: 40px;
-    --btn-upload-mobile-nudge: -8px;
+    --btn-upload-mobile-nudge: -4px;
   }
 
   .btn-upload {
@@ -3846,6 +3846,7 @@ body.history-panel-resizing {
       "split split split"
       "chars chars chars";
     row-gap: 6px;
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
   }
 
   .input-footer:not(:has(.input-char-count:not(.input-char-count-idle))) {
@@ -3862,6 +3863,10 @@ body.history-panel-resizing {
   .detail-slider,
   .split-mode-menu {
     transform: translateY(-4px);
+  }
+
+  .split-mode-menu {
+    margin-inline-end: 4px;
   }
 
   .btn-refract {
@@ -3894,7 +3899,7 @@ body.history-panel-resizing {
   .app-guest .guest-paste-block {
     overflow: visible;
     width: calc(100% + 2 * (var(--layout-gutter) - var(--input-box-mobile-gutter)));
-    max-width: min(var(--guest-framed-column-width), calc(100vw - 2 * var(--input-box-mobile-gutter)));
+    max-width: min(var(--guest-framed-column-width), calc(100dvw - 2 * var(--input-box-mobile-gutter)));
     margin-inline: calc(-1 * (var(--layout-gutter) - var(--input-box-mobile-gutter)));
   }
 
@@ -3914,8 +3919,9 @@ body.history-panel-resizing {
   /* Widen paste box toward screen edges while keeping other content padded */
   .input-box {
     width: calc(100% + 2 * (var(--layout-gutter) - var(--input-box-mobile-gutter)));
-    max-width: min(900px, calc(100vw - 2 * var(--input-box-mobile-gutter)));
+    max-width: min(900px, calc(100dvw - 2 * var(--input-box-mobile-gutter)));
     margin-inline: calc(-1 * (var(--layout-gutter) - var(--input-box-mobile-gutter)));
+    overflow: visible;
   }
 
   .app-guest .guest-paste-block .input-box {
