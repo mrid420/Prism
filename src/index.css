@@ -3838,6 +3838,32 @@ body.history-panel-resizing {
     margin-left: var(--btn-upload-mobile-nudge);
   }
 
+  /* Two-row footer: controls on top, split button below */
+  .input-footer {
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas:
+      "upload slider menu"
+      "split split split"
+      "chars chars chars";
+  }
+
+  .input-footer:not(:has(.input-char-count:not(.input-char-count-idle))) {
+    grid-template-areas:
+      "upload slider menu"
+      "split split split";
+    row-gap: var(--input-footer-gap);
+  }
+
+  .detail-slider {
+    justify-self: center;
+  }
+
+  .btn-refract {
+    justify-self: center;
+    width: 100%;
+    max-width: 100%;
+  }
+
   .app-guest {
     --guest-frame-inset: 0;
     --guest-paste-side-gap: 0;
