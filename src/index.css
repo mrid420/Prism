@@ -3779,6 +3779,10 @@ body.history-panel-resizing {
   .chat-link-title {
     font-size: 11px;
   }
+
+  .hero-title-guest-line1 {
+    font-size: calc(var(--hero-guest-line1-font-size) * 0.92);
+  }
 }
 
 /* Tablet-only footer compaction */
