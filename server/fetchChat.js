@@ -402,43 +402,21 @@ async function launchPuppeteerBrowser() {
 }
 
 async function fetchGeminiConversation(url) {
-  let messages = []
-  const debug = {}
+  const { fetchGeminiConversation: fetchGemini } = await import('./geminiFetch.js')
+  const result = await fetchGemini(url)
 
-  const response = await fetchWithTimeout(url, {
-    headers: chatGptBrowserHeaders(),
-    redirect: 'follow',
-  }, 12000).catch(() => null)
-
-  if (response?.ok) {
-    const html = await response.text()
-    const $ = cheerio.load(html)
-    messages = extractGeminiMessagesFromHtml($)
-    if (messages.length === 0) {
-      messages = extractGeminiJsonObjectsFromHtml($)
-    }
-
-    debug.geminiPageExtraction = {
-      finalUrl: response.url,
-      userQueryCount: $('user-query, [class*="user-query"], [class*="query-text"]').length,
-      modelResponseCount: $('model-response, [class*="model-response"], [class*="response-container"]').length,
-      scriptCount: $('script').length,
-      messageCount: messages.length,
-    }
-  } else {
-    debug.geminiPageExtraction = {
-      fetchFailed: true,
-      status: response?.status || 0,
-    }
+  if (result.messages.length > 0 || shouldUseServerlessChromium()) {
+    return result
   }
 
-  if (messages.length === 0) {
-    const { messages: browserMessages, debug: browserDebug } = await extractGeminiMessagesWithBrowser(url)
-    messages = browserMessages
-    debug.geminiBrowserExtraction = browserDebug
+  const { messages: browserMessages, debug: browserDebug } = await extractGeminiMessagesWithBrowser(url)
+  return {
+    messages: browserMessages,
+    debug: {
+      ...result.debug,
+      geminiBrowserExtraction: browserDebug,
+    },
   }
-
-  return { messages, debug }
 }
 
 async function extractGeminiMessagesWithBrowser(url) {
@@ -1871,7 +1849,8 @@ export default async function handler(req, res) {
     }
 
     if (isGemini) {
-      const { messages, debug: geminiDebug } = await fetchGeminiConversation(url)
+      const { fetchGeminiConversation: fetchGemini } = await import('./geminiFetch.js')
+      const { messages, debug: geminiDebug } = await fetchGemini(url)
       debug = { ...debug, ...geminiDebug }
 
       if (messages.length > 0) {
@@ -1879,7 +1858,7 @@ export default async function handler(req, res) {
       }
 
       return res.status(400).json({
-        error: 'Could not extract messages from this Gemini link. The conversation may be private or the format has changed. Try pasting the transcript directly instead.',
+        error: 'Could not extract messages from this Gemini link. The conversation may be private, deleted, or unavailable. Try opening the link and pasting the transcript directly.',
         debug,
       })
     }

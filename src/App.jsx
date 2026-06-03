@@ -2892,6 +2892,10 @@ async function extractTextFromUpload(file) {
   return normalizeImportedText(await file.text())
 }
 
+function fetchChatApiPath(url) {
+  return platformFromUrl(url) === "gemini" ? "/api/fetchGemini" : "/api/fetchChat"
+}
+
 async function readJsonResponse(response) {
   const text = await response.text()
   if (!text.trim()) return null
@@ -2899,8 +2903,8 @@ async function readJsonResponse(response) {
   try {
     return JSON.parse(text)
   } catch {
-    if (/FUNCTION_INVOCATION_TIMEOUT/i.test(text)) {
-      throw new Error("Fetching this Gemini link timed out on the server. Try again in a moment, or paste the transcript directly.")
+    if (/FUNCTION_INVOCATION_TIMEOUT|An error occurred with your deployment/i.test(text)) {
+      throw new Error("Fetching this chat link timed out on the server. Try again, or paste the transcript directly.")
     }
     throw new Error(`Expected JSON but received: ${text.slice(0, 120)}`)
   }
@@ -3446,7 +3450,7 @@ export default function App() {
         let combinedTranscript = ""
 
         for (const link of pendingLinks) {
-          const res = await fetch("/api/fetchChat", {
+          const res = await fetch(fetchChatApiPath(link.url), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ url: link.url }),
@@ -3481,7 +3485,7 @@ export default function App() {
           sourceType = "url"
           sourceUrl = text
           setLoadingMessage("Fetching conversation...")
-          const res = await fetch("/api/fetchChat", {
+          const res = await fetch(fetchChatApiPath(text), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ url: text }),
