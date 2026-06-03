@@ -1009,7 +1009,7 @@ body.history-panel-resizing {
   min-height: var(--nav-min-height);
   padding: var(--nav-padding-y) var(--nav-padding-x);
   background: #0A101C;
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(0px);
   box-sizing: border-box;
   max-width: 100%;
 }
@@ -2275,7 +2275,7 @@ body.history-panel-resizing {
     var(--input-box-fill-gradient),
     rgba(255, 255, 255, 0.02);
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(0px);
   transform: scale(var(--split-mode-dropdown-scale));
   transform-origin: bottom right;
 }
