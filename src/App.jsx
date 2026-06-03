@@ -8,6 +8,7 @@ import kimiLogo from "../assets/AI_logos/kimi_logo.svg"
 import geminiLogo from "../assets/AI_logos/gemini_logo.svg"
 import metaLogo from "../assets/AI_logos/meta_logo.svg"
 import shareIcon from "../assets/share_icon.svg"
+import infoIcon from "../assets/info_icon.svg"
 import { refract } from "./lib/refract"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
 import { hydrateStoredClusters, refreshNoteClusters } from "./lib/clusterNotes"
@@ -3975,9 +3976,18 @@ export default function App() {
     item => !activeImportedLinkUrls.includes(item.url)
   )
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
+  const inputHeaderLabel = pendingLinkAttachments.length > 0 && input.trim()
+    ? "Chat link + transcript"
+    : pendingLinkAttachments.length > 0
+      ? "Chat link"
+      : activeImportedLinkUrl
+        ? "Imported link + transcript"
+        : importedFileName
+          ? "Uploaded file"
+          : null
   const inputPlaceholder = activeImportedLinkUrl || pendingLinkAttachments.length > 0
     ? "Add more text or paste another chat link..."
-    : "Any piece of text that will pasted here will be split into multiple topics"
+    : "Paste chat links or transcripts to split it into notes"
   const showCompactAddMoreField = Boolean(
     activeImportedLinkUrl || pendingLinkAttachments.length > 0
   )
@@ -4230,16 +4240,14 @@ export default function App() {
             className={`input-header ${pasteBoxCollapsed ? "input-header-expandable" : ""}`}
             onClick={pasteBoxCollapsed ? () => setInputCollapsed(false) : undefined}
           >
-            <span className="input-label">
-              {pendingLinkAttachments.length > 0 && input.trim()
-                ? "Chat link + transcript"
-                : pendingLinkAttachments.length > 0
-                  ? "Chat link"
-                  : activeImportedLinkUrl
-                    ? "Imported link + transcript"
-                    : importedFileName
-                      ? "Uploaded file"
-                      : "Prism"}
+            <span
+              className={`input-label${inputHeaderLabel ? "" : " input-label-icon-wrap"}`}
+              title={inputHeaderLabel ? undefined : inputPlaceholder}
+              aria-label={inputHeaderLabel ?? "Paste box instructions"}
+            >
+              {inputHeaderLabel ?? (
+                <img className="input-label-icon" src={infoIcon} alt="" />
+              )}
             </span>
             <div className="input-header-actions">
               {activeImportedLinkUrl && (
@@ -4333,7 +4341,7 @@ export default function App() {
                   <div className={`input-textarea-wrap${showPasteCopyButton ? " input-textarea-wrap-has-copy" : ""}`}>
                     {!input.trim() && !showCompactAddMoreField && (
                       <div className="input-textarea-hint" aria-hidden="true">
-                        {inputPlaceholder}
+                        <span className="input-textarea-hint-text">{inputPlaceholder}</span>
                       </div>
                     )}
                     <textarea

@@ -78,7 +78,7 @@
   --btn-refract-padding-y: 10px;
   --btn-refract-padding-x: 24px;
   --input-textarea-hint-font-size: 14px;
-  --input-textarea-hint-line-height: var(--input-textarea-line-height);
+  --input-textarea-hint-line-height: 2;
 }
 
 html {
@@ -1381,6 +1381,22 @@ body.history-panel-resizing {
   word-wrap: break-word;
 }
 
+.input-label-icon-wrap {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.input-label-icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+  opacity: 0.42;
+  filter: invert(1);
+}
+
 .input-link-badge {
   font-size: 10px;
   color: #7aba7a;
@@ -2013,15 +2029,21 @@ body.history-panel-resizing {
   padding: var(--input-textarea-padding);
   box-sizing: border-box;
   max-width: 100%;
+  font-family: Menlo, monospace;
   font-size: var(--input-textarea-hint-font-size);
   line-height: var(--input-textarea-hint-line-height);
   color: rgba(255, 255, 255, var(--input-textarea-hint-opacity));
+  pointer-events: none;
+}
+
+.input-textarea-hint-text {
+  display: block;
+  max-width: 100%;
   text-align: center;
   overflow-wrap: anywhere;
   word-wrap: break-word;
-  white-space: normal;
+  white-space: pre-line;
   hyphens: auto;
-  pointer-events: none;
 }
 
 .input-textarea-wrap-has-copy .input-textarea-hint {
