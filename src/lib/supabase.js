@@ -19,6 +19,31 @@ function titleFromNotes(notes, fallback = "Untitled chat") {
   return firstTitle || fallback
 }
 
+function isMissingColumnError(error, column) {
+  const message = String(error?.message ?? "").toLowerCase()
+  return message.includes("column") &&
+    message.includes(String(column).toLowerCase()) &&
+    (message.includes("does not exist") || message.includes("could not find"))
+}
+
+const TOPIC_CARD_OPTIONAL_COLUMNS = ["split_mode", "detail_level"]
+
+async function insertTopicCards(rows) {
+  let payload = rows.map(row => ({ ...row }))
+
+  while (true) {
+    const { error } = await supabase.from("topic_cards").insert(payload)
+    if (!error) return
+
+    const missingColumn = TOPIC_CARD_OPTIONAL_COLUMNS.find(
+      column => isMissingColumnError(error, column) && payload.some(row => column in row)
+    )
+    if (!missingColumn) throw error
+
+    payload = payload.map(({ [missingColumn]: _removed, ...rest }) => rest)
+  }
+}
+
 export async function signUpWithProfile({ username, email, password }) {
   const cleanUsername = username.trim()
   const cleanEmail = email.trim()
@@ -129,8 +154,7 @@ export async function saveConversationWithCards({ transcript, notes, noteColors,
       split_mode: note.splitMode ?? null,
     }))
 
-    const { error: cardsError } = await supabase.from("topic_cards").insert(rows)
-    if (cardsError) throw cardsError
+    await insertTopicCards(rows)
   }
 
   return conversation
@@ -176,8 +200,7 @@ export async function updateConversationWithCards({ id, transcript, notes, noteC
       split_mode: note.splitMode ?? null,
     }))
 
-    const { error: cardsError } = await supabase.from("topic_cards").insert(rows)
-    if (cardsError) throw cardsError
+    await insertTopicCards(rows)
   }
 
   return conversation
@@ -226,18 +249,10 @@ export async function appendConversationWithCards({ id, transcript, notes, noteC
       split_mode: note.splitMode ?? null,
     }))
 
-    const { error: cardsError } = await supabase.from("topic_cards").insert(rows)
-    if (cardsError) throw cardsError
+    await insertTopicCards(rows)
   }
 
   return conversation
-}
-
-function isMissingColumnError(error, column) {
-  const message = String(error?.message ?? "").toLowerCase()
-  return message.includes("column") &&
-    message.includes(String(column).toLowerCase()) &&
-    (message.includes("does not exist") || message.includes("could not find"))
 }
 
 function isMissingClusterSnapshotsTableError(error) {
