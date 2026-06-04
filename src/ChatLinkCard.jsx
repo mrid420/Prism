@@ -1,5 +1,5 @@
 import { memo, useCallback, useState } from "react"
-import chatGptLogo from "../assets/AI_pngLogos/chatGPT_logo.png"
+import chatGptLogo from "../assets/AI_logos/chatGPT_logo.png"
 import claudeLogo from "../assets/AI_logos/claude_logo.svg"
 import grokLogo from "../assets/AI_logos/grok_logo.svg"
 import perplexityLogo from "../assets/AI_logos/perplexity_logo.svg"
