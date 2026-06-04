@@ -81,6 +81,7 @@ export default function PasteInputBox({
     [activeSourceAttachments],
   )
 
+  const hasAttachments = enrichedActiveAttachments.length > 0 || visiblePendingLinkAttachments.length > 0
   const hasPasteBoxLinks = Boolean(
     pendingLinkAttachments.length > 0 ||
     activeImportedLinkUrl ||
@@ -153,7 +154,7 @@ export default function PasteInputBox({
   }, [loading, onUploadButtonClick])
 
   return (
-    <div className={`input-box input-box-has-paste${pasteBoxCollapsed ? " input-box-collapsed" : ""}`}>
+    <div className={`input-box input-box-has-paste${hasAttachments ? " input-box-has-attachments" : ""}${pasteBoxCollapsed ? " input-box-collapsed" : ""}`}>
       <div
         className={`input-header ${pasteBoxCollapsed ? "input-header-expandable" : ""}`}
         onClick={pasteBoxCollapsed ? onExpand : undefined}

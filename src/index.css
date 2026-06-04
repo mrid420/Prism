@@ -1343,6 +1343,18 @@ body.history-panel-resizing {
   overflow: visible;
 }
 
+.input-box-has-attachments::before {
+  animation: none;
+  --input-box-stroke-angle: 0deg;
+  --input-box-stroke-weight: var(--input-box-stroke-width);
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 255, 255, 0.14) 0deg,
+    rgba(255, 255, 255, 0.08) 180deg,
+    rgba(255, 255, 255, 0.14) 360deg
+  );
+}
+
 .input-box-collapsed .input-header {
   border-bottom: none;
 }
