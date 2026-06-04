@@ -1,15 +1,9 @@
-import { Fragment, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react"
+import { Fragment, useState, useEffect, useRef, useMemo, useCallback } from "react"
 import prismLogo from "../assets/prism copy.png"
-import chatGptLogo from "../assets/AI_logos/chatGPT_logo.svg"
-import claudeLogo from "../assets/AI_logos/claude_logo.svg"
-import grokLogo from "../assets/AI_logos/grok_logo.svg"
-import perplexityLogo from "../assets/AI_logos/perplexity_logo.svg"
-import kimiLogo from "../assets/AI_logos/kimi_logo.svg"
-import geminiLogo from "../assets/AI_logos/gemini_logo.svg"
-import metaLogo from "../assets/AI_logos/meta_logo.svg"
-import deepseekLogo from "../assets/AI_logos/deepseek_logo.svg"
 import shareIcon from "../assets/share_icon.svg"
-import infoIcon from "../assets/info_icon.svg"
+import PasteInputBox from "./PasteInputBox.jsx"
+import { DetailSlider, getSplitModeLabel } from "./pasteInputUi.jsx"
+import { platformFromUrl } from "./lib/platformFromUrl.js"
 import { refract } from "./lib/refract"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
 import { hydrateStoredClusters, refreshNoteClusters } from "./lib/clusterNotes"
@@ -61,23 +55,6 @@ const TOPIC_COLORS = [
 function PrismLogo() {
   return (
     <img className="nav-logo-image" src={prismLogo} alt="Prism" />
-  )
-}
-
-function CopyIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-    </svg>
   )
 }
 
@@ -583,156 +560,6 @@ function ConversationModal({ segments = [], onClose }) {
           <button className="btn-ghost" onClick={onClose}>Close</button>
         </div>
       </div>
-    </div>
-  )
-}
-
-const CHAT_LINK_PLATFORM_BRANDING = {
-  chatgpt: {
-    label: "ChatGPT",
-    logo: chatGptLogo,
-    className: "chat-link-card--chatgpt",
-  },
-  claude: {
-    label: "Claude",
-    logo: claudeLogo,
-    className: "chat-link-card--claude",
-  },
-  grok: {
-    label: "Grok",
-    logo: grokLogo,
-    className: "chat-link-card--grok",
-  },
-  perplexity: {
-    label: "Perplexity",
-    logo: perplexityLogo,
-    className: "chat-link-card--perplexity",
-  },
-  kimi: {
-    label: "Kimi",
-    logo: kimiLogo,
-    className: "chat-link-card--kimi",
-  },
-  gemini: {
-    label: "Gemini",
-    logo: geminiLogo,
-    className: "chat-link-card--gemini",
-  },
-  meta: {
-    label: "Meta AI",
-    logo: metaLogo,
-    className: "chat-link-card--meta",
-  },
-  deepseek: {
-    label: "DeepSeek",
-    logo: deepseekLogo,
-    className: "chat-link-card--deepseek",
-  },
-}
-
-function ChatLinkCard({ url, host, copied, order, compact = false, onOpen, onCopy, onRemove, onViewConversation }) {
-  const platform = platformFromUrl(url)
-  const branding = platform ? CHAT_LINK_PLATFORM_BRANDING[platform] : null
-
-  return (
-    <div
-      className={`chat-link-card${branding ? ` ${branding.className}` : ""}${compact ? " chat-link-card-compact" : ""}`}
-      title={branding ? `Open ${branding.label} link` : "Open chat link"}
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault()
-          onOpen()
-        }
-      }}
-    >
-      {onRemove && (
-        <button
-          className="chat-link-card-close"
-          onClick={(e) => {
-            e.stopPropagation()
-            onRemove()
-          }}
-          type="button"
-          aria-label="Remove chat link"
-          title="Remove chat link"
-        >
-          ×
-        </button>
-      )}
-      <div className="chat-link-topline">
-        <div className="chat-link-icon" aria-hidden="true">URL</div>
-        {order !== undefined && <div className="chat-link-order">#{order}</div>}
-      </div>
-      {branding && (
-        <img className="chat-link-platform-logo" src={branding.logo} alt="" aria-hidden="true" />
-      )}
-      <div className="chat-link-title">
-        {compact ? "Original chat link" : branding ? branding.label : "Chat link"}
-      </div>
-      <div className="chat-link-host">{host}</div>
-      <div className="chat-link-url">{url}</div>
-      <button
-        className="chat-link-copy"
-        onClick={onCopy}
-        type="button"
-        aria-label={copied ? "Copied link address" : "Copy link address"}
-        title={copied ? "Copied" : "Copy link address"}
-      >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <rect x="9" y="9" width="11" height="11" rx="2" />
-          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-        </svg>
-      </button>
-      {onViewConversation && (
-        <button
-          className="chat-link-view"
-          onClick={(e) => {
-            e.stopPropagation()
-            onViewConversation()
-          }}
-          type="button"
-          aria-label="View imported conversation"
-          title="View imported conversation"
-        >
-          View chat
-        </button>
-      )}
-    </div>
-  )
-}
-
-function TextAttachmentCard({ text, order, timestamp, onViewConversation }) {
-  return (
-    <div className="chat-text-card">
-      <div className="chat-link-topline">
-        <div className="chat-text-icon" aria-hidden="true">TXT</div>
-        {order !== undefined && <div className="chat-link-order">#{order}</div>}
-      </div>
-      <div className="chat-link-title">Text addition</div>
-      {timestamp && <div className="chat-text-meta">{formatHistoryTimestamp(timestamp)}</div>}
-      <div className="chat-text-preview">{text}</div>
-      {onViewConversation && (
-        <button
-          className="chat-link-view"
-          onClick={onViewConversation}
-          type="button"
-          aria-label="View conversation"
-          title="View conversation"
-        >
-          View chat
-        </button>
-      )}
     </div>
   )
 }
@@ -1363,113 +1190,6 @@ function formatHistoryTimestamp(value) {
   }).format(new Date(value))
 }
 
-const DETAIL_SLIDER_SEGMENT_COUNT = 12
-
-const SPLIT_MODE_LABELS = {
-  topic: "By Topic",
-  "action-items": "By Action Items",
-  qa: "By Q&A",
-  importance: "By Importance",
-  custom: "By Custom Keywords",
-}
-
-function getSplitModeLabel(mode) {
-  return SPLIT_MODE_LABELS[mode] ?? null
-}
-
-function getSplitButtonLabel(loading, loadingMessage) {
-  if (!loading) return "Split"
-  switch (loadingMessage) {
-    case "Fetching conversation...":
-      return "Fetching..."
-    case "Extracting topics...":
-      return "Extracting..."
-    default:
-      return loadingMessage || "Splitting..."
-  }
-}
-
-function DetailSlider({ value, onChange, disabled = false, readOnly = false }) {
-  const segmentsRef = useRef(null)
-  const trackWrapRef = useRef(null)
-
-  const syncTrackMetrics = useCallback(() => {
-    const segments = segmentsRef.current
-    const trackWrap = trackWrapRef.current
-    if (!segments || !trackWrap) return
-
-    const segmentEls = segments.querySelectorAll(".detail-slider-segment")
-    if (!segmentEls.length) return
-
-    const thumbSize = parseFloat(getComputedStyle(trackWrap).getPropertyValue("--detail-slider-thumb-size")) || 10
-    const thumbInset = thumbSize / 2
-    const first = segmentEls[0]
-    const last = segmentEls[segmentEls.length - 1]
-    const lineStart = segments.offsetLeft + first.offsetLeft + first.offsetWidth / 2
-    const lastDashRight = segments.offsetLeft + last.offsetLeft + last.offsetWidth
-    const lineEnd = lastDashRight - thumbInset
-    const travel = lineEnd - lineStart
-
-    trackWrap.style.setProperty("--detail-slider-input-width", `${travel + thumbSize}px`)
-    trackWrap.style.setProperty("--detail-slider-input-offset", `${lineStart - thumbInset}px`)
-    trackWrap.style.setProperty("--detail-slider-track-measured-width", `${lastDashRight}px`)
-    segments.style.width = `${segments.scrollWidth}px`
-  }, [])
-
-  useLayoutEffect(() => {
-    syncTrackMetrics()
-    const observer = new ResizeObserver(syncTrackMetrics)
-    const segments = segmentsRef.current
-    const trackWrap = trackWrapRef.current
-    const slider = trackWrap?.closest(".detail-slider")
-    if (segments) observer.observe(segments)
-    if (slider) observer.observe(slider)
-    window.addEventListener("resize", syncTrackMetrics)
-    return () => {
-      observer.disconnect()
-      window.removeEventListener("resize", syncTrackMetrics)
-    }
-  }, [syncTrackMetrics])
-
-  return (
-    <div className={`detail-slider${readOnly ? " detail-slider-readonly" : ""}`}>
-      <span className="detail-slider-label detail-slider-label--broad">Broad</span>
-      <div className="detail-slider-track-wrap" ref={trackWrapRef}>
-        <div className="detail-slider-segments" ref={segmentsRef} aria-hidden="true">
-          {Array.from({ length: DETAIL_SLIDER_SEGMENT_COUNT }, (_, index) => {
-            const progress = index === 0 ? 0 : (index - 1) / (DETAIL_SLIDER_SEGMENT_COUNT - 1)
-            return (
-              <span
-                key={index}
-                className="detail-slider-segment"
-                style={
-                  index === 0
-                    ? undefined
-                    : {
-                        marginLeft: `calc(var(--detail-slider-dash-gap-broad) - ${progress} * (var(--detail-slider-dash-gap-broad) - var(--detail-slider-dash-gap-granular)))`,
-                      }
-                }
-              />
-            )
-          })}
-        </div>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={value}
-          onChange={readOnly ? undefined : (e) => onChange?.(Number(e.target.value))}
-          className="detail-slider-input"
-          disabled={disabled || readOnly}
-          aria-label={readOnly ? `Detail level: ${value}` : "Note detail level"}
-          tabIndex={readOnly ? -1 : 0}
-        />
-      </div>
-      <span className="detail-slider-label detail-slider-label--granular">Granular</span>
-    </div>
-  )
-}
-
 function NoteBatchMeta({ note }) {
   const hasTimestamp = Boolean(note.createdAt)
   const hasDetailLevel = note.detailLevel != null
@@ -1610,28 +1330,6 @@ const PLATFORM_LABELS = {
 }
 
 const PLATFORM_ORDER = ["claude", "chatgpt", "upload", "paste", "other"]
-
-function getHostFromUrl(value) {
-  try {
-    return new URL(String(value).trim()).host.toLowerCase()
-  } catch {
-    return ""
-  }
-}
-
-function platformFromUrl(url) {
-  const host = getHostFromUrl(url)
-  const normalized = String(url).trim().toLowerCase()
-  if (host.includes("claude.ai")) return "claude"
-  if (host.includes("chatgpt.com") || host.includes("chat.openai.com")) return "chatgpt"
-  if (host.includes("grok.com") || host.includes("x.ai") || host.includes("x.com")) return "grok"
-  if (host.includes("perplexity.ai") || host.includes("pplx.ai")) return "perplexity"
-  if (host.includes("kimi.com") || host.includes("kimi.moonshot.cn") || host.includes("moonshot.cn")) return "kimi"
-  if (host.includes("gemini.google.com") || normalized.includes("g.co/gemini")) return "gemini"
-  if (host.includes("meta.ai") || normalized.includes("artifacts.meta.ai")) return "meta"
-  if (host.includes("deepseek.com")) return "deepseek"
-  return null
-}
 
 function getConversationPlatform(conversation) {
   const sourceUrl = conversation.source_url || ""
@@ -2489,14 +2187,6 @@ function getFileExtension(filename) {
   return filename.split(".").pop()?.toLowerCase() || ""
 }
 
-function getUrlHost(value) {
-  try {
-    return new URL(value.trim()).host
-  } catch {
-    return "Chat link"
-  }
-}
-
 function parseConversationSourceAttachments(value) {
   if (!value) return []
   const trimmed = String(value).trim()
@@ -3021,14 +2711,6 @@ function formatFetchChatDebug(debug) {
 
 const CUSTOM_KEYWORDS_STORAGE_KEY = "prism-custom-keywords"
 
-const SPLIT_MODES = [
-  { id: "topic", label: SPLIT_MODE_LABELS.topic, description: "Split by different subjects discussed", default: true },
-  { id: "action-items", label: SPLIT_MODE_LABELS["action-items"], description: "Tasks, decisions, and next steps only" },
-  { id: "qa", label: SPLIT_MODE_LABELS.qa, description: "Each question paired with the AI's answer" },
-  { id: "importance", label: SPLIT_MODE_LABELS.importance, description: "Only the most valuable insights" },
-  { id: "custom", label: SPLIT_MODE_LABELS.custom, description: "Organise around your own categories" },
-]
-
 function readStoredCustomKeywords() {
   try {
     return localStorage.getItem(CUSTOM_KEYWORDS_STORAGE_KEY) || ""
@@ -3036,93 +2718,9 @@ function readStoredCustomKeywords() {
   return ""
 }
 
-function HamburgerIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-      <path d="M5 7h14M5 12h14M5 17h14" />
-    </svg>
-  )
-}
-
-function SplitModeMenu({ mode, customKeywords, onModeChange, onCustomKeywordsChange, disabled }) {
-  const [open, setOpen] = useState(false)
-  const containerRef = useRef(null)
-
-  useEffect(() => {
-    if (!open) return
-    function handleClick(e) {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener("mousedown", handleClick)
-    return () => document.removeEventListener("mousedown", handleClick)
-  }, [open])
-
-  const activeMode = SPLIT_MODES.find(item => item.id === mode) || SPLIT_MODES[0]
-
-  return (
-    <div className="split-mode-menu" ref={containerRef}>
-      <button
-        className={`split-mode-trigger${open ? " split-mode-trigger-open" : ""}`}
-        type="button"
-        onClick={() => setOpen(prev => !prev)}
-        disabled={disabled}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        aria-label={`Split mode: ${activeMode.label}`}
-        title={`Split mode: ${activeMode.label}`}
-      >
-        <HamburgerIcon />
-      </button>
-
-      {open && (
-        <div className="split-mode-dropdown" role="listbox" aria-label="Split mode">
-          <p className="split-mode-dropdown-label">Split mode</p>
-          <div className="split-mode-options">
-            {SPLIT_MODES.map(option => (
-              <button
-                key={option.id}
-                className={`split-mode-option${mode === option.id ? " split-mode-option-active" : ""}`}
-                type="button"
-                role="option"
-                aria-selected={mode === option.id}
-                onClick={() => {
-                  onModeChange(option.id)
-                  if (option.id !== "custom") setOpen(false)
-                }}
-              >
-                <span className="split-mode-option-label-row">
-                  <span className="split-mode-option-label">{option.label}</span>
-                  {option.default && (
-                    <span className="split-mode-option-default">default</span>
-                  )}
-                </span>
-                <span className="split-mode-option-desc">{option.description}</span>
-              </button>
-            ))}
-          </div>
-
-          {mode === "custom" && (
-            <div className="split-mode-keywords">
-              <input
-                className="split-mode-keywords-input"
-                type="text"
-                value={customKeywords}
-                onChange={(e) => onCustomKeywordsChange(e.target.value)}
-                placeholder="e.g. Budget, Timeline, Risks"
-                aria-label="Custom categories separated by commas"
-              />
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
 export default function App() {
-  const [input, setInput] = useState("")
+  const [pasteInputRevision, setPasteInputRevision] = useState(0)
+  const [pasteInputSeed, setPasteInputSeed] = useState("")
   const [notes, setNotes] = useState([])
   const [noteColors, setNoteColors] = useState({})
   const [loading, setLoading] = useState(false)
@@ -3144,12 +2742,8 @@ export default function App() {
   const [inputCollapsed, setInputCollapsed] = useState(false)
   const [inputCollapseEnabled, setInputCollapseEnabled] = useState(false)
   const [inputSource, setInputSource] = useState({ type: "paste", fileName: "" })
-  const [pendingSourceAttachments, setPendingSourceAttachments] = useState([])
   const [sessionSourceAttachments, setSessionSourceAttachments] = useState([])
-  const [copiedLinkAddress, setCopiedLinkAddress] = useState(false)
-  const [copiedPasteChat, setCopiedPasteChat] = useState(false)
   const [uploadBtnPop, setUploadBtnPop] = useState(false)
-  const fileInputRef = useRef(null)
   const modalScrollYRef = useRef(0)
   const modalScrollLockRef = useRef(false)
 
@@ -3376,39 +2970,15 @@ export default function App() {
     }
   }
 
-  function isOnlyUrlInput(value) {
-    const trimmed = value.trim()
-    return Boolean(trimmed && isUrl(trimmed) && value.trim() === trimmed && !/\s/.test(trimmed))
-  }
+  const resetPasteInput = useCallback((nextInput = "") => {
+    setPasteInputSeed(nextInput)
+    setPasteInputRevision(revision => revision + 1)
+  }, [])
 
-  function handlePasteBoxInputChange(event) {
-    const value = event.target.value
-    if (isOnlyUrlInput(value)) {
-      const url = value.trim()
-      setPendingSourceAttachments(prev =>
-        prev.some(item => item.type === "link" && item.url === url)
-          ? prev
-          : [...prev, { type: "link", url }]
-      )
-      setInput("")
-    } else {
-      setInput(value)
-    }
-    setInputSource({ type: "paste", fileName: "" })
-  }
-
-  function removePendingSourceAttachment(url) {
-    setPendingSourceAttachments(prev => prev.filter(item => !(item.type === "link" && item.url === url)))
-  }
-
-  function clearPendingSourceAttachments() {
-    setPendingSourceAttachments([])
-  }
-
-  async function handleRefract() {
+  async function handleRefract({ input: pasteInput, pendingSourceAttachments }) {
     const continuingConversationId = activeConversationId
     const pendingLinks = pendingSourceAttachments.filter(item => item.type === "link")
-    const inputText = input.trim()
+    const inputText = pasteInput.trim()
     let text = inputText || (continuingConversationId ? transcript.trim() : "")
 
     if (!text && pendingLinks.length === 0) {
@@ -3613,8 +3183,7 @@ export default function App() {
         setActiveConversationId(conversation.id)
         setSaveMsg(continuingConversationId ? "Updated history" : "Saved to history")
         setTimeout(() => setSaveMsg(""), 3000)
-        setPendingSourceAttachments([])
-        setInput("")
+        resetPasteInput("")
       } else {
         if (sourceUrl) {
           const attachments = parseConversationSourceAttachments(sourceUrl)
@@ -3622,8 +3191,7 @@ export default function App() {
             setSessionSourceAttachments(attachments)
           }
         }
-        setPendingSourceAttachments([])
-        setInput("")
+        resetPasteInput("")
       }
     } catch (err) {
       setError(err.message)
@@ -3637,7 +3205,6 @@ export default function App() {
   function handleUploadButtonClick() {
     if (loading) return
     setUploadBtnPop(true)
-    fileInputRef.current?.click()
   }
 
   async function handleFileUpload(event) {
@@ -3653,7 +3220,8 @@ export default function App() {
       const text = await extractTextFromUpload(file)
       if (!text) throw new Error("Could not extract any readable text from this file.")
 
-      setInput(text)
+      setPasteInputSeed(text)
+      setPasteInputRevision(revision => revision + 1)
       setTranscript("")
       setNotes([])
       setNoteColors({})
@@ -3662,7 +3230,6 @@ export default function App() {
       setInputCollapsed(false)
       setInputCollapseEnabled(false)
       setInputSource({ type: "file", fileName: file.name })
-      clearPendingSourceAttachments()
     } catch (err) {
       setError(err.message)
     } finally {
@@ -3673,7 +3240,7 @@ export default function App() {
   }
 
   function handleClearInputSource() {
-    setInput("")
+    resetPasteInput("")
     setTranscript("")
     setNotes([])
     setNoteColors({})
@@ -3682,35 +3249,16 @@ export default function App() {
     setSaveMsg("")
     setActiveConversationId(null)
     setInputSource({ type: "paste", fileName: "" })
-    clearPendingSourceAttachments()
     setSessionSourceAttachments([])
   }
 
-  function handleOpenImportedLink(url) {
+  const handleOpenImportedLink = useCallback((url) => {
     if (!url) return
     window.open(url, "_blank", "noopener,noreferrer")
-  }
-
-  async function handleCopyImportedLinkAddress(event, url) {
-    event.stopPropagation()
-    if (!url) return
-
-    await navigator.clipboard.writeText(url)
-    setCopiedLinkAddress(true)
-    setTimeout(() => setCopiedLinkAddress(false), 1800)
-  }
-
-  async function handleCopyPasteChat() {
-    const text = transcript?.trim() || input?.trim()
-    if (!text) return
-
-    await navigator.clipboard.writeText(text)
-    setCopiedPasteChat(true)
-    setTimeout(() => setCopiedPasteChat(false), 1800)
-  }
+  }, [])
 
   function handleNewChat() {
-    setInput("")
+    resetPasteInput("")
     setTranscript("")
     setNotes([])
     setNoteColors({})
@@ -3721,7 +3269,6 @@ export default function App() {
     setInputCollapsed(false)
     setInputCollapseEnabled(false)
     setInputSource({ type: "paste", fileName: "" })
-    clearPendingSourceAttachments()
     setSessionSourceAttachments([])
   }
 
@@ -3746,7 +3293,8 @@ export default function App() {
 
       setActiveConversationId(conversation.id)
       setTranscript(conversation.transcript)
-      setInput(conversation.source_type === "url" ? "" : conversation.transcript)
+      setPasteInputSeed(conversation.source_type === "url" ? "" : conversation.transcript)
+      setPasteInputRevision(revision => revision + 1)
       setNotes(restoredNotes)
       setNoteColors(restoredColors)
       clearConversationSearch()
@@ -3755,7 +3303,6 @@ export default function App() {
       setInputCollapsed(true)
       setInputCollapseEnabled(true)
       setInputSource({ type: "paste", fileName: "" })
-      clearPendingSourceAttachments()
       setSessionSourceAttachments([])
 
       try {
@@ -3974,8 +3521,9 @@ export default function App() {
 
   const importedFileName = inputSource.type === "file" ? inputSource.fileName : ""
   const importedFileExtension = importedFileName ? getFileExtension(importedFileName).toUpperCase() : ""
-  const importedFileLineCount = importedFileName && input ? input.split("\n").filter(line => line.trim()).length : 0
-  const pendingLinkAttachments = pendingSourceAttachments.filter(item => item.type === "link")
+  const importedFileLineCount = importedFileName && pasteInputSeed
+    ? pasteInputSeed.split("\n").filter(line => line.trim()).length
+    : 0
   const activeConversation = activeConversationId
     ? conversations.find(conversation => conversation.id === activeConversationId)
     : null
@@ -3986,38 +3534,26 @@ export default function App() {
     .filter(item => item.type === "link")
     .map(item => item.url)
   const activeImportedLinkUrl = activeImportedLinkUrls[0] || ""
-  const visiblePendingLinkAttachments = pendingLinkAttachments.filter(
-    item => !activeImportedLinkUrls.includes(item.url)
-  )
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
-  const inputHeaderLabel = pendingLinkAttachments.length > 0 && input.trim()
-    ? "Chat link + transcript"
-    : pendingLinkAttachments.length > 0
-      ? "Chat link"
-      : activeImportedLinkUrl
-        ? "Imported link + transcript"
-        : importedFileName
-          ? "Uploaded file"
-          : null
-  const inputPlaceholder = activeImportedLinkUrl || pendingLinkAttachments.length > 0
-    ? "Add more text or paste another chat link..."
-    : "Paste chat links or transcripts to split it into notes"
-  const showCompactAddMoreField = Boolean(
-    activeImportedLinkUrl || pendingLinkAttachments.length > 0
-  )
-  const hasPasteBoxLinks = Boolean(
-    pendingLinkAttachments.length > 0 ||
-    activeImportedLinkUrl ||
-    activeSourceAttachments.some(attachment => attachment.type === "link")
-  )
-  const pasteChatText = transcript?.trim() || input?.trim()
-  const showPasteCopyButton = !importedFileName && !hasPasteBoxLinks && Boolean(pasteChatText)
-  const canRefract = Boolean(
-    input.trim() ||
-    pendingLinkAttachments.length > 0 ||
-    (activeConversationId && transcript.trim())
-  )
   const isGuestLanding = !user && !activeConversationId
+
+  const handlePasteInputChange = useCallback(() => {
+    if (inputSource.type === "file") {
+      setInputSource({ type: "paste", fileName: "" })
+    }
+  }, [inputSource.type])
+
+  const handleViewActiveAttachment = useCallback((attachmentIndex) => {
+    openAttachmentConversationModal(attachmentIndex, activeSourceAttachments)
+  }, [activeSourceAttachments, notes, transcript])
+
+  const handleTogglePasteCollapsed = useCallback(() => {
+    setInputCollapsed(prev => !prev)
+  }, [])
+
+  const handleExpandPasteBox = useCallback(() => {
+    setInputCollapsed(false)
+  }, [])
   const notesPanel = notes.length > 0 ? (
     <div className="notes-panel" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
       <div className="notes-header">
@@ -4249,191 +3785,39 @@ export default function App() {
         </div>
 
         <div className={isGuestLanding ? "guest-paste-block" : "input-box-host"}>
-        <div className={`input-box ${pasteBoxCollapsed ? "input-box-collapsed" : ""}`}>
-          <div
-            className={`input-header ${pasteBoxCollapsed ? "input-header-expandable" : ""}`}
-            onClick={pasteBoxCollapsed ? () => setInputCollapsed(false) : undefined}
-          >
-            <span
-              className={`input-label${inputHeaderLabel ? "" : " input-label-icon-wrap"}`}
-              title={inputHeaderLabel ? undefined : inputPlaceholder}
-              aria-label={inputHeaderLabel ?? "Paste box instructions"}
-            >
-              {inputHeaderLabel ?? (
-                <img className="input-label-icon" src={infoIcon} alt="" />
-              )}
-            </span>
-            <div className="input-header-actions">
-              {activeImportedLinkUrl && (
-                <span className="input-link-badge">Original link attached</span>
-              )}
-              {pendingLinkAttachments.length > 0 && (
-                <span className="input-link-badge"></span>
-              )}
-              {importedFileName && (
-                <span className="input-file-badge">{importedFileName}</span>
-              )}
-              {inputCollapseEnabled && (
-                <button
-                  className="input-collapse-button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setInputCollapsed(prev => !prev)
-                  }}
-                  aria-expanded={!pasteBoxCollapsed}
-                  aria-label={pasteBoxCollapsed ? "Expand paste transcript box" : "Collapse paste transcript box"}
-                  title={pasteBoxCollapsed ? "Expand paste transcript box" : "Collapse paste transcript box"}
-                >
-                  <span className={`input-collapse-chevron ${pasteBoxCollapsed ? "input-collapse-chevron-down" : ""}`} />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {!pasteBoxCollapsed && (
-            <>
-              {importedFileName ? (
-                <div className="uploaded-file-preview">
-                  <div className="uploaded-file-card" title={importedFileName}>
-                    <button
-                      className="uploaded-file-close"
-                      onClick={handleClearInputSource}
-                      type="button"
-                      aria-label="Remove uploaded file"
-                      title="Remove uploaded file"
-                    >
-                      ×
-                    </button>
-                    <div className="uploaded-file-name">{importedFileName}</div>
-                    <div className="uploaded-file-meta">
-                      {importedFileLineCount} line{importedFileLineCount === 1 ? "" : "s"}
-                    </div>
-                    <div className="uploaded-file-type">{importedFileExtension || "FILE"}</div>
-                  </div>
-                </div>
-              ) : (
-                <div className="input-paste-body">
-                  {(activeSourceAttachments.length > 0 || visiblePendingLinkAttachments.length > 0) && (
-                    <div className="uploaded-file-preview input-attachment-preview input-link-attachments">
-                      {activeSourceAttachments.map((attachment, attachmentIndex) => (
-                        attachment.type === "link" ? (
-                          <ChatLinkCard
-                            key={`${attachment.type}-${attachment.url}`}
-                            url={attachment.url}
-                            host={getUrlHost(attachment.url)}
-                            copied={copiedLinkAddress}
-                            order={attachmentIndex + 1}
-                            onOpen={() => handleOpenImportedLink(attachment.url)}
-                            onCopy={(e) => handleCopyImportedLinkAddress(e, attachment.url)}
-                            onViewConversation={() => openAttachmentConversationModal(attachmentIndex, activeSourceAttachments)}
-                          />
-                        ) : (
-                          <TextAttachmentCard
-                            key={`${attachment.type}-${attachment.createdAt || attachmentIndex}`}
-                            text={attachment.text}
-                            timestamp={attachment.createdAt}
-                            order={attachmentIndex + 1}
-                            onViewConversation={() => openAttachmentConversationModal(attachmentIndex, activeSourceAttachments)}
-                          />
-                        )
-                      ))}
-                      {visiblePendingLinkAttachments.map((attachment, attachmentIndex) => (
-                        <ChatLinkCard
-                          key={`pending-${attachment.url}`}
-                          url={attachment.url}
-                          host={getUrlHost(attachment.url)}
-                          copied={copiedLinkAddress}
-                          order={activeSourceAttachments.length + attachmentIndex + 1}
-                          onOpen={() => handleOpenImportedLink(attachment.url)}
-                          onCopy={(e) => handleCopyImportedLinkAddress(e, attachment.url)}
-                          onRemove={() => removePendingSourceAttachment(attachment.url)}
-                        />
-                      ))}
-                    </div>
-                  )}
-
-                  <div className={`input-textarea-wrap${showPasteCopyButton ? " input-textarea-wrap-has-copy" : ""}`}>
-                    {!input.trim() && !showCompactAddMoreField && (
-                      <div className="input-textarea-hint" aria-hidden="true">
-                        <span className="input-textarea-hint-text">{inputPlaceholder}</span>
-                      </div>
-                    )}
-                    <textarea
-                      className="input-textarea"
-                      value={input}
-                      onChange={handlePasteBoxInputChange}
-                      placeholder={showCompactAddMoreField ? inputPlaceholder : ""}
-                      aria-label={!showCompactAddMoreField ? inputPlaceholder : undefined}
-                    />
-                    {showPasteCopyButton && (
-                      <button
-                        className={`input-textarea-copy${copiedPasteChat ? " input-textarea-copy-copied" : ""}`}
-                        onClick={handleCopyPasteChat}
-                        type="button"
-                        aria-label={copiedPasteChat ? "Copied chat" : "Copy entire chat"}
-                        title={copiedPasteChat ? "Copied" : "Copy entire chat"}
-                      >
-                        <CopyIcon />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <div className="input-footer">
-                <div className="input-footer-left">
-                  <input
-                    ref={fileInputRef}
-                    className="file-input"
-                    type="file"
-                    accept={CHAT_UPLOAD_ACCEPT}
-                    onChange={handleFileUpload}
-                  />
-                  <button
-                    className={`btn-upload${uploadBtnPop ? " btn-upload-pop" : ""}`}
-                    onClick={handleUploadButtonClick}
-                    onAnimationEnd={() => setUploadBtnPop(false)}
-                    disabled={loading}
-                    type="button"
-                    aria-label="Upload chat file"
-                    title="Upload chat file"
-                  >
-                    <span aria-hidden="true">+</span>
-                  </button>
-                  <span className={`input-char-count${input.length === 0 ? " input-char-count-idle" : ""}`}>
-                    {input.length > 0 ? `${input.length} characters` : "Supports .txt, .rtf, .sdoc, .json, .md"}
-                  </span>
-                </div>
-                <div className="input-footer-right">
-                  <DetailSlider
-                    value={detailLevel}
-                    onChange={setDetailLevel}
-                    disabled={loading}
-                  />
-                  <button
-                    className={`btn-refract${!canRefract && !loading ? " btn-refract-idle" : ""}${loading ? " btn-refract-loading" : ""}`}
-                    onClick={handleRefract}
-                    disabled={loading}
-                    type="button"
-                    aria-label={loading ? loadingMessage || "Splitting..." : "Split"}
-                  >
-                    {loading && <span className="spinner" />}
-                    <span className="btn-refract-label">
-                      {getSplitButtonLabel(loading, loadingMessage)}
-                    </span>
-                  </button>
-                  <SplitModeMenu
-                    mode={splitMode}
-                    customKeywords={customKeywords}
-                    onModeChange={setSplitMode}
-                    onCustomKeywordsChange={setCustomKeywords}
-                    disabled={loading}
-                  />
-                </div>
-              </div>
-            </>
-          )}
-        </div>
+          <PasteInputBox
+            revision={pasteInputRevision}
+            initialInput={pasteInputSeed}
+            activeSourceAttachments={activeSourceAttachments}
+            activeImportedLinkUrl={activeImportedLinkUrl}
+            transcript={transcript}
+            importedFileName={importedFileName}
+            importedFileExtension={importedFileExtension}
+            importedFileLineCount={importedFileLineCount}
+            pasteBoxCollapsed={pasteBoxCollapsed}
+            inputCollapseEnabled={inputCollapseEnabled}
+            onToggleCollapsed={handleTogglePasteCollapsed}
+            onExpand={handleExpandPasteBox}
+            hasContinuingTranscript={Boolean(activeConversationId && transcript.trim())}
+            loading={loading}
+            loadingMessage={loadingMessage}
+            detailLevel={detailLevel}
+            onDetailLevelChange={setDetailLevel}
+            splitMode={splitMode}
+            customKeywords={customKeywords}
+            onSplitModeChange={setSplitMode}
+            onCustomKeywordsChange={setCustomKeywords}
+            onRefract={handleRefract}
+            onFileUpload={handleFileUpload}
+            onClearInputSource={handleClearInputSource}
+            onPasteInputChange={handlePasteInputChange}
+            onOpenLink={handleOpenImportedLink}
+            onViewActiveAttachment={handleViewActiveAttachment}
+            formatTimestamp={formatHistoryTimestamp}
+            uploadBtnPop={uploadBtnPop}
+            onUploadBtnAnimationEnd={() => setUploadBtnPop(false)}
+            onUploadButtonClick={handleUploadButtonClick}
+          />
 
         {isGuestLanding && notesPanel}
         {isGuestLanding && (

@@ -1643,6 +1643,11 @@ body.history-panel-resizing {
   --chat-link-accent-rgb: 171, 104, 255;
 }
 
+.chat-link-card--chatgpt .chat-link-platform-logo {
+  filter: none;
+  opacity: 0.88;
+}
+
 .chat-link-card--meta {
   --chat-link-accent: #0081FB;
   --chat-link-accent-rgb: 0, 129, 251;
@@ -1852,7 +1857,7 @@ body.history-panel-resizing {
   margin-top: 11px;
   margin-bottom: 6px;
   object-fit: contain;
-  filter: brightness(0) invert(1);
+  filter: none;
   opacity: 0.88;
 }
 

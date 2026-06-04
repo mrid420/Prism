@@ -1,0 +1,242 @@
+import { memo, useCallback, useState } from "react"
+import chatGptLogo from "../assets/AI_logos/chatGPT_logo.svg"
+import claudeLogo from "../assets/AI_logos/claude_logo.svg"
+import grokLogo from "../assets/AI_logos/grok_logo.svg"
+import perplexityLogo from "../assets/AI_logos/perplexity_logo.svg"
+import kimiLogo from "../assets/AI_logos/kimi_logo.svg"
+import geminiLogo from "../assets/AI_logos/gemini_logo.svg"
+import metaLogo from "../assets/AI_logos/meta_logo.svg"
+import deepseekLogo from "../assets/AI_logos/deepseek_logo.svg"
+import { platformFromUrl } from "./lib/platformFromUrl.js"
+
+export const MAX_LINK_ATTACHMENTS = 24
+
+const CHAT_LINK_PLATFORM_BRANDING = {
+  chatgpt: {
+    label: "ChatGPT",
+    logo: chatGptLogo,
+    className: "chat-link-card--chatgpt",
+  },
+  claude: {
+    label: "Claude",
+    logo: claudeLogo,
+    className: "chat-link-card--claude",
+  },
+  grok: {
+    label: "Grok",
+    logo: grokLogo,
+    className: "chat-link-card--grok",
+  },
+  perplexity: {
+    label: "Perplexity",
+    logo: perplexityLogo,
+    className: "chat-link-card--perplexity",
+  },
+  kimi: {
+    label: "Kimi",
+    logo: kimiLogo,
+    className: "chat-link-card--kimi",
+  },
+  gemini: {
+    label: "Gemini",
+    logo: geminiLogo,
+    className: "chat-link-card--gemini",
+  },
+  meta: {
+    label: "Meta AI",
+    logo: metaLogo,
+    className: "chat-link-card--meta",
+  },
+  deepseek: {
+    label: "DeepSeek",
+    logo: deepseekLogo,
+    className: "chat-link-card--deepseek",
+  },
+}
+
+function ChatLinkCardInner({
+  url,
+  host,
+  order,
+  compact = false,
+  onOpen,
+  onRemove,
+  onViewConversation,
+}) {
+  const [copied, setCopied] = useState(false)
+  const platform = platformFromUrl(url)
+  const branding = platform ? CHAT_LINK_PLATFORM_BRANDING[platform] : null
+
+  const handleCopy = useCallback(async (event) => {
+    event.stopPropagation()
+    if (!url) return
+    await navigator.clipboard.writeText(url)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1800)
+  }, [url])
+
+  const handleKeyDown = useCallback((event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault()
+      onOpen?.()
+    }
+  }, [onOpen])
+
+  const handleRemove = useCallback((event) => {
+    event.stopPropagation()
+    onRemove?.()
+  }, [onRemove])
+
+  const handleViewConversation = useCallback((event) => {
+    event.stopPropagation()
+    onViewConversation?.()
+  }, [onViewConversation])
+
+  return (
+    <div
+      className={`chat-link-card${branding ? ` ${branding.className}` : ""}${compact ? " chat-link-card-compact" : ""}`}
+      title={branding ? `Open ${branding.label} link` : "Open chat link"}
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={handleKeyDown}
+    >
+      {onRemove && (
+        <button
+          className="chat-link-card-close"
+          onClick={handleRemove}
+          type="button"
+          aria-label="Remove chat link"
+          title="Remove chat link"
+        >
+          ×
+        </button>
+      )}
+      <div className="chat-link-topline">
+        <div className="chat-link-icon" aria-hidden="true">URL</div>
+        {order !== undefined && <div className="chat-link-order">#{order}</div>}
+      </div>
+      {branding && (
+        <img className="chat-link-platform-logo" src={branding.logo} alt="" aria-hidden="true" loading="lazy" decoding="async" />
+      )}
+      <div className="chat-link-title">
+        {compact ? "Original chat link" : branding ? branding.label : "Chat link"}
+      </div>
+      <div className="chat-link-host">{host}</div>
+      <div className="chat-link-url">{url}</div>
+      <button
+        className="chat-link-copy"
+        onClick={handleCopy}
+        type="button"
+        aria-label={copied ? "Copied link address" : "Copy link address"}
+        title={copied ? "Copied" : "Copy link address"}
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </svg>
+      </button>
+      {onViewConversation && (
+        <button
+          className="chat-link-view"
+          onClick={handleViewConversation}
+          type="button"
+          aria-label="View imported conversation"
+          title="View imported conversation"
+        >
+          View chat
+        </button>
+      )}
+    </div>
+  )
+}
+
+export const ChatLinkCard = memo(ChatLinkCardInner)
+
+function TextAttachmentCardInner({ text, order, timestamp, formattedTimestamp, onViewConversation }) {
+  return (
+    <div className="chat-text-card">
+      <div className="chat-link-topline">
+        <div className="chat-text-icon" aria-hidden="true">TXT</div>
+        {order !== undefined && <div className="chat-link-order">#{order}</div>}
+      </div>
+      <div className="chat-link-title">Text addition</div>
+      {timestamp && formattedTimestamp && (
+        <div className="chat-text-meta">{formattedTimestamp}</div>
+      )}
+      <div className="chat-text-preview">{text}</div>
+      {onViewConversation && (
+        <button
+          className="chat-link-view"
+          onClick={onViewConversation}
+          type="button"
+          aria-label="View conversation"
+          title="View conversation"
+        >
+          View chat
+        </button>
+      )}
+    </div>
+  )
+}
+
+export const TextAttachmentCard = memo(TextAttachmentCardInner)
+
+function ChatLinkAttachmentsInner({
+  activeSourceAttachments,
+  visiblePendingLinkAttachments,
+  onOpenLink,
+  onViewActiveAttachment,
+  onRemovePendingLink,
+  formatTimestamp,
+}) {
+  if (activeSourceAttachments.length === 0 && visiblePendingLinkAttachments.length === 0) {
+    return null
+  }
+
+  return (
+    <div className="uploaded-file-preview input-attachment-preview input-link-attachments">
+      {activeSourceAttachments.map((attachment, attachmentIndex) => (
+        attachment.type === "link" ? (
+          <ChatLinkCard
+            key={`${attachment.type}-${attachment.url}`}
+            url={attachment.url}
+            host={attachment.host}
+            order={attachmentIndex + 1}
+            onOpen={() => onOpenLink(attachment.url)}
+            onViewConversation={() => onViewActiveAttachment(attachmentIndex)}
+          />
+        ) : (
+          <TextAttachmentCard
+            key={`${attachment.type}-${attachment.createdAt || attachmentIndex}`}
+            text={attachment.text}
+            timestamp={attachment.createdAt}
+            formattedTimestamp={attachment.createdAt ? formatTimestamp(attachment.createdAt) : ""}
+            order={attachmentIndex + 1}
+            onViewConversation={() => onViewActiveAttachment(attachmentIndex)}
+          />
+        )
+      ))}
+      {visiblePendingLinkAttachments.map((attachment, attachmentIndex) => (
+        <ChatLinkCard
+          key={`pending-${attachment.url}`}
+          url={attachment.url}
+          host={attachment.host}
+          order={activeSourceAttachments.length + attachmentIndex + 1}
+          onOpen={() => onOpenLink(attachment.url)}
+          onRemove={() => onRemovePendingLink(attachment.url)}
+        />
+      ))}
+    </div>
+  )
+}
+
+export const ChatLinkAttachments = memo(ChatLinkAttachmentsInner)
