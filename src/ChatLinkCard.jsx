@@ -1,12 +1,12 @@
 import { memo, useCallback, useState } from "react"
 import chatGptLogo from "../assets/AI_logos/chatGPT_logo.png"
-import claudeLogo from "../assets/AI_logos/claude_logo.svg"
-import grokLogo from "../assets/AI_logos/grok_logo.svg"
-import perplexityLogo from "../assets/AI_logos/perplexity_logo.svg"
-import kimiLogo from "../assets/AI_logos/kimi_logo.svg"
+import claudeLogo from "../assets/AI_logos/claude_logo.png"
+import grokLogo from "../assets/AI_logos/grok_logo.png"
+import perplexityLogo from "../assets/AI_logos/perplexity_logo.png"
+import kimiLogo from "../assets/AI_logos/kimi_logo.png"
 import geminiLogo from "../assets/AI_logos/gemini_logo.png"
-import metaLogo from "../assets/AI_logos/meta_logo.svg"
-import deepseekLogo from "../assets/AI_logos/deepseek_logo.svg"
+import metaLogo from "../assets/AI_logos/meta_logo.png"
+import deepseekLogo from "../assets/AI_logos/deepseek_logo.png"
 import { platformFromUrl } from "./lib/platformFromUrl.js"
 
 export const MAX_LINK_ATTACHMENTS = 24
