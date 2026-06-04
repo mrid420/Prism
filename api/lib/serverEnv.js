@@ -75,3 +75,12 @@ export function getNotionClientSecret() {
   loadDotEnvFallback()
   return process.env.NOTION_CLIENT_SECRET?.trim() || ''
 }
+
+export function getOpenAIApiKey() {
+  loadDotEnvFallback()
+  const apiKey = process.env.OPENAI_API_KEY?.trim()
+  if (!apiKey) {
+    throw new Error('Missing OPENAI_API_KEY environment variable.')
+  }
+  return apiKey
+}

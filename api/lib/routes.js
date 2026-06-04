@@ -2,6 +2,9 @@ export async function loadApiRoutes() {
   const [
     fetchChatModule,
     fetchGeminiModule,
+    openaiRefractModule,
+    openaiSearchNotesModule,
+    openaiClusterModule,
     notionOauthStartModule,
     notionOauthCallbackModule,
     notionStatusModule,
@@ -10,6 +13,9 @@ export async function loadApiRoutes() {
   ] = await Promise.all([
     import('../../server/fetchChat.js'),
     import('../../server/geminiFetch.js'),
+    import('../../server/openaiRefract.js'),
+    import('../../server/openaiSearchNotes.js'),
+    import('../../server/openaiCluster.js'),
     import('../../server/notion/oauth/start.js'),
     import('../../server/notion/oauth/callback.js'),
     import('../../server/notion/status.js'),
@@ -20,6 +26,9 @@ export async function loadApiRoutes() {
   return {
     '/api/fetchChat': fetchChatModule.default,
     '/api/fetchGemini': fetchGeminiModule.default,
+    '/api/openai/refract': openaiRefractModule.default,
+    '/api/openai/searchNotes': openaiSearchNotesModule.default,
+    '/api/openai/cluster': openaiClusterModule.default,
     '/api/notion/oauth/start': notionOauthStartModule.default,
     '/api/notion/oauth/callback': notionOauthCallbackModule.default,
     '/api/notion/status': notionStatusModule.default,

@@ -1,144 +1,5 @@
 import { normalizeNotesForSearch } from './searchNotes'
-
-const OPENAI_API_URL = 'https://api.openai.com/v1/responses'
-
-const clusterSchema = {
-  type: 'object',
-  properties: {
-    clusters: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          title: { type: 'string' },
-          noteIds: {
-            type: 'array',
-            items: { type: 'string' },
-          },
-        },
-        required: ['title', 'noteIds'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['clusters'],
-  additionalProperties: false,
-}
-
-const assignNewNotesSchema = {
-  type: 'object',
-  properties: {
-    assignments: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          noteId: { type: 'string' },
-          clusterId: { type: 'string' },
-        },
-        required: ['noteId', 'clusterId'],
-        additionalProperties: false,
-      },
-    },
-    newClusters: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          id: { type: 'string' },
-          title: { type: 'string' },
-          noteIds: {
-            type: 'array',
-            items: { type: 'string' },
-          },
-        },
-        required: ['id', 'title', 'noteIds'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['assignments', 'newClusters'],
-  additionalProperties: false,
-}
-
-function getApiKey() {
-  const apiKey = import.meta.env.VITE_OPENAI_API_KEY
-  if (!apiKey) {
-    throw new Error('Missing VITE_OPENAI_API_KEY environment variable.')
-  }
-  return apiKey
-}
-
-function extractOutputText(response) {
-  if (typeof response?.output_text === 'string' && response.output_text.trim()) {
-    return response.output_text
-  }
-  const output = Array.isArray(response?.output) ? response.output : []
-  const textParts = []
-  for (const item of output) {
-    if (item?.type !== 'message' || !Array.isArray(item.content)) continue
-    for (const contentItem of item.content) {
-      if (contentItem?.type === 'output_text' && typeof contentItem.text === 'string') {
-        textParts.push(contentItem.text)
-      }
-    }
-  }
-  return textParts.join('').trim()
-}
-
-async function callOpenAI({ instructions, input, schema, schemaName }) {
-  const response = await fetch(OPENAI_API_URL, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${getApiKey()}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'gpt-4o',
-      input,
-      instructions,
-      text: {
-        format: {
-          type: 'json_schema',
-          name: schemaName,
-          strict: true,
-          schema,
-        },
-      },
-    }),
-  })
-
-  const data = await response.json().catch(() => null)
-
-  if (!response.ok) {
-    const message =
-      data?.error?.message ||
-      data?.message ||
-      `OpenAI request failed with status ${response.status}.`
-    throw new Error(message)
-  }
-
-  const outputText = extractOutputText(data)
-  if (!outputText) {
-    throw new Error('OpenAI response did not include any text output.')
-  }
-
-  return outputText
-}
-
-function truncateText(text, maxLength = 320) {
-  const normalized = String(text || '').trim()
-  if (normalized.length <= maxLength) return normalized
-  return `${normalized.slice(0, maxLength).trim()}…`
-}
-
-function buildNoteCatalog(notes) {
-  return notes.map(note => ({
-    id: String(note.id),
-    title: note.title,
-    excerpt: truncateText(note.content),
-  }))
-}
+import { postOpenAICluster } from './openaiApi.js'
 
 function countDistinctChats(notes) {
   const ids = new Set(
@@ -232,18 +93,6 @@ function appendNotesToSingleCluster(storedClusters, newNotes) {
   if (!cluster.createdAt) cluster.createdAt = timestamp
   cluster.updatedAt = timestamp
   return stored
-}
-
-function buildExistingClusterSummaries(storedClusters, noteById) {
-  return storedClusters.map(cluster => ({
-    id: cluster.id,
-    title: cluster.title,
-    sampleNotes: (cluster.noteIds ?? [])
-      .slice(0, 3)
-      .map(id => noteById.get(String(id)))
-      .filter(Boolean)
-      .map(note => note.title),
-  }))
 }
 
 function mergeNewNoteAssignments(storedClusters, assignments, newClusters, newNoteIds) {
@@ -397,24 +246,12 @@ async function clusterAllNotes(notes) {
     return [buildSingleCluster(notes, notes[0].title || 'Untitled note')]
   }
 
-  const catalog = buildNoteCatalog(notes)
-  const outputText = await callOpenAI({
-    instructions:
-      'Group saved personal notes into topic clusters. Notes about the same or closely related topics must share one cluster, even when they come from different chats. Every note ID must appear in exactly one cluster. Give each cluster a short, specific title that describes the shared topic. Prefer fewer, broader clusters over many tiny ones when topics genuinely overlap. Do not invent note IDs.',
-    input: JSON.stringify({ notes: catalog }),
-    schema: clusterSchema,
-    schemaName: 'note_cluster_response',
+  const { clusters: rawClusters } = await postOpenAICluster({
+    operation: 'clusterAll',
+    notes,
   })
 
-  let parsed
-  try {
-    parsed = JSON.parse(outputText)
-  } catch {
-    throw new Error('Could not parse cluster response as JSON.')
-  }
-
-  const rawClusters = Array.isArray(parsed.clusters) ? parsed.clusters : []
-  if (rawClusters.length === 0) {
+  if (!Array.isArray(rawClusters) || rawClusters.length === 0) {
     return [buildSingleCluster(notes, 'All notes')]
   }
 
@@ -422,31 +259,21 @@ async function clusterAllNotes(notes) {
 }
 
 async function assignNewNotesWithAI(storedClusters, notes, newNotes) {
-  const noteById = new Map(notes.map(note => [String(note.id), note]))
   const newNoteIds = new Set(newNotes.map(note => String(note.id)))
 
-  const outputText = await callOpenAI({
-    instructions:
-      'Assign each new note to the best matching existing cluster using clusterId, or create one or more new clusters in newClusters when no existing cluster fits. Do not reassign or move existing notes. Every new note ID must appear exactly once, either in assignments or in a newClusters noteIds array. Use only cluster IDs from existingClusters and only note IDs from newNotes.',
-    input: JSON.stringify({
-      existingClusters: buildExistingClusterSummaries(storedClusters, noteById),
-      newNotes: buildNoteCatalog(newNotes),
-    }),
-    schema: assignNewNotesSchema,
-    schemaName: 'note_assign_response',
+  const { assignments, newClusters } = await postOpenAICluster({
+    operation: 'assignNew',
+    storedClusters,
+    notes,
+    newNotes,
   })
 
-  let parsed
-  try {
-    parsed = JSON.parse(outputText)
-  } catch {
-    throw new Error('Could not parse note assignment response as JSON.')
-  }
-
-  const assignments = Array.isArray(parsed.assignments) ? parsed.assignments : []
-  const createdClusters = Array.isArray(parsed.newClusters) ? parsed.newClusters : []
-
-  return mergeNewNoteAssignments(storedClusters, assignments, createdClusters, newNoteIds)
+  return mergeNewNoteAssignments(
+    storedClusters,
+    Array.isArray(assignments) ? assignments : [],
+    Array.isArray(newClusters) ? newClusters : [],
+    newNoteIds,
+  )
 }
 
 export async function clusterNotes(rawNotes) {
