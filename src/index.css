@@ -2443,11 +2443,9 @@ body.history-panel-resizing {
   flex: 0 0 auto;
 }
 
-.ui-tooltip-bubble {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  z-index: 20;
+.ui-tooltip-bubble-portal {
+  position: fixed;
+  z-index: 450;
   width: max-content;
   max-width: 220px;
   padding: 6px 10px;
@@ -2461,23 +2459,21 @@ body.history-panel-resizing {
   text-align: center;
   white-space: normal;
   pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateX(-50%) translateY(2px);
-  transition:
-    opacity 0.12s ease,
-    visibility 0.12s ease,
-    transform 0.12s ease;
-  transition-delay: 0s;
+  transform: translate(-50%, calc(-100% - 8px));
   box-shadow: 0 4px 16px rgba(0,0,0,0.45);
+  animation: ui-tooltip-fade-in 0.12s ease;
 }
 
-.ui-tooltip:hover .ui-tooltip-bubble,
-.ui-tooltip:focus-within .ui-tooltip-bubble {
-  opacity: 1;
-  visibility: visible;
-  transform: translateX(-50%) translateY(0);
-  transition-delay: 0.12s;
+@keyframes ui-tooltip-fade-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 6px));
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, calc(-100% - 8px));
+  }
 }
 
 .detail-slider {
