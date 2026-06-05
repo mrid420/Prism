@@ -2706,6 +2706,13 @@ function formatFetchChatDebug(debug) {
     details.push(`Grok candidates: ${grokPageExtraction.candidateNodeCount}`)
     details.push(`Grok page messages: ${grokPageExtraction.messageCount}`)
   }
+  const deepseekShare = debug.deepseekShare
+  if (deepseekShare) {
+    if (deepseekShare.detail) details.push(deepseekShare.detail)
+    if (deepseekShare.shareEndpointStatus) details.push(`DeepSeek share API: ${deepseekShare.shareEndpointStatus}`)
+    if (deepseekShare.apiCode !== undefined) details.push(`DeepSeek API code: ${deepseekShare.apiCode}`)
+    if (deepseekShare.messageCount !== undefined) details.push(`DeepSeek API messages: ${deepseekShare.messageCount}`)
+  }
   if (deepseekPageExtraction) {
     if (deepseekPageExtraction.finalUrl) details.push(`DeepSeek final URL: ${deepseekPageExtraction.finalUrl}`)
     details.push(`DeepSeek candidates: ${deepseekPageExtraction.candidateNodeCount}`)

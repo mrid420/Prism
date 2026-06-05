@@ -1870,6 +1870,87 @@ function extractGrokMessagesFromHtml($) {
   return uniqueMessages(messages)
 }
 
+function getDeepSeekUrlInfo(url) {
+  try {
+    const parsedUrl = new URL(url)
+    const shareMatch = parsedUrl.pathname.match(/\/share\/([^/?#]+)/)
+    return {
+      shareId: shareMatch?.[1] || '',
+      host: parsedUrl.hostname.replace(/^www\./, ''),
+    }
+  } catch {
+    const shareMatch = String(url).match(/deepseek\.com\/share\/([^/?#]+)/i)
+    return {
+      shareId: shareMatch?.[1] || '',
+      host: 'chat.deepseek.com',
+    }
+  }
+}
+
+function cleanDeepSeekMessageText(message) {
+  const content = normalizeText(String(message?.content || ''))
+  if (content) return content
+
+  return normalizeText(String(message?.thinking_content || ''))
+}
+
+function extractDeepSeekMessagesFromShareJson(data) {
+  const messages = Array.isArray(data?.data?.biz_data?.messages)
+    ? data.data.biz_data.messages
+    : []
+
+  return uniqueMessages(messages.map((message) => {
+    const role = String(message?.role || '').toUpperCase()
+    const text = cleanDeepSeekMessageText(message)
+    if (!text) return ''
+
+    if (role === 'USER') return `User: ${text}`
+    if (role === 'ASSISTANT') return `DeepSeek: ${text}`
+    return ''
+  }).filter(Boolean))
+}
+
+async function fetchDeepSeekShareContent(url) {
+  const { shareId } = getDeepSeekUrlInfo(url)
+
+  if (!shareId) {
+    return {
+      messages: [],
+      debug: {
+        urlType: 'unsupported-deepseek-url',
+        detail: 'Expected a public DeepSeek share URL like https://chat.deepseek.com/share/{id}.',
+      },
+    }
+  }
+
+  const response = await fetchWithTimeout(
+    `https://chat.deepseek.com/api/v0/share/content?share_id=${encodeURIComponent(shareId)}`,
+    {
+      headers: chatGptBrowserHeaders({
+        Accept: 'application/json',
+        Referer: url,
+        Origin: 'https://chat.deepseek.com',
+      }),
+    },
+  )
+  const contentType = response.headers.get('content-type') || ''
+  const data = await response.json().catch(() => null)
+  const messages = data?.code === 0 ? extractDeepSeekMessagesFromShareJson(data) : []
+
+  return {
+    messages,
+    debug: {
+      urlType: 'share',
+      shareId,
+      shareEndpointStatus: response.status,
+      shareEndpointContentType: contentType,
+      apiCode: data?.code,
+      apiMsg: data?.msg || '',
+      messageCount: messages.length,
+    },
+  }
+}
+
 async function extractDeepSeekMessagesWithBrowser(url) {
   const browser = await launchPuppeteerBrowser()
 
@@ -2158,14 +2239,37 @@ export default async function handler(req, res) {
     }
 
     if (isDeepSeek) {
-      const { messages: browserMessages, debug: browserDebug } = await extractDeepSeekMessagesWithBrowser(url)
+      const { messages: shareMessages, debug: shareDebug } = await fetchDeepSeekShareContent(url)
+      if (shareDebug.detail) {
+        return res.status(400).json({
+          error: shareDebug.detail,
+          debug: { deepseekShare: shareDebug },
+        })
+      }
+      if (shareMessages.length > 0) {
+        return res.status(200).json({ transcript: transcriptFromMessages(shareMessages) })
+      }
+
+      let browserMessages = []
+      let browserDebug = null
+      try {
+        const browserResult = await extractDeepSeekMessagesWithBrowser(url)
+        browserMessages = browserResult.messages
+        browserDebug = browserResult.debug
+      } catch (browserError) {
+        browserDebug = {
+          browserLaunchFailed: true,
+          browserError: browserError?.message || String(browserError),
+        }
+      }
+
       if (browserMessages.length > 0) {
         return res.status(200).json({ transcript: transcriptFromMessages(browserMessages) })
       }
 
       return res.status(400).json({
         error: 'Could not extract messages from this DeepSeek link. The conversation may be private, deleted, or unavailable. Try pasting the transcript directly instead.',
-        debug: { deepseekBrowserExtraction: browserDebug },
+        debug: { deepseekShare: shareDebug, deepseekBrowserExtraction: browserDebug },
       })
     }
 
