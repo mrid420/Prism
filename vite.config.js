@@ -24,6 +24,10 @@ function createResponseAdapter(res) {
       this.statusCode = code
       return this
     },
+    setHeader(key, value) {
+      this.headers[key] = value
+      return this
+    },
     json(payload) {
       if (!res.headersSent) {
         res.statusCode = this.statusCode

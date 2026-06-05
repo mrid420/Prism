@@ -10,6 +10,7 @@ export async function loadApiRoutes() {
     notionStatusModule,
     notionDestinationsModule,
     notionExportModule,
+    devUnlockModule,
   ] = await Promise.all([
     import('../../server/fetchChat.js'),
     import('../../server/geminiFetch.js'),
@@ -21,9 +22,11 @@ export async function loadApiRoutes() {
     import('../../server/notion/status.js'),
     import('../../server/notion/destinations.js'),
     import('../../server/notion/export.js'),
+    import('../../server/devUnlock.js'),
   ])
 
   return {
+    '/api/dev-unlock': devUnlockModule.default,
     '/api/fetchChat': fetchChatModule.default,
     '/api/fetchGemini': fetchGeminiModule.default,
     '/api/openai/refract': openaiRefractModule.default,
