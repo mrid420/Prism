@@ -2427,6 +2427,59 @@ body.history-panel-resizing {
   background: rgba(255, 255, 255, 0.05);
 }
 
+.ui-tooltip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.ui-tooltip-track {
+  display: flex;
+}
+
+.ui-tooltip-label {
+  flex: 0 0 auto;
+}
+
+.ui-tooltip-bubble {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 20;
+  width: max-content;
+  max-width: 220px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: #1a1a1a;
+  color: rgba(255,255,255,0.65);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  line-height: 1.45;
+  text-align: center;
+  white-space: normal;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%) translateY(2px);
+  transition:
+    opacity 0.12s ease,
+    visibility 0.12s ease,
+    transform 0.12s ease;
+  transition-delay: 0s;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.45);
+}
+
+.ui-tooltip:hover .ui-tooltip-bubble,
+.ui-tooltip:focus-within .ui-tooltip-bubble {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+  transition-delay: 0.12s;
+}
+
 .detail-slider {
   display: flex;
   align-items: center;

@@ -3,6 +3,7 @@ import infoIcon from "../assets/info_icon.svg"
 import { ChatLinkAttachments, MAX_LINK_ATTACHMENTS } from "./ChatLinkCard.jsx"
 import { getUrlHost, isUrl } from "./lib/platformFromUrl.js"
 import GettingStartedModal from "./GettingStartedModal.jsx"
+import Tooltip from "./Tooltip.jsx"
 import { DetailSlider, SplitModeMenu, CopyIcon, getSplitButtonLabel } from "./pasteInputUi.jsx"
 
 export const CHAT_UPLOAD_ACCEPT = ".txt,.rtf,.docx,.sdoc,.json,.md,.doc"
@@ -274,17 +275,18 @@ export default function PasteInputBox({
                 accept={CHAT_UPLOAD_ACCEPT}
                 onChange={onFileUpload}
               />
-              <button
-                className={`btn-upload${uploadBtnPop ? " btn-upload-pop" : ""}`}
-                onClick={handleUploadClick}
-                onAnimationEnd={onUploadBtnAnimationEnd}
-                disabled={loading}
-                type="button"
-                aria-label="Import a saved conversation"
-                title="Import a saved conversation"
-              >
-                <span aria-hidden="true">+</span>
-              </button>
+              <Tooltip label="Import a saved conversation">
+                <button
+                  className={`btn-upload${uploadBtnPop ? " btn-upload-pop" : ""}`}
+                  onClick={handleUploadClick}
+                  onAnimationEnd={onUploadBtnAnimationEnd}
+                  disabled={loading}
+                  type="button"
+                  aria-label="Import a saved conversation"
+                >
+                  <span aria-hidden="true">+</span>
+                </button>
+              </Tooltip>
               <span className={`input-char-count${input.length === 0 ? " input-char-count-idle" : ""}`}>
                 {input.length > 0 ? `${input.length} characters` : "Supports .txt, .rtf, .sdoc, .json, .md"}
               </span>

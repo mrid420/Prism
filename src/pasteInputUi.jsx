@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import Tooltip from "./Tooltip.jsx"
+
+const DETAIL_SLIDER_TOOLTIP = "Adjust how finely your chat gets split into notes"
 
 const DETAIL_SLIDER_SEGMENT_COUNT = 12
 
@@ -85,44 +88,49 @@ export function DetailSlider({ value, onChange, disabled = false, readOnly = fal
     }
   }, [syncTrackMetrics])
 
+  const sliderTooltip = readOnly ? null : DETAIL_SLIDER_TOOLTIP
+
   return (
-    <div
-      className={`detail-slider${readOnly ? " detail-slider-readonly" : ""}`}
-      title={readOnly ? undefined : "Adjust how finely your chat gets split into notes"}
-    >
-      <span className="detail-slider-label detail-slider-label--broad">Broad</span>
-      <div className="detail-slider-track-wrap" ref={trackWrapRef}>
-        <div className="detail-slider-segments" ref={segmentsRef} aria-hidden="true">
-          {Array.from({ length: DETAIL_SLIDER_SEGMENT_COUNT }, (_, index) => {
-            const progress = index === 0 ? 0 : (index - 1) / (DETAIL_SLIDER_SEGMENT_COUNT - 1)
-            return (
-              <span
-                key={index}
-                className="detail-slider-segment"
-                style={
-                  index === 0
-                    ? undefined
-                    : {
-                        marginLeft: `calc(var(--detail-slider-dash-gap-broad) - ${progress} * (var(--detail-slider-dash-gap-broad) - var(--detail-slider-dash-gap-granular)))`,
-                      }
-                }
-              />
-            )
-          })}
+    <div className={`detail-slider${readOnly ? " detail-slider-readonly" : ""}`}>
+      <Tooltip label={sliderTooltip} className="ui-tooltip-label">
+        <span className="detail-slider-label detail-slider-label--broad">Broad</span>
+      </Tooltip>
+      <Tooltip label={sliderTooltip} className="ui-tooltip-track">
+        <div className="detail-slider-track-wrap" ref={trackWrapRef}>
+          <div className="detail-slider-segments" ref={segmentsRef} aria-hidden="true">
+            {Array.from({ length: DETAIL_SLIDER_SEGMENT_COUNT }, (_, index) => {
+              const progress = index === 0 ? 0 : (index - 1) / (DETAIL_SLIDER_SEGMENT_COUNT - 1)
+              return (
+                <span
+                  key={index}
+                  className="detail-slider-segment"
+                  style={
+                    index === 0
+                      ? undefined
+                      : {
+                          marginLeft: `calc(var(--detail-slider-dash-gap-broad) - ${progress} * (var(--detail-slider-dash-gap-broad) - var(--detail-slider-dash-gap-granular)))`,
+                        }
+                  }
+                />
+              )
+            })}
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={value}
+            onChange={readOnly ? undefined : (e) => onChange?.(Number(e.target.value))}
+            className="detail-slider-input"
+            disabled={disabled || readOnly}
+            aria-label={readOnly ? `Detail level: ${value}` : "Note detail level"}
+            tabIndex={readOnly ? -1 : 0}
+          />
         </div>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={value}
-          onChange={readOnly ? undefined : (e) => onChange?.(Number(e.target.value))}
-          className="detail-slider-input"
-          disabled={disabled || readOnly}
-          aria-label={readOnly ? `Detail level: ${value}` : "Note detail level"}
-          tabIndex={readOnly ? -1 : 0}
-        />
-      </div>
-      <span className="detail-slider-label detail-slider-label--granular">Granular</span>
+      </Tooltip>
+      <Tooltip label={sliderTooltip} className="ui-tooltip-label">
+        <span className="detail-slider-label detail-slider-label--granular">Granular</span>
+      </Tooltip>
     </div>
   )
 }
@@ -162,18 +170,19 @@ export function SplitModeMenu({ mode, customKeywords, onModeChange, onCustomKeyw
 
   return (
     <div className="split-mode-menu" ref={containerRef}>
-      <button
-        className={`split-mode-trigger${open ? " split-mode-trigger-open" : ""}`}
-        type="button"
-        onClick={() => setOpen(prev => !prev)}
-        disabled={disabled}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        aria-label="Choose how Prism reads your chat"
-        title="Choose how Prism reads your chat"
-      >
-        <HamburgerIcon />
-      </button>
+      <Tooltip label="Choose how Prism reads your chat">
+        <button
+          className={`split-mode-trigger${open ? " split-mode-trigger-open" : ""}`}
+          type="button"
+          onClick={() => setOpen(prev => !prev)}
+          disabled={disabled}
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          aria-label="Choose how Prism reads your chat"
+        >
+          <HamburgerIcon />
+        </button>
+      </Tooltip>
 
       {open && (
         <div className="split-mode-dropdown" role="listbox" aria-label="Split mode">

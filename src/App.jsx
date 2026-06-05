@@ -2612,6 +2612,7 @@ function formatFetchChatDebug(debug) {
   const geminiPageExtraction = debug.geminiPageExtraction
   const geminiBrowserExtraction = debug.geminiBrowserExtraction
   const metaPageExtraction = debug.metaPageExtraction
+  const metaShare = debug.metaShare
   const metaBrowserExtraction = debug.metaBrowserExtraction
   const perplexityReaderExtraction = debug.perplexityReaderExtraction
   const perplexityBrowserExtraction = debug.perplexityBrowserExtraction
@@ -2659,10 +2660,18 @@ function formatFetchChatDebug(debug) {
     details.push(`Meta candidate nodes: ${metaPageExtraction.candidateNodeCount}`)
     details.push(`Meta messages: ${metaPageExtraction.messageCount}`)
   }
+  if (metaShare) {
+    if (metaShare.detail) details.push(metaShare.detail)
+    if (metaShare.shareEndpointStatus) details.push(`Meta share page: ${metaShare.shareEndpointStatus}`)
+    if (metaShare.hasConversationSnapshot !== undefined) details.push(`Meta snapshot embedded: ${metaShare.hasConversationSnapshot}`)
+    if (metaShare.messageCount !== undefined) details.push(`Meta messages: ${metaShare.messageCount}`)
+  }
   if (metaBrowserExtraction) {
     if (metaBrowserExtraction.finalUrl) details.push(`Browser final URL: ${metaBrowserExtraction.finalUrl}`)
     if (metaBrowserExtraction.pageUnavailable) details.push("Meta page unavailable")
-    details.push(`Browser candidates: ${metaBrowserExtraction.browserCandidateNodeCount}`)
+    if (metaBrowserExtraction.hasConversationSnapshot !== undefined) {
+      details.push(`Browser snapshot embedded: ${metaBrowserExtraction.hasConversationSnapshot}`)
+    }
     details.push(`Browser messages: ${metaBrowserExtraction.browserMessageCount}`)
   }
   if (perplexityReaderExtraction) {

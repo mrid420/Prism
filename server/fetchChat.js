@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio'
+import https from 'node:https'
 import process from 'node:process'
 import { readJsonBody } from '../api/lib/localApi.js'
 
@@ -126,9 +127,17 @@ function cleanGeminiText(text) {
 const SPEAKER_LABEL_PATTERN = 'Human|User|You|Claude|ChatGPT|Gemini|Meta AI|Perplexity|Grok|DeepSeek|Kimi AI|Kimi|Assistant|AI'
 
 function normalizeSpeakerBoundaries(text) {
-  return normalizeText(text)
+  const protectedText = normalizeText(text)
+    .replace(/Meta AI\s*:/g, '<<META_AI_LABEL>>:')
+    .replace(/Kimi AI\s*:/g, '<<KIMI_AI_LABEL>>:')
+
+  const normalized = protectedText
     .replace(new RegExp(`(^|\\n)\\s*(${SPEAKER_LABEL_PATTERN})\\s*:`, 'g'), '$1$2:')
     .replace(new RegExp(`([^\\n])\\s+((?:${SPEAKER_LABEL_PATTERN})\\s*:)`, 'g'), '$1\n$2')
+
+  return normalized
+    .replace(/<<META_AI_LABEL>>:/g, 'Meta AI:')
+    .replace(/<<KIMI_AI_LABEL>>:/g, 'Kimi AI:')
 }
 
 function isConversationDateSeparator(text) {
@@ -589,6 +598,190 @@ async function extractGeminiMessagesWithBrowser(url) {
   }
 }
 
+function decodeMetaRscHtml(html) {
+  const chunks = [...String(html || '').matchAll(/self\.__next_f\.push\(\[1,"([\s\S]*?)"\]\)/g)].map(match => match[1])
+  return chunks.map(chunk => chunk
+    .replace(/\\n/g, '\n')
+    .replace(/\\"/g, '"')
+    .replace(/\\u0026/g, '&')
+    .replace(/\\'/g, "'")
+    .replace(/\\t/g, '\t')
+  ).join('\n')
+}
+
+function buildMetaRscStringTable(text) {
+  const table = new Map()
+  const pattern = /\n(\d+):T\d+,([\s\S]*?)(?=\n\d+:|$)/g
+  let match
+
+  while ((match = pattern.exec(text)) !== null) {
+    table.set(match[1], match[2].trim())
+  }
+
+  return table
+}
+
+function resolveMetaRscValue(value, table) {
+  const raw = String(value || '').trim()
+  const reference = raw.match(/^\$(\d+)$/)
+  if (reference) return table.get(reference[1]) || ''
+  return raw
+}
+
+function extractMetaRawQuotedValue(body, startIndex) {
+  if (startIndex < 0) return ''
+
+  let index = startIndex
+  let value = ''
+
+  while (index < body.length) {
+    const char = body[index]
+    if (char === '"') break
+
+    if (char === '\\') {
+      const next = body[index + 1]
+      if (next === 'n') {
+        value += '\n'
+        index += 2
+        continue
+      }
+      if (next === 't') {
+        value += '\t'
+        index += 2
+        continue
+      }
+      if (next === '"') {
+        value += '"'
+        index += 2
+        continue
+      }
+      if (next === '\\') {
+        value += '\\'
+        index += 2
+        continue
+      }
+      if (next === '\n' || next === undefined) {
+        index += 1
+        continue
+      }
+      value += next || ''
+      index += 2
+      continue
+    }
+
+    value += char
+    index += 1
+  }
+
+  return value
+}
+
+function extractMetaQuotedField(body, field) {
+  const marker = `"${field}":"`
+  const start = body.indexOf(marker)
+  if (start < 0) return ''
+  return extractMetaRawQuotedValue(body, start + marker.length)
+}
+
+function cleanMetaMessageText(text) {
+  return normalizeText(String(text || '')
+    .replace(/\\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\\"/g, '"')
+    .replace(/\\t/g, '\t'))
+}
+
+function extractMetaMessagesFromHtml(html) {
+  const text = decodeMetaRscHtml(html)
+  if (!text.includes('fetch__XABConversationSnapshot')) return []
+
+  const table = buildMetaRscStringTable(text)
+  const snapshotIndex = text.indexOf('fetch__XABConversationSnapshot')
+  const region = text.slice(snapshotIndex, snapshotIndex + 50000)
+  const nodePattern = /\{"node":\{"id":"[^"]+","__typename":"(UserMessage|AssistantMessage)"([\s\S]*?)\},"cursor"/g
+  const messages = []
+
+  for (const match of region.matchAll(nodePattern)) {
+    const type = match[1]
+    const body = match[2]
+
+    if (type === 'UserMessage') {
+      const content = cleanMetaMessageText(resolveMetaRscValue(
+        extractMetaQuotedField(body, 'userContent') || extractMetaQuotedField(body, 'content'),
+        table,
+      ))
+      if (content) messages.push(`User: ${content}`)
+      continue
+    }
+
+    let content = cleanMetaMessageText(resolveMetaRscValue(extractMetaQuotedField(body, 'content'), table))
+    if (!content) {
+      const markdownMarker = 'GenAIMarkdownTextUXPrimitive","text":"'
+      const markdownStart = body.indexOf(markdownMarker)
+      if (markdownStart >= 0) {
+        content = cleanMetaMessageText(resolveMetaRscValue(
+          extractMetaRawQuotedValue(body, markdownStart + markdownMarker.length),
+          table,
+        ))
+      }
+    }
+
+    if (content) messages.push(`Meta AI: ${content}`)
+  }
+
+  return uniqueMessages(messages)
+}
+
+function getMetaUrlInfo(url) {
+  try {
+    const parsedUrl = new URL(url)
+    const shareMatch = parsedUrl.pathname.match(/\/share\/(?:c\/)?([^/?#]+)/)
+    return {
+      shareId: shareMatch?.[1] || '',
+      host: parsedUrl.hostname.replace(/^www\./, ''),
+    }
+  } catch {
+    const shareMatch = String(url).match(/meta\.ai\/share\/(?:c\/)?([^/?#]+)/i)
+    return {
+      shareId: shareMatch?.[1] || '',
+      host: 'meta.ai',
+    }
+  }
+}
+
+async function fetchMetaShareSnapshot(url) {
+  const { shareId } = getMetaUrlInfo(url)
+
+  if (!shareId) {
+    return {
+      messages: [],
+      debug: {
+        urlType: 'unsupported-meta-url',
+        detail: 'Expected a public Meta AI share URL like https://www.meta.ai/share/c/{id}.',
+      },
+    }
+  }
+
+  const response = await fetchHtmlWithNodeHttps(url, chatGptBrowserHeaders())
+  const html = response.body || ''
+  const pageUnavailable = /This page is unavailable|link may be broken|privacy settings may have changed/i.test(html)
+  const messages = extractMetaMessagesFromHtml(html)
+
+  return {
+    messages,
+    debug: {
+      urlType: 'share',
+      shareId,
+      shareEndpointStatus: response.status,
+      shareEndpointContentType: response.contentType,
+      htmlLength: html.length,
+      hasConversationSnapshot: html.includes('fetch__XABConversationSnapshot'),
+      pageUnavailable,
+      messageCount: messages.length,
+    },
+  }
+}
+
 async function extractMetaMessagesWithBrowser(url) {
   const browser = await launchPuppeteerBrowser()
 
@@ -603,68 +796,19 @@ async function extractMetaMessagesWithBrowser(url) {
       { timeout: 20000 }
     ).catch(() => null)
 
-    const result = await page.evaluate(() => {
-      const clean = text => String(text || '')
-        .replace(/\bNew chat\b/gi, '')
-        .replace(/\bCreate\b/gi, '')
-        .replace(/\bLog in\b/gi, '')
-        .replace(/\bSign up\b/gi, '')
-        .replace(/\bGo home\b/gi, '')
-        .replace(/\bRefresh\b/gi, '')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim()
-
-      const pageUnavailable = /This page is unavailable|link may be broken|privacy settings may have changed/i.test(document.body?.innerText || '')
-      const selectors = [
-        '[data-testid*="message"]',
-        '[data-testid*="prompt"]',
-        '[data-testid*="response"]',
-        '[class*="message"]',
-        '[class*="prompt"]',
-        '[class*="response"]',
-        '[role="article"]',
-      ].join(',')
-
-      const nodes = [...document.querySelectorAll(selectors)]
-      const seen = new Set()
-      const messages = []
-
-      for (const node of nodes) {
-        if ([...node.querySelectorAll(selectors)].some(child => child !== node)) continue
-        const hint = `${node.getAttribute('data-testid') || ''} ${node.getAttribute('aria-label') || ''} ${String(node.className || '')}`.toLowerCase()
-        const text = clean(node.innerText || node.textContent)
-        if (!text || text.length < 2) continue
-        if (/This page is unavailable|link may be broken|privacy settings may have changed/i.test(text)) continue
-
-        const role = hint.includes('user') || hint.includes('prompt') || hint.includes('human') ? 'User' : 'Meta AI'
-        const key = `${role}:${text.slice(0, 500)}`
-        if (!seen.has(key)) {
-          seen.add(key)
-          messages.push(`${role}: ${text}`)
-        }
-      }
-
-      return {
-        finalUrl: location.href,
-        title: document.title,
-        pageUnavailable,
-        bodyLength: document.body?.innerText?.length || 0,
-        candidateNodeCount: nodes.length,
-        messageCount: messages.length,
-        messages,
-      }
-    })
+    const html = await page.content()
+    const messages = extractMetaMessagesFromHtml(html)
+    const pageUnavailable = /This page is unavailable|link may be broken|privacy settings may have changed/i.test(html)
 
     return {
-      messages: uniqueMessages(result.messages || []),
+      messages,
       debug: {
-        finalUrl: result.finalUrl,
+        finalUrl: page.url(),
         navigationTimeout: /timeout/i.test(navigationError?.message || ''),
-        title: result.title,
-        pageUnavailable: result.pageUnavailable,
-        browserCandidateNodeCount: result.candidateNodeCount,
-        browserMessageCount: result.messageCount,
-        browserBodyLength: result.bodyLength,
+        pageUnavailable,
+        hasConversationSnapshot: html.includes('fetch__XABConversationSnapshot'),
+        browserMessageCount: messages.length,
+        browserBodyLength: html.length,
       },
     }
   } finally {
@@ -1320,6 +1464,54 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 30000) {
   }
 }
 
+function fetchHtmlWithNodeHttps(url, headers = {}, timeoutMs = 30000) {
+  return new Promise((resolve, reject) => {
+    const parsedUrl = new URL(url)
+    const request = https.get({
+      protocol: parsedUrl.protocol,
+      hostname: parsedUrl.hostname,
+      port: parsedUrl.port || undefined,
+      path: `${parsedUrl.pathname}${parsedUrl.search}`,
+      headers: {
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Accept-Encoding': 'identity',
+        Connection: 'close',
+        ...headers,
+      },
+      timeout: timeoutMs,
+    }, (response) => {
+      const { statusCode = 0, headers: responseHeaders } = response
+      const location = responseHeaders.location
+
+      if ([301, 302, 303, 307, 308].includes(statusCode) && location) {
+        response.resume()
+        const nextUrl = new URL(location, url).toString()
+        fetchHtmlWithNodeHttps(nextUrl, headers, timeoutMs).then(resolve).catch(reject)
+        return
+      }
+
+      let body = ''
+      response.setEncoding('utf8')
+      response.on('data', chunk => { body += chunk })
+      response.on('end', () => {
+        resolve({
+          status: statusCode,
+          contentType: responseHeaders['content-type'] || '',
+          body,
+          finalUrl: url,
+        })
+      })
+    })
+
+    request.on('timeout', () => {
+      request.destroy()
+      reject(new Error(`Meta AI request timed out after ${timeoutMs}ms`))
+    })
+    request.on('error', reject)
+  })
+}
+
 async function fetchChatGptShareJson(url) {
   const { shareId, privateConversationId } = getChatGptUrlInfo(url)
 
@@ -1802,14 +1994,23 @@ export default async function handler(req, res) {
     }
 
     if (isMeta) {
-      const { messages: browserMessages, debug: browserDebug } = await extractMetaMessagesWithBrowser(url)
-      if (browserMessages.length > 0) {
-        return res.status(200).json({ transcript: transcriptFromMessages(browserMessages) })
+      const { messages: snapshotMessages, debug: snapshotDebug } = await fetchMetaShareSnapshot(url)
+      debug = { ...debug, metaShare: snapshotDebug }
+      if (snapshotMessages.length > 0) {
+        return res.status(200).json({ transcript: transcriptFromMessages(snapshotMessages) })
+      }
+
+      if (!shouldUseServerlessChromium()) {
+        const { messages: browserMessages, debug: browserDebug } = await extractMetaMessagesWithBrowser(url)
+        debug = { ...debug, metaBrowserExtraction: browserDebug }
+        if (browserMessages.length > 0) {
+          return res.status(200).json({ transcript: transcriptFromMessages(browserMessages) })
+        }
       }
 
       return res.status(400).json({
         error: 'Could not extract messages from this Meta AI link. The conversation may be private, deleted, or unavailable. Try pasting the transcript directly instead.',
-        debug: { metaBrowserExtraction: browserDebug },
+        debug,
       })
     }
 
