@@ -2664,6 +2664,7 @@ function formatFetchChatDebug(debug) {
     if (metaShare.detail) details.push(metaShare.detail)
     if (metaShare.shareEndpointStatus) details.push(`Meta share page: ${metaShare.shareEndpointStatus}`)
     if (metaShare.hasConversationSnapshot !== undefined) details.push(`Meta snapshot embedded: ${metaShare.hasConversationSnapshot}`)
+    if (metaShare.snapshotPopulated !== undefined) details.push(`Meta snapshot populated: ${metaShare.snapshotPopulated}`)
     if (metaShare.messageCount !== undefined) details.push(`Meta messages: ${metaShare.messageCount}`)
   }
   if (metaBrowserExtraction) {
@@ -2671,6 +2672,9 @@ function formatFetchChatDebug(debug) {
     if (metaBrowserExtraction.pageUnavailable) details.push("Meta page unavailable")
     if (metaBrowserExtraction.hasConversationSnapshot !== undefined) {
       details.push(`Browser snapshot embedded: ${metaBrowserExtraction.hasConversationSnapshot}`)
+    }
+    if (metaBrowserExtraction.snapshotPopulated !== undefined) {
+      details.push(`Browser snapshot populated: ${metaBrowserExtraction.snapshotPopulated}`)
     }
     details.push(`Browser messages: ${metaBrowserExtraction.browserMessageCount}`)
   }

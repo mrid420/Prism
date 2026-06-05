@@ -609,16 +609,83 @@ function decodeMetaRscHtml(html) {
   ).join('\n')
 }
 
+function unescapeMetaHtmlText(html) {
+  return String(html || '')
+    .replace(/\\n/g, '\n')
+    .replace(/\\"/g, '"')
+    .replace(/\\u0026/g, '&')
+    .replace(/\\'/g, "'")
+    .replace(/\\t/g, '\t')
+}
+
 function buildMetaRscStringTable(text) {
   const table = new Map()
-  const pattern = /\n(\d+):T\d+,([\s\S]*?)(?=\n\d+:|$)/g
-  let match
+  const matches = [...String(text || '').matchAll(/(\d+):T\d+,/g)]
 
-  while ((match = pattern.exec(text)) !== null) {
-    table.set(match[1], match[2].trim())
+  for (let index = 0; index < matches.length; index += 1) {
+    const key = matches[index][1]
+    const start = matches[index].index + matches[index][0].length
+    const end = index + 1 < matches.length ? matches[index + 1].index : text.length
+    table.set(key, text.slice(start, end).trim())
   }
 
   return table
+}
+
+function metaSnapshotLooksPopulated(text) {
+  return /fetch__XABConversationSnapshot[^}]*"messages"/.test(text) &&
+    !/fetch__XABConversationSnapshot":null/.test(text) &&
+    !/fetch__XABConversationSnapshot\\":null/.test(text)
+}
+
+function extractMetaMessageContent(body, type, table) {
+  if (type === 'UserMessage') {
+    return cleanMetaMessageText(resolveMetaRscValue(
+      extractMetaQuotedField(body, 'userContent') || extractMetaQuotedField(body, 'content'),
+      table,
+    ))
+  }
+
+  let content = cleanMetaMessageText(resolveMetaRscValue(extractMetaQuotedField(body, 'content'), table))
+  if (!content) {
+    const markdownMarker = 'GenAIMarkdownTextUXPrimitive","text":"'
+    const markdownStart = body.indexOf(markdownMarker)
+    if (markdownStart >= 0) {
+      content = cleanMetaMessageText(resolveMetaRscValue(
+        extractMetaRawQuotedValue(body, markdownStart + markdownMarker.length),
+        table,
+      ))
+    }
+  }
+
+  return content
+}
+
+function extractMetaMessagesFromSnapshotText(text) {
+  if (!text.includes('fetch__XABConversationSnapshot')) return []
+
+  const table = buildMetaRscStringTable(text)
+  const snapshotIndex = text.indexOf('fetch__XABConversationSnapshot')
+  const region = text.slice(snapshotIndex, snapshotIndex + 200000)
+  const nodePatterns = [
+    /\{"node":\{"id":"[^"]+","__typename":"(UserMessage|AssistantMessage)"([\s\S]*?)\},"cursor"/g,
+    /\{"node":\{[^}]*"__typename":"(UserMessage|AssistantMessage)"([\s\S]*?)\},"cursor"/g,
+    /\{"node":\{"id":"[^"]+","__typename":"(UserMessage|AssistantMessage)"([\s\S]*?)\}\}(?=,\{"node")/g,
+  ]
+  const messages = []
+
+  for (const nodePattern of nodePatterns) {
+    for (const match of region.matchAll(nodePattern)) {
+      const type = match[1]
+      const body = match[2]
+      const content = extractMetaMessageContent(body, type, table)
+      if (!content) continue
+      messages.push(type === 'UserMessage' ? `User: ${content}` : `Meta AI: ${content}`)
+    }
+    if (messages.length > 0) break
+  }
+
+  return uniqueMessages(messages)
 }
 
 function resolveMetaRscValue(value, table) {
@@ -692,41 +759,47 @@ function cleanMetaMessageText(text) {
 }
 
 function extractMetaMessagesFromHtml(html) {
-  const text = decodeMetaRscHtml(html)
-  if (!text.includes('fetch__XABConversationSnapshot')) return []
+  const sources = [
+    decodeMetaRscHtml(html),
+    unescapeMetaHtmlText(html),
+    String(html || ''),
+  ]
+  let best = []
 
-  const table = buildMetaRscStringTable(text)
-  const snapshotIndex = text.indexOf('fetch__XABConversationSnapshot')
-  const region = text.slice(snapshotIndex, snapshotIndex + 50000)
-  const nodePattern = /\{"node":\{"id":"[^"]+","__typename":"(UserMessage|AssistantMessage)"([\s\S]*?)\},"cursor"/g
+  for (const source of sources) {
+    const messages = extractMetaMessagesFromSnapshotText(source)
+    if (messages.length > best.length) best = messages
+  }
+
+  return best
+}
+
+function extractMetaMessagesFromVisibleText(text) {
+  const cleaned = normalizeText(String(text || ''))
+    .replace(/\b(New chat|Log in|Sign up|Meta AI|Share|Copy link|Report)\b/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+
+  if (!cleaned || cleaned.length < 40) return []
+
+  const blocks = cleaned.split(/\n{2,}/).map(block => block.trim()).filter(Boolean)
+  if (blocks.length < 2) return []
+
   const messages = []
+  let expectUser = true
 
-  for (const match of region.matchAll(nodePattern)) {
-    const type = match[1]
-    const body = match[2]
-
-    if (type === 'UserMessage') {
-      const content = cleanMetaMessageText(resolveMetaRscValue(
-        extractMetaQuotedField(body, 'userContent') || extractMetaQuotedField(body, 'content'),
-        table,
-      ))
-      if (content) messages.push(`User: ${content}`)
+  for (const block of blocks) {
+    if (/^(today|yesterday)$/i.test(block) || /^(monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i.test(block)) {
       continue
     }
 
-    let content = cleanMetaMessageText(resolveMetaRscValue(extractMetaQuotedField(body, 'content'), table))
-    if (!content) {
-      const markdownMarker = 'GenAIMarkdownTextUXPrimitive","text":"'
-      const markdownStart = body.indexOf(markdownMarker)
-      if (markdownStart >= 0) {
-        content = cleanMetaMessageText(resolveMetaRscValue(
-          extractMetaRawQuotedValue(body, markdownStart + markdownMarker.length),
-          table,
-        ))
-      }
+    if (expectUser) {
+      messages.push(`User: ${block}`)
+      expectUser = false
+    } else {
+      messages.push(`Meta AI: ${block}`)
+      expectUser = true
     }
-
-    if (content) messages.push(`Meta AI: ${content}`)
   }
 
   return uniqueMessages(messages)
@@ -764,8 +837,11 @@ async function fetchMetaShareSnapshot(url) {
 
   const response = await fetchHtmlWithNodeHttps(url, chatGptBrowserHeaders())
   const html = response.body || ''
+  const decodedText = decodeMetaRscHtml(html)
   const pageUnavailable = /This page is unavailable|link may be broken|privacy settings may have changed/i.test(html)
   const messages = extractMetaMessagesFromHtml(html)
+  const snapshotPresent = html.includes('fetch__XABConversationSnapshot')
+  const snapshotPopulated = metaSnapshotLooksPopulated(decodedText) || metaSnapshotLooksPopulated(unescapeMetaHtmlText(html))
 
   return {
     messages,
@@ -775,7 +851,8 @@ async function fetchMetaShareSnapshot(url) {
       shareEndpointStatus: response.status,
       shareEndpointContentType: response.contentType,
       htmlLength: html.length,
-      hasConversationSnapshot: html.includes('fetch__XABConversationSnapshot'),
+      hasConversationSnapshot: snapshotPresent,
+      snapshotPopulated,
       pageUnavailable,
       messageCount: messages.length,
     },
@@ -784,11 +861,26 @@ async function fetchMetaShareSnapshot(url) {
 
 async function extractMetaMessagesWithBrowser(url) {
   const browser = await launchPuppeteerBrowser()
+  const networkPayloads = []
 
   try {
     const page = await browser.newPage()
     await page.setUserAgent(chatGptBrowserHeaders()['User-Agent'])
-    const navigationError = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 })
+    page.on('response', async (response) => {
+      const responseUrl = response.url()
+      if (!responseUrl.includes('meta.ai')) return
+
+      try {
+        const text = await response.text()
+        if (text.includes('fetch__XABConversationSnapshot') || text.includes('UserMessage') || text.includes('AssistantMessage')) {
+          networkPayloads.push(text)
+        }
+      } catch {
+        // Ignore unreadable network payloads.
+      }
+    })
+
+    const navigationError = await page.goto(url, { waitUntil: 'networkidle2', timeout: 45000 })
       .then(() => null)
       .catch(error => error)
     await page.waitForFunction(
@@ -797,8 +889,15 @@ async function extractMetaMessagesWithBrowser(url) {
     ).catch(() => null)
 
     const html = await page.content()
-    const messages = extractMetaMessagesFromHtml(html)
+    const visibleText = await page.evaluate(() => document.body?.innerText || '').catch(() => '')
+    const htmlMessages = extractMetaMessagesFromHtml(html)
+    const networkMessages = uniqueMessages(networkPayloads.flatMap(payload => extractMetaMessagesFromHtml(payload)))
+    const visibleMessages = extractMetaMessagesFromVisibleText(visibleText)
+    const messages = htmlMessages.length >= networkMessages.length
+      ? (htmlMessages.length >= visibleMessages.length ? htmlMessages : visibleMessages)
+      : (networkMessages.length >= visibleMessages.length ? networkMessages : visibleMessages)
     const pageUnavailable = /This page is unavailable|link may be broken|privacy settings may have changed/i.test(html)
+    const decodedText = decodeMetaRscHtml(html)
 
     return {
       messages,
@@ -807,7 +906,12 @@ async function extractMetaMessagesWithBrowser(url) {
         navigationTimeout: /timeout/i.test(navigationError?.message || ''),
         pageUnavailable,
         hasConversationSnapshot: html.includes('fetch__XABConversationSnapshot'),
+        snapshotPopulated: metaSnapshotLooksPopulated(decodedText) || metaSnapshotLooksPopulated(unescapeMetaHtmlText(html)),
         browserMessageCount: messages.length,
+        browserHtmlMessageCount: htmlMessages.length,
+        browserNetworkMessageCount: networkMessages.length,
+        browserVisibleMessageCount: visibleMessages.length,
+        browserNetworkPayloadCount: networkPayloads.length,
         browserBodyLength: html.length,
       },
     }
@@ -2000,16 +2104,32 @@ export default async function handler(req, res) {
         return res.status(200).json({ transcript: transcriptFromMessages(snapshotMessages) })
       }
 
-      if (!shouldUseServerlessChromium()) {
-        const { messages: browserMessages, debug: browserDebug } = await extractMetaMessagesWithBrowser(url)
-        debug = { ...debug, metaBrowserExtraction: browserDebug }
-        if (browserMessages.length > 0) {
-          return res.status(200).json({ transcript: transcriptFromMessages(browserMessages) })
+      let browserMessages = []
+      let browserDebug = null
+      try {
+        const browserResult = await extractMetaMessagesWithBrowser(url)
+        browserMessages = browserResult.messages
+        browserDebug = browserResult.debug
+      } catch (browserError) {
+        browserDebug = {
+          browserLaunchFailed: true,
+          browserError: browserError?.message || String(browserError),
         }
       }
 
+      debug = { ...debug, metaBrowserExtraction: browserDebug }
+      if (browserMessages.length > 0) {
+        return res.status(200).json({ transcript: transcriptFromMessages(browserMessages) })
+      }
+
+      const snapshotPresent = snapshotDebug?.hasConversationSnapshot || browserDebug?.hasConversationSnapshot
+      const snapshotPopulated = snapshotDebug?.snapshotPopulated || browserDebug?.snapshotPopulated
+      const error = snapshotPresent && !snapshotPopulated
+        ? 'Meta AI returned an empty share snapshot for this link. The conversation may be private, deleted, or no longer shared. Try pasting the transcript directly instead.'
+        : 'Could not extract messages from this Meta AI link. The conversation may be private, deleted, or unavailable. Try pasting the transcript directly instead.'
+
       return res.status(400).json({
-        error: 'Could not extract messages from this Meta AI link. The conversation may be private, deleted, or unavailable. Try pasting the transcript directly instead.',
+        error,
         debug,
       })
     }
