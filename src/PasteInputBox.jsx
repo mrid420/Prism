@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import infoIcon from "../assets/info_icon.svg"
 import { ChatLinkAttachments, MAX_LINK_ATTACHMENTS } from "./ChatLinkCard.jsx"
 import { getUrlHost, isUrl } from "./lib/platformFromUrl.js"
+import GettingStartedModal from "./GettingStartedModal.jsx"
 import { DetailSlider, SplitModeMenu, CopyIcon, getSplitButtonLabel } from "./pasteInputUi.jsx"
 
 export const CHAT_UPLOAD_ACCEPT = ".txt,.rtf,.docx,.sdoc,.json,.md,.doc"
@@ -47,6 +48,7 @@ export default function PasteInputBox({
   const [input, setInput] = useState(initialInput)
   const [pendingSourceAttachments, setPendingSourceAttachments] = useState([])
   const [copiedPasteChat, setCopiedPasteChat] = useState(false)
+  const [gettingStartedOpen, setGettingStartedOpen] = useState(false)
   const fileInputRef = useRef(null)
 
   useEffect(() => {
@@ -159,15 +161,22 @@ export default function PasteInputBox({
         className={`input-header ${pasteBoxCollapsed ? "input-header-expandable" : ""}`}
         onClick={pasteBoxCollapsed ? onExpand : undefined}
       >
-        <span
-          className={`input-label${inputHeaderLabel ? "" : " input-label-icon-wrap"}`}
-          title={inputHeaderLabel ? undefined : inputPlaceholder}
-          aria-label={inputHeaderLabel ?? "Paste box instructions"}
-        >
-          {inputHeaderLabel ?? (
+        {inputHeaderLabel ? (
+          <span className="input-label">{inputHeaderLabel}</span>
+        ) : (
+          <button
+            className="input-info-button"
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              setGettingStartedOpen(true)
+            }}
+            aria-label="Getting started guide"
+            title="Getting started guide"
+          >
             <img className="input-label-icon" src={infoIcon} alt="" />
-          )}
-        </span>
+          </button>
+        )}
         <div className="input-header-actions">
           {activeImportedLinkUrl && (
             <span className="input-link-badge">Original link attached</span>
@@ -271,8 +280,8 @@ export default function PasteInputBox({
                 onAnimationEnd={onUploadBtnAnimationEnd}
                 disabled={loading}
                 type="button"
-                aria-label="Upload chat file"
-                title="Upload chat file"
+                aria-label="Import a saved conversation"
+                title="Import a saved conversation"
               >
                 <span aria-hidden="true">+</span>
               </button>
@@ -308,6 +317,9 @@ export default function PasteInputBox({
             </div>
           </div>
         </>
+      )}
+      {gettingStartedOpen && (
+        <GettingStartedModal onClose={() => setGettingStartedOpen(false)} />
       )}
     </div>
   )

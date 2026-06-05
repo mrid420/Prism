@@ -86,7 +86,10 @@ export function DetailSlider({ value, onChange, disabled = false, readOnly = fal
   }, [syncTrackMetrics])
 
   return (
-    <div className={`detail-slider${readOnly ? " detail-slider-readonly" : ""}`}>
+    <div
+      className={`detail-slider${readOnly ? " detail-slider-readonly" : ""}`}
+      title={readOnly ? undefined : "Adjust how finely your chat gets split into notes"}
+    >
       <span className="detail-slider-label detail-slider-label--broad">Broad</span>
       <div className="detail-slider-track-wrap" ref={trackWrapRef}>
         <div className="detail-slider-segments" ref={segmentsRef} aria-hidden="true">
@@ -166,8 +169,8 @@ export function SplitModeMenu({ mode, customKeywords, onModeChange, onCustomKeyw
         disabled={disabled}
         aria-expanded={open}
         aria-haspopup="listbox"
-        aria-label={`Split mode: ${activeMode.label}`}
-        title={`Split mode: ${activeMode.label}`}
+        aria-label="Choose how Prism reads your chat"
+        title="Choose how Prism reads your chat"
       >
         <HamburgerIcon />
       </button>

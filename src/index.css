@@ -1401,12 +1401,30 @@ body.history-panel-resizing {
   letter-spacing: normal;
 }
 
+.input-info-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: opacity 0.2s;
+}
+
+.input-info-button:hover .input-label-icon {
+  opacity: 0.62;
+}
+
 .input-label-icon {
   display: block;
   width: 18px;
   height: 18px;
   opacity: 0.42;
   filter: invert(1);
+  transition: opacity 0.2s;
 }
 
 .input-link-badge {
@@ -3318,6 +3336,40 @@ body.history-panel-resizing {
   justify-content: flex-end;
   padding: 12px 20px;
   border-top: 1px solid rgba(255,255,255,0.06);
+}
+
+.getting-started-modal {
+  max-width: 520px;
+}
+
+.getting-started-body {
+  gap: 0;
+  padding: 0;
+}
+
+.getting-started-section {
+  padding: 20px;
+}
+
+.getting-started-section + .getting-started-section {
+  border-top: 1px solid rgba(255,255,255,0.06);
+}
+
+.getting-started-section-heading {
+  margin: 0 0 10px;
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: rgba(255,255,255,0.35);
+}
+
+.getting-started-section-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: rgba(255,255,255,0.48);
 }
 
 .notion-export-modal {
