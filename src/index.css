@@ -2314,11 +2314,13 @@ body.history-panel-resizing {
   box-sizing: border-box;
   border-radius: var(--input-box-radius);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background:
-    var(--input-box-fill-gradient),
-    rgba(255, 255, 255, 0.02);
+  background: linear-gradient(
+    165deg,
+    #121a2c 0%,
+    #0b101c 45%,
+    #0d0d0d 100%
+  );
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(0px);
   transform: scale(var(--split-mode-dropdown-scale));
   transform-origin: bottom right;
 }

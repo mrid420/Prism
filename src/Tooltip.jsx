@@ -1,9 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 
-const TOOLTIP_SHOW_DELAY_MS = 120
+const TOOLTIP_SHOW_DELAY_MS = 500
+const TOOLTIP_DESKTOP_MEDIA_QUERY = "(min-width: 1280px)"
+
+function useTooltipsEnabled() {
+  const [enabled, setEnabled] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(TOOLTIP_DESKTOP_MEDIA_QUERY).matches,
+  )
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia(TOOLTIP_DESKTOP_MEDIA_QUERY)
+    const handleChange = (event) => setEnabled(event.matches)
+    mediaQuery.addEventListener("change", handleChange)
+    return () => mediaQuery.removeEventListener("change", handleChange)
+  }, [])
+
+  return enabled
+}
 
 export default function Tooltip({ label, children, className = "" }) {
+  const tooltipsEnabled = useTooltipsEnabled()
   const wrapperRef = useRef(null)
   const showTimeoutRef = useRef(null)
   const [visible, setVisible] = useState(false)
@@ -47,7 +64,7 @@ export default function Tooltip({ label, children, className = "" }) {
 
   useEffect(() => () => clearTimeout(showTimeoutRef.current), [])
 
-  if (!label) return children
+  if (!label || !tooltipsEnabled) return children
 
   return (
     <>
