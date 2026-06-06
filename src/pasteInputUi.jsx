@@ -48,6 +48,9 @@ export function CopyIcon() {
 
 const DETAIL_SLIDER_MIN = 0
 const DETAIL_SLIDER_MAX = 100
+const DETAIL_SLIDER_SEGMENT_STEP = Math.round(DETAIL_SLIDER_MAX / (DETAIL_SLIDER_SEGMENT_COUNT - 1))
+const DETAIL_SLIDER_LABEL_NUDGE_STEPS = 4
+const DETAIL_SLIDER_LABEL_NUDGE = DETAIL_SLIDER_SEGMENT_STEP * DETAIL_SLIDER_LABEL_NUDGE_STEPS
 
 export function DetailSlider({ value, onChange, disabled = false, readOnly = false }) {
   const segmentsRef = useRef(null)
@@ -55,13 +58,13 @@ export function DetailSlider({ value, onChange, disabled = false, readOnly = fal
 
   const handleBroadClick = useCallback(() => {
     if (readOnly || disabled) return
-    onChange?.(DETAIL_SLIDER_MIN)
-  }, [disabled, onChange, readOnly])
+    onChange?.(Math.max(DETAIL_SLIDER_MIN, value - DETAIL_SLIDER_LABEL_NUDGE))
+  }, [disabled, onChange, readOnly, value])
 
   const handleGranularClick = useCallback(() => {
     if (readOnly || disabled) return
-    onChange?.(DETAIL_SLIDER_MAX)
-  }, [disabled, onChange, readOnly])
+    onChange?.(Math.min(DETAIL_SLIDER_MAX, value + DETAIL_SLIDER_LABEL_NUDGE))
+  }, [disabled, onChange, readOnly, value])
 
   const syncTrackMetrics = useCallback(() => {
     const segments = segmentsRef.current
@@ -111,7 +114,7 @@ export function DetailSlider({ value, onChange, disabled = false, readOnly = fal
           className="detail-slider-label detail-slider-label--broad detail-slider-label-btn"
           onClick={handleBroadClick}
           disabled={disabled || readOnly}
-          aria-label="Set detail level to broad"
+          aria-label="Move detail level toward broad"
         >
           Broad
         </button>
@@ -136,17 +139,19 @@ export function DetailSlider({ value, onChange, disabled = false, readOnly = fal
               )
             })}
           </div>
-          <input
-            type="range"
-            min={DETAIL_SLIDER_MIN}
-            max={DETAIL_SLIDER_MAX}
-            value={value}
-            onChange={readOnly ? undefined : (e) => onChange?.(Number(e.target.value))}
-            className="detail-slider-input"
-            disabled={disabled || readOnly}
-            aria-label={readOnly ? `Detail level: ${value}` : "Note detail level"}
-            tabIndex={readOnly ? -1 : 0}
-          />
+          <div className="detail-slider-input-hit-wrap">
+            <input
+              type="range"
+              min={DETAIL_SLIDER_MIN}
+              max={DETAIL_SLIDER_MAX}
+              value={value}
+              onChange={readOnly ? undefined : (e) => onChange?.(Number(e.target.value))}
+              className="detail-slider-input"
+              disabled={disabled || readOnly}
+              aria-label={readOnly ? `Detail level: ${value}` : "Note detail level"}
+              tabIndex={readOnly ? -1 : 0}
+            />
+          </div>
         </div>
       </Tooltip>
       <Tooltip label={sliderTooltip} className="ui-tooltip-label">
@@ -155,7 +160,7 @@ export function DetailSlider({ value, onChange, disabled = false, readOnly = fal
           className="detail-slider-label detail-slider-label--granular detail-slider-label-btn"
           onClick={handleGranularClick}
           disabled={disabled || readOnly}
-          aria-label="Set detail level to granular"
+          aria-label="Move detail level toward granular"
         >
           Granular
         </button>
