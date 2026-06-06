@@ -190,7 +190,12 @@ function TextAttachmentCardInner({ text, order, timestamp, formattedTimestamp, o
 
 export const TextAttachmentCard = memo(TextAttachmentCardInner)
 
-function FileAttachmentCardInner({ fileName, extension, lineCount, onRemove }) {
+function FileAttachmentCardInner({ fileName, extension, lineCount, order, onRemove, onViewConversation }) {
+  const handleViewConversation = useCallback((event) => {
+    event.stopPropagation()
+    onViewConversation?.()
+  }, [onViewConversation])
+
   return (
     <div className="uploaded-file-card input-file-attachment-card" title={fileName}>
       {onRemove && (
@@ -204,11 +209,27 @@ function FileAttachmentCardInner({ fileName, extension, lineCount, onRemove }) {
           ×
         </button>
       )}
+      <div className="chat-link-topline">
+        <div className="chat-text-icon" aria-hidden="true">{extension || "FILE"}</div>
+        {order !== undefined && <div className="chat-link-order">#{order}</div>}
+      </div>
       <div className="uploaded-file-name">{fileName}</div>
       <div className="uploaded-file-meta">
-        {lineCount} line{lineCount === 1 ? "" : "s"}
+        {lineCount > 0
+          ? `${lineCount} line${lineCount === 1 ? "" : "s"}`
+          : "Uploaded file"}
       </div>
-      <div className="uploaded-file-type">{extension || "FILE"}</div>
+      {onViewConversation && (
+        <button
+          className="chat-link-view"
+          onClick={handleViewConversation}
+          type="button"
+          aria-label="View imported conversation"
+          title="View imported conversation"
+        >
+          View chat
+        </button>
+      )}
     </div>
   )
 }
@@ -252,6 +273,15 @@ function ChatLinkAttachmentsInner({
             host={attachment.host}
             order={attachmentIndex + 1}
             onOpen={() => onOpenLink(attachment.url)}
+            onViewConversation={() => onViewActiveAttachment(attachmentIndex)}
+          />
+        ) : attachment.type === "file" ? (
+          <FileAttachmentCard
+            key={`${attachment.type}-${attachment.fileName}-${attachment.createdAt || attachmentIndex}`}
+            fileName={attachment.fileName}
+            extension={attachment.extension}
+            lineCount={attachment.lineCount}
+            order={attachmentIndex + 1}
             onViewConversation={() => onViewActiveAttachment(attachmentIndex)}
           />
         ) : (

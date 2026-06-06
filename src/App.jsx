@@ -2187,7 +2187,7 @@ function getFileExtension(filename) {
   return filename.split(".").pop()?.toLowerCase() || ""
 }
 
-function parseConversationSourceAttachments(value) {
+function parseConversationSourceAttachments(value, options = {}) {
   if (!value) return []
   const trimmed = String(value).trim()
 
@@ -2213,11 +2213,32 @@ function parseConversationSourceAttachments(value) {
             createdAt: typeof item.createdAt === "string" ? item.createdAt : "",
           }]
         }
+        if (item?.type === "file" && typeof item.fileName === "string" && item.fileName.trim()) {
+          const fileAttachment = {
+            type: "file",
+            fileName: item.fileName.trim(),
+            extension: typeof item.extension === "string" ? item.extension : "",
+            lineCount: typeof item.lineCount === "number" ? item.lineCount : 0,
+            createdAt: typeof item.createdAt === "string" ? item.createdAt : "",
+          }
+          if (typeof item.transcript === "string" && item.transcript.trim()) {
+            fileAttachment.transcript = normalizeImportedText(item.transcript)
+          }
+          return [fileAttachment]
+        }
         return []
       })
     }
   } catch {
     // Older saved conversations store a single raw URL.
+  }
+
+  if (options.sourceType === "file" && trimmed) {
+    return [{
+      type: "file",
+      fileName: trimmed,
+      extension: getFileExtension(trimmed).toUpperCase(),
+    }]
   }
 
   return isUrl(trimmed) ? [{ type: "link", url: trimmed }] : []
@@ -2245,6 +2266,20 @@ function serializeConversationSourceAttachments(attachments) {
         text: normalizeImportedText(item.text),
         createdAt: item.createdAt || "",
       }]
+    }
+
+    if (item?.type === "file" && item.fileName?.trim()) {
+      const fileAttachment = {
+        type: "file",
+        fileName: item.fileName.trim(),
+      }
+      if (item.extension) fileAttachment.extension = item.extension
+      if (item.lineCount) fileAttachment.lineCount = item.lineCount
+      if (item.transcript?.trim()) {
+        fileAttachment.transcript = normalizeImportedText(item.transcript)
+      }
+      if (item.createdAt) fileAttachment.createdAt = item.createdAt
+      return [fileAttachment]
     }
 
     return []
@@ -2278,6 +2313,24 @@ function combineUploadedFileTexts(files) {
     if (!nextText) return combined
     return combined ? prepareContinuedTranscript(combined, nextText).transcript : nextText
   }, "")
+}
+
+function uploadedFilesToSourceAttachments(files, createdAt) {
+  const timestamp = createdAt || new Date().toISOString()
+  return files.map(file => ({
+    type: "file",
+    fileName: file.fileName,
+    extension: file.extension || getFileExtension(file.fileName).toUpperCase(),
+    lineCount: file.lineCount || 0,
+    transcript: normalizeImportedText(file.text || ""),
+    createdAt: timestamp,
+  }))
+}
+
+function resolveConversationSourceType(attachments, fallbackType = "paste") {
+  if (attachments.some(item => item.type === "link")) return "url"
+  if (attachments.length === 1 && attachments[0].type === "file") return "file"
+  return fallbackType
 }
 
 function prepareContinuedTranscript(existingTranscript, nextText) {
@@ -2315,6 +2368,9 @@ function getAttachmentKnownText(attachment) {
     return normalizeImportedText(attachment.text)
   }
   if (attachment?.type === "link" && attachment.transcript) {
+    return normalizeImportedText(attachment.transcript)
+  }
+  if (attachment?.type === "file" && attachment.transcript) {
     return normalizeImportedText(attachment.transcript)
   }
   return ""
@@ -3048,8 +3104,11 @@ export default function App() {
     const existingConversation = continuingConversationId
       ? conversations.find(conversation => conversation.id === continuingConversationId)
       : null
-    const existingNotes = continuingConversationId ? notes : []
-    const existingNoteColors = continuingConversationId ? noteColors : {}
+    const isContinuingSession = Boolean(
+      continuingConversationId || (!user && (transcript.trim() || notes.length > 0)),
+    )
+    const existingNotes = isContinuingSession ? notes : []
+    const existingNoteColors = isContinuingSession ? noteColors : {}
     setLoading(true)
     setError(null)
     setNotes([])
@@ -3067,10 +3126,15 @@ export default function App() {
       const shouldPreserveSessionSource = !user && sessionSourceAttachments.length > 0
       const shouldAppendToSource = shouldPreserveExistingSource || shouldPreserveSessionSource
       const sourceAttachments = shouldPreserveExistingSource
-        ? parseConversationSourceAttachments(existingConversation.source_url)
+        ? parseConversationSourceAttachments(existingConversation.source_url, {
+          sourceType: existingConversation.source_type,
+        })
         : shouldPreserveSessionSource
           ? [...sessionSourceAttachments]
           : []
+      const pendingUploadedFiles = uploadedFileAttachments.length > 0
+        ? uploadedFilesToSourceAttachments(uploadedFileAttachments)
+        : []
       let inputWasUrl = false
 
       if (pendingLinks.length > 0) {
@@ -3156,16 +3220,22 @@ export default function App() {
             transcript: textToRefract,
             createdAt: batchTimestamp,
           })
+        } else if (pendingUploadedFiles.length > 0) {
+          pendingUploadedFiles.forEach(file => {
+            sourceAttachments.push({ ...file, createdAt: batchTimestamp })
+          })
+          if (inputText && hasNewContent && textToRefract) {
+            sourceAttachments.push({ type: "text", text: textToRefract, createdAt: batchTimestamp })
+          }
         } else if (hasNewContent && textToRefract) {
           sourceAttachments.push({ type: "text", text: textToRefract, createdAt: batchTimestamp })
         }
 
         sourceUrl = serializeConversationSourceAttachments(sourceAttachments) || (shouldPreserveExistingSource ? existingConversation.source_url : null) || sourceUrl
-        sourceType = sourceAttachments.some(item => item.type === "link")
-          ? "url"
-          : shouldPreserveExistingSource
-            ? existingConversation.source_type || sourceType
-            : sourceType
+        sourceType = resolveConversationSourceType(
+          sourceAttachments,
+          shouldPreserveExistingSource ? existingConversation.source_type || sourceType : sourceType,
+        )
       } else if (pendingLinks.length > 0) {
         batchTimestamp = new Date().toISOString()
         sourceUrl = serializeConversationSourceAttachments(
@@ -3186,9 +3256,14 @@ export default function App() {
           createdAt: batchTimestamp,
         }])
         sourceType = "url"
-      } else if (uploadedFileAttachments.length === 1 && !pendingLinks.length && !inputWasUrl && !inputText) {
-        sourceType = "file"
-        sourceUrl = uploadedFileAttachments[0].fileName
+      } else if (pendingUploadedFiles.length > 0 && !pendingLinks.length && !inputWasUrl) {
+        batchTimestamp = batchTimestamp || new Date().toISOString()
+        const attachments = pendingUploadedFiles.map(file => ({ ...file, createdAt: batchTimestamp }))
+        if (inputText && hasNewContent && textToRefract) {
+          attachments.push({ type: "text", text: textToRefract, createdAt: batchTimestamp })
+        }
+        sourceUrl = serializeConversationSourceAttachments(attachments)
+        sourceType = resolveConversationSourceType(attachments, "paste")
       } else if (hasNewContent && textToRefract) {
         batchTimestamp = new Date().toISOString()
         sourceUrl = serializeConversationSourceAttachments([{
@@ -3207,8 +3282,8 @@ export default function App() {
       })
       const appendedAt = batchTimestamp || new Date().toISOString()
       const displayResult = result.map(note => ({ ...note, createdAt: appendedAt, detailLevel, splitMode }))
-      setNotes(continuingConversationId ? [...existingNotes, ...displayResult] : displayResult)
-      setNoteColors(continuingConversationId ? existingNoteColors : {})
+      setNotes(isContinuingSession ? [...existingNotes, ...displayResult] : displayResult)
+      setNoteColors(isContinuingSession ? existingNoteColors : {})
       clearConversationSearch()
 
       if (user) {
@@ -3596,7 +3671,9 @@ export default function App() {
     ? conversations.find(conversation => conversation.id === activeConversationId)
     : null
   const activeSourceAttachments = activeConversation
-    ? parseConversationSourceAttachments(activeConversation.source_url)
+    ? parseConversationSourceAttachments(activeConversation.source_url, {
+      sourceType: activeConversation.source_type,
+    })
     : sessionSourceAttachments
   const activeImportedLinkUrls = activeSourceAttachments
     .filter(item => item.type === "link")
@@ -3859,7 +3936,10 @@ export default function App() {
             inputCollapseEnabled={inputCollapseEnabled}
             onToggleCollapsed={handleTogglePasteCollapsed}
             onExpand={handleExpandPasteBox}
-            hasContinuingTranscript={Boolean(activeConversationId && transcript.trim())}
+            hasContinuingTranscript={Boolean(
+              (activeConversationId && transcript.trim()) ||
+              (!user && transcript.trim() && (notes.length > 0 || sessionSourceAttachments.length > 0)),
+            )}
             loading={loading}
             loadingMessage={loadingMessage}
             detailLevel={detailLevel}

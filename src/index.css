@@ -1515,14 +1515,18 @@ body.history-panel-resizing {
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  width: 178px;
-  min-height: 178px;
+  width: var(--chat-link-card-size);
+  height: var(--chat-link-card-size);
+  min-width: var(--chat-link-card-size);
+  max-width: var(--chat-link-card-size);
+  min-height: var(--chat-link-card-size);
+  max-height: var(--chat-link-card-size);
   box-sizing: border-box;
-  padding: 18px;
+  padding: 12px 12px 40px;
   border: 1px solid rgba(255,255,255,0.14);
   border-radius: 16px;
   background: rgba(255,255,255,0.035);
+  overflow: hidden;
 }
 
 .uploaded-file-close {
@@ -1554,30 +1558,26 @@ body.history-panel-resizing {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   line-clamp: 3;
+  margin-top: 8px;
   padding-right: 22px;
-  font-size: 17px;
-  line-height: 1.35;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
   color: #f5f1e8;
   word-break: break-word;
 }
 
 .uploaded-file-meta {
-  margin-top: 12px;
-  font-size: 13px;
-  line-height: 1.4;
+  margin-top: auto;
+  font-size: 11px;
+  line-height: 1.35;
   color: rgba(255,255,255,0.38);
 }
 
-.uploaded-file-type {
-  align-self: flex-start;
-  margin-top: 18px;
-  padding: 3px 8px;
-  border: 1px solid rgba(255,255,255,0.28);
-  border-radius: 7px;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.2;
-  color: rgba(245,241,232,0.72);
+.input-link-attachments .uploaded-file-card .chat-link-view {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
 }
 
 .input-attachment-preview {
@@ -4282,9 +4282,9 @@ body.history-panel-resizing {
   }
 
   .uploaded-file-card {
-    width: 100%;
-    max-width: 100%;
-    min-height: 140px;
+    width: var(--chat-link-card-size);
+    max-width: var(--chat-link-card-size);
+    min-height: var(--chat-link-card-size);
   }
 
   .input-char-count {

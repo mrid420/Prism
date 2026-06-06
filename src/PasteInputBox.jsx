@@ -82,38 +82,42 @@ export default function PasteInputBox({
   )
 
   const hasUploadedFiles = uploadedFileAttachments.length > 0
-  const hasAttachments = hasUploadedFiles || enrichedActiveAttachments.length > 0 || visiblePendingLinkAttachments.length > 0
+  const activeFileAttachments = enrichedActiveAttachments.filter(item => item.type === "file")
+  const hasActiveFiles = activeFileAttachments.length > 0
+  const hasFiles = hasUploadedFiles || hasActiveFiles
+  const totalFileCount = uploadedFileAttachments.length + activeFileAttachments.length
+  const hasAttachments = hasFiles || enrichedActiveAttachments.length > 0 || visiblePendingLinkAttachments.length > 0
   const hasPasteBoxLinks = Boolean(
     pendingLinkAttachments.length > 0 ||
     activeImportedLinkUrl ||
     activeSourceAttachments.some(attachment => attachment.type === "link"),
   )
 
-  const inputHeaderLabel = pendingLinkAttachments.length > 0 && (input.trim() || hasUploadedFiles)
+  const inputHeaderLabel = pendingLinkAttachments.length > 0 && (input.trim() || hasFiles)
     ? "Chat link + transcript"
     : pendingLinkAttachments.length > 0
       ? "Chat link"
       : activeImportedLinkUrl
         ? "Imported link + transcript"
-        : hasUploadedFiles
-          ? uploadedFileAttachments.length === 1
+        : hasFiles
+          ? totalFileCount === 1
             ? "Uploaded file"
             : "Uploaded files"
           : null
 
-  const inputPlaceholder = activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasUploadedFiles
+  const inputPlaceholder = activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasFiles
     ? "Add more text or paste another chat link..."
     : "Paste chat links or transcripts to split it into notes"
 
   const showCompactAddMoreField = Boolean(
-    activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasUploadedFiles,
+    activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasFiles,
   )
 
   const pasteChatText = transcript?.trim() || input?.trim()
-  const showPasteCopyButton = !hasUploadedFiles && !hasPasteBoxLinks && Boolean(pasteChatText)
+  const showPasteCopyButton = !hasFiles && !hasPasteBoxLinks && Boolean(pasteChatText)
   const canRefract = Boolean(
     input.trim() ||
-    hasUploadedFiles ||
+    hasFiles ||
     pendingLinkAttachments.length > 0 ||
     hasContinuingTranscript,
   )
@@ -185,11 +189,11 @@ export default function PasteInputBox({
           {pendingLinkAttachments.length > 0 && (
             <span className="input-link-badge" />
           )}
-          {hasUploadedFiles && (
+          {hasFiles && (
             <span className="input-file-badge">
-              {uploadedFileAttachments.length === 1
-                ? uploadedFileAttachments[0].fileName
-                : `${uploadedFileAttachments.length} files`}
+              {totalFileCount === 1
+                ? (uploadedFileAttachments[0]?.fileName || activeFileAttachments[0]?.fileName)
+                : `${totalFileCount} files`}
             </span>
           )}
           {inputCollapseEnabled && (
