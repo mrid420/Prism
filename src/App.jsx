@@ -2272,6 +2272,14 @@ function normalizeTranscriptForComparison(text) {
   return normalizeImportedText(text).replace(/\s+/g, " ").trim()
 }
 
+function combineUploadedFileTexts(files) {
+  return files.reduce((combined, file) => {
+    const nextText = file.text?.trim()
+    if (!nextText) return combined
+    return combined ? prepareContinuedTranscript(combined, nextText).transcript : nextText
+  }, "")
+}
+
 function prepareContinuedTranscript(existingTranscript, nextText) {
   const existing = normalizeImportedText(existingTranscript)
   const next = normalizeImportedText(nextText)
@@ -2761,7 +2769,7 @@ export default function App() {
   const [modalOpen, setModalOpen] = useState(false)
   const [inputCollapsed, setInputCollapsed] = useState(false)
   const [inputCollapseEnabled, setInputCollapseEnabled] = useState(false)
-  const [inputSource, setInputSource] = useState({ type: "paste", fileName: "" })
+  const [uploadedFileAttachments, setUploadedFileAttachments] = useState([])
   const [sessionSourceAttachments, setSessionSourceAttachments] = useState([])
   const [uploadBtnPop, setUploadBtnPop] = useState(false)
   const modalScrollYRef = useRef(0)
@@ -2812,6 +2820,24 @@ export default function App() {
         setProfile(null)
         setConversations([])
         setActiveConversationId(null)
+        setPasteInputSeed("")
+        setPasteInputRevision(revision => revision + 1)
+        setTranscript("")
+        setNotes([])
+        setNoteColors({})
+        setConversationQuery("")
+        setConversationSearchError("")
+        setConversationSearchResult(null)
+        setError(null)
+        setSaveMsg("")
+        setInputCollapsed(false)
+        setInputCollapseEnabled(false)
+        setUploadedFileAttachments([])
+        setSessionSourceAttachments([])
+        setModalOpen(false)
+        setModalSegments([])
+        setLoading(false)
+        setLoadingMessage("")
       }
     })
     return () => subscription.unsubscribe()
@@ -2999,7 +3025,20 @@ export default function App() {
     const continuingConversationId = activeConversationId
     const pendingLinks = pendingSourceAttachments.filter(item => item.type === "link")
     const inputText = pasteInput.trim()
-    let text = inputText || (continuingConversationId ? transcript.trim() : "")
+    const fileText = combineUploadedFileTexts(uploadedFileAttachments)
+    let text = ""
+    let textToRefract = ""
+    let hasNewContent = Boolean(inputText || pendingLinks.length > 0 || uploadedFileAttachments.length > 0)
+
+    if (fileText && inputText) {
+      const continued = prepareContinuedTranscript(fileText, inputText)
+      text = continued.transcript
+      textToRefract = continued.refractText
+      hasNewContent = continued.hasNewContent || uploadedFileAttachments.length > 0
+    } else {
+      text = inputText || fileText || (continuingConversationId ? transcript.trim() : "")
+      textToRefract = text
+    }
 
     if (!text && pendingLinks.length === 0) {
       setError("Paste a chat, add a link, or upload a file to split.")
@@ -3020,8 +3059,10 @@ export default function App() {
     setInputCollapseEnabled(false)
 
     try {
-      let sourceType = inputSource.type === "file" ? "file" : "paste"
-      let sourceUrl = sourceType === "file" ? inputSource.fileName : null
+      let sourceType = uploadedFileAttachments.length === 1 && !pendingLinks.length && !inputText
+        ? "file"
+        : "paste"
+      let sourceUrl = sourceType === "file" ? uploadedFileAttachments[0].fileName : null
       const shouldPreserveExistingSource = Boolean(continuingConversationId && existingConversation)
       const shouldPreserveSessionSource = !user && sessionSourceAttachments.length > 0
       const shouldAppendToSource = shouldPreserveExistingSource || shouldPreserveSessionSource
@@ -3031,10 +3072,8 @@ export default function App() {
           ? [...sessionSourceAttachments]
           : []
       let inputWasUrl = false
-      let textToRefract = text
-      let hasNewContent = Boolean(inputText || pendingLinks.length > 0)
 
-      if (pendingLinks.length > 0 && sourceType !== "file") {
+      if (pendingLinks.length > 0) {
         inputWasUrl = true
         setLoadingMessage("Fetching conversation...")
         let combinedTranscript = ""
@@ -3069,7 +3108,7 @@ export default function App() {
           textToRefract = combinedTranscript
         }
       } else {
-        inputWasUrl = sourceType !== "file" && isUrl(text)
+        inputWasUrl = isUrl(text)
 
         if (inputWasUrl) {
           sourceType = "url"
@@ -3090,7 +3129,7 @@ export default function App() {
         }
       }
 
-      if (continuingConversationId || (!user && transcript.trim() && inputText)) {
+      if (continuingConversationId || (!user && transcript.trim() && (inputText || fileText))) {
         const continued = prepareContinuedTranscript(transcript, text)
         text = continued.transcript
         textToRefract = continued.refractText
@@ -3147,7 +3186,10 @@ export default function App() {
           createdAt: batchTimestamp,
         }])
         sourceType = "url"
-      } else if (hasNewContent && textToRefract && sourceType !== "file") {
+      } else if (uploadedFileAttachments.length === 1 && !pendingLinks.length && !inputWasUrl && !inputText) {
+        sourceType = "file"
+        sourceUrl = uploadedFileAttachments[0].fileName
+      } else if (hasNewContent && textToRefract) {
         batchTimestamp = new Date().toISOString()
         sourceUrl = serializeConversationSourceAttachments([{
           type: "text",
@@ -3204,6 +3246,7 @@ export default function App() {
         setSaveMsg(continuingConversationId ? "Updated history" : "Saved to history")
         setTimeout(() => setSaveMsg(""), 3000)
         resetPasteInput("")
+        setUploadedFileAttachments([])
       } else {
         if (sourceUrl) {
           const attachments = parseConversationSourceAttachments(sourceUrl)
@@ -3212,6 +3255,7 @@ export default function App() {
           }
         }
         resetPasteInput("")
+        setUploadedFileAttachments([])
       }
     } catch (err) {
       setError(err.message)
@@ -3240,16 +3284,34 @@ export default function App() {
       const text = await extractTextFromUpload(file)
       if (!text) throw new Error("Could not extract any readable text from this file.")
 
-      setPasteInputSeed(text)
+      const extension = getFileExtension(file.name).toUpperCase()
+      const lineCount = text.split("\n").filter(line => line.trim()).length
+      const isFreshUpload = uploadedFileAttachments.length === 0
+        && !transcript.trim()
+        && !activeConversationId
+        && notes.length === 0
+
+      setUploadedFileAttachments(prev => [
+        ...prev,
+        {
+          id: `${file.name}-${Date.now()}`,
+          fileName: file.name,
+          extension,
+          lineCount,
+          text,
+        },
+      ])
       setPasteInputRevision(revision => revision + 1)
-      setTranscript("")
-      setNotes([])
-      setNoteColors({})
-      clearConversationSearch()
-      setActiveConversationId(null)
-      setInputCollapsed(false)
-      setInputCollapseEnabled(false)
-      setInputSource({ type: "file", fileName: file.name })
+
+      if (isFreshUpload) {
+        setTranscript("")
+        setNotes([])
+        setNoteColors({})
+        clearConversationSearch()
+        setActiveConversationId(null)
+        setInputCollapsed(false)
+        setInputCollapseEnabled(false)
+      }
     } catch (err) {
       setError(err.message)
     } finally {
@@ -3259,17 +3321,8 @@ export default function App() {
     }
   }
 
-  function handleClearInputSource() {
-    resetPasteInput("")
-    setTranscript("")
-    setNotes([])
-    setNoteColors({})
-    clearConversationSearch()
-    setError(null)
-    setSaveMsg("")
-    setActiveConversationId(null)
-    setInputSource({ type: "paste", fileName: "" })
-    setSessionSourceAttachments([])
+  function handleRemoveUploadedFile(fileId) {
+    setUploadedFileAttachments(prev => prev.filter(file => file.id !== fileId))
   }
 
   const handleOpenImportedLink = useCallback((url) => {
@@ -3288,7 +3341,7 @@ export default function App() {
     setActiveConversationId(null)
     setInputCollapsed(false)
     setInputCollapseEnabled(false)
-    setInputSource({ type: "paste", fileName: "" })
+    setUploadedFileAttachments([])
     setSessionSourceAttachments([])
   }
 
@@ -3322,7 +3375,7 @@ export default function App() {
       setSaveMsg("")
       setInputCollapsed(true)
       setInputCollapseEnabled(true)
-      setInputSource({ type: "paste", fileName: "" })
+      setUploadedFileAttachments([])
       setSessionSourceAttachments([])
 
       try {
@@ -3539,11 +3592,6 @@ export default function App() {
     }
   }, [user, conversations, activeConversationId, notes])
 
-  const importedFileName = inputSource.type === "file" ? inputSource.fileName : ""
-  const importedFileExtension = importedFileName ? getFileExtension(importedFileName).toUpperCase() : ""
-  const importedFileLineCount = importedFileName && pasteInputSeed
-    ? pasteInputSeed.split("\n").filter(line => line.trim()).length
-    : 0
   const activeConversation = activeConversationId
     ? conversations.find(conversation => conversation.id === activeConversationId)
     : null
@@ -3556,12 +3604,6 @@ export default function App() {
   const activeImportedLinkUrl = activeImportedLinkUrls[0] || ""
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
   const isGuestLanding = !user && !activeConversationId
-
-  const handlePasteInputChange = useCallback(() => {
-    if (inputSource.type === "file") {
-      setInputSource({ type: "paste", fileName: "" })
-    }
-  }, [inputSource.type])
 
   const handleViewActiveAttachment = useCallback((attachmentIndex) => {
     openAttachmentConversationModal(attachmentIndex, activeSourceAttachments)
@@ -3811,9 +3853,8 @@ export default function App() {
             activeSourceAttachments={activeSourceAttachments}
             activeImportedLinkUrl={activeImportedLinkUrl}
             transcript={transcript}
-            importedFileName={importedFileName}
-            importedFileExtension={importedFileExtension}
-            importedFileLineCount={importedFileLineCount}
+            uploadedFileAttachments={uploadedFileAttachments}
+            onRemoveUploadedFile={handleRemoveUploadedFile}
             pasteBoxCollapsed={pasteBoxCollapsed}
             inputCollapseEnabled={inputCollapseEnabled}
             onToggleCollapsed={handleTogglePasteCollapsed}
@@ -3829,8 +3870,6 @@ export default function App() {
             onCustomKeywordsChange={setCustomKeywords}
             onRefract={handleRefract}
             onFileUpload={handleFileUpload}
-            onClearInputSource={handleClearInputSource}
-            onPasteInputChange={handlePasteInputChange}
             onOpenLink={handleOpenImportedLink}
             onViewActiveAttachment={handleViewActiveAttachment}
             formatTimestamp={formatHistoryTimestamp}

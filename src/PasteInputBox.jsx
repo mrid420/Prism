@@ -19,9 +19,8 @@ export default function PasteInputBox({
   activeSourceAttachments = [],
   activeImportedLinkUrl = "",
   transcript = "",
-  importedFileName = "",
-  importedFileExtension = "",
-  importedFileLineCount = 0,
+  uploadedFileAttachments = [],
+  onRemoveUploadedFile,
   pasteBoxCollapsed = false,
   inputCollapseEnabled = false,
   onToggleCollapsed,
@@ -37,8 +36,6 @@ export default function PasteInputBox({
   onCustomKeywordsChange,
   onRefract,
   onFileUpload,
-  onClearInputSource,
-  onPasteInputChange,
   onOpenLink,
   onViewActiveAttachment,
   formatTimestamp,
@@ -84,42 +81,45 @@ export default function PasteInputBox({
     [activeSourceAttachments],
   )
 
-  const hasAttachments = enrichedActiveAttachments.length > 0 || visiblePendingLinkAttachments.length > 0
+  const hasUploadedFiles = uploadedFileAttachments.length > 0
+  const hasAttachments = hasUploadedFiles || enrichedActiveAttachments.length > 0 || visiblePendingLinkAttachments.length > 0
   const hasPasteBoxLinks = Boolean(
     pendingLinkAttachments.length > 0 ||
     activeImportedLinkUrl ||
     activeSourceAttachments.some(attachment => attachment.type === "link"),
   )
 
-  const inputHeaderLabel = pendingLinkAttachments.length > 0 && input.trim()
+  const inputHeaderLabel = pendingLinkAttachments.length > 0 && (input.trim() || hasUploadedFiles)
     ? "Chat link + transcript"
     : pendingLinkAttachments.length > 0
       ? "Chat link"
       : activeImportedLinkUrl
         ? "Imported link + transcript"
-        : importedFileName
-          ? "Uploaded file"
+        : hasUploadedFiles
+          ? uploadedFileAttachments.length === 1
+            ? "Uploaded file"
+            : "Uploaded files"
           : null
 
-  const inputPlaceholder = activeImportedLinkUrl || pendingLinkAttachments.length > 0
+  const inputPlaceholder = activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasUploadedFiles
     ? "Add more text or paste another chat link..."
     : "Paste chat links or transcripts to split it into notes"
 
   const showCompactAddMoreField = Boolean(
-    activeImportedLinkUrl || pendingLinkAttachments.length > 0,
+    activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasUploadedFiles,
   )
 
   const pasteChatText = transcript?.trim() || input?.trim()
-  const showPasteCopyButton = !importedFileName && !hasPasteBoxLinks && Boolean(pasteChatText)
+  const showPasteCopyButton = !hasUploadedFiles && !hasPasteBoxLinks && Boolean(pasteChatText)
   const canRefract = Boolean(
     input.trim() ||
+    hasUploadedFiles ||
     pendingLinkAttachments.length > 0 ||
     hasContinuingTranscript,
   )
 
   const handlePasteBoxInputChange = useCallback((event) => {
     const value = event.target.value
-    onPasteInputChange?.()
     if (isOnlyUrlInput(value)) {
       const url = value.trim()
       setPendingSourceAttachments(prev => {
@@ -132,7 +132,7 @@ export default function PasteInputBox({
     } else {
       setInput(value)
     }
-  }, [onPasteInputChange])
+  }, [])
 
   const removePendingSourceAttachment = useCallback((url) => {
     setPendingSourceAttachments(prev => prev.filter(item => !(item.type === "link" && item.url === url)))
@@ -185,8 +185,12 @@ export default function PasteInputBox({
           {pendingLinkAttachments.length > 0 && (
             <span className="input-link-badge" />
           )}
-          {importedFileName && (
-            <span className="input-file-badge">{importedFileName}</span>
+          {hasUploadedFiles && (
+            <span className="input-file-badge">
+              {uploadedFileAttachments.length === 1
+                ? uploadedFileAttachments[0].fileName
+                : `${uploadedFileAttachments.length} files`}
+            </span>
           )}
           {inputCollapseEnabled && (
             <button
@@ -208,63 +212,44 @@ export default function PasteInputBox({
 
       {!pasteBoxCollapsed && (
         <>
-          {importedFileName ? (
-            <div className="uploaded-file-preview">
-              <div className="uploaded-file-card" title={importedFileName}>
-                <button
-                  className="uploaded-file-close"
-                  onClick={onClearInputSource}
-                  type="button"
-                  aria-label="Remove uploaded file"
-                  title="Remove uploaded file"
-                >
-                  ×
-                </button>
-                <div className="uploaded-file-name">{importedFileName}</div>
-                <div className="uploaded-file-meta">
-                  {importedFileLineCount} line{importedFileLineCount === 1 ? "" : "s"}
-                </div>
-                <div className="uploaded-file-type">{importedFileExtension || "FILE"}</div>
-              </div>
-            </div>
-          ) : (
-            <div className="input-paste-body">
-              <ChatLinkAttachments
-                activeSourceAttachments={enrichedActiveAttachments}
-                visiblePendingLinkAttachments={visiblePendingLinkAttachments}
-                onOpenLink={onOpenLink}
-                onViewActiveAttachment={onViewActiveAttachment}
-                onRemovePendingLink={removePendingSourceAttachment}
-                formatTimestamp={formatTimestamp}
-              />
+          <div className="input-paste-body">
+            <ChatLinkAttachments
+              uploadedFileAttachments={uploadedFileAttachments}
+              onRemoveUploadedFile={onRemoveUploadedFile}
+              activeSourceAttachments={enrichedActiveAttachments}
+              visiblePendingLinkAttachments={visiblePendingLinkAttachments}
+              onOpenLink={onOpenLink}
+              onViewActiveAttachment={onViewActiveAttachment}
+              onRemovePendingLink={removePendingSourceAttachment}
+              formatTimestamp={formatTimestamp}
+            />
 
-              <div className={`input-textarea-wrap${showPasteCopyButton ? " input-textarea-wrap-has-copy" : ""}`}>
-                {!input.trim() && !showCompactAddMoreField && (
-                  <div className="input-textarea-hint" aria-hidden="true">
-                    <span className="input-textarea-hint-text">{inputPlaceholder}</span>
-                  </div>
-                )}
-                <textarea
-                  className="input-textarea"
-                  value={input}
-                  onChange={handlePasteBoxInputChange}
-                  placeholder={showCompactAddMoreField ? inputPlaceholder : ""}
-                  aria-label={!showCompactAddMoreField ? inputPlaceholder : undefined}
-                />
-                {showPasteCopyButton && (
-                  <button
-                    className={`input-textarea-copy${copiedPasteChat ? " input-textarea-copy-copied" : ""}`}
-                    onClick={handleCopyPasteChat}
-                    type="button"
-                    aria-label={copiedPasteChat ? "Copied chat" : "Copy entire chat"}
-                    title={copiedPasteChat ? "Copied" : "Copy entire chat"}
-                  >
-                    <CopyIcon />
-                  </button>
-                )}
-              </div>
+            <div className={`input-textarea-wrap${showPasteCopyButton ? " input-textarea-wrap-has-copy" : ""}`}>
+              {!input.trim() && !showCompactAddMoreField && (
+                <div className="input-textarea-hint" aria-hidden="true">
+                  <span className="input-textarea-hint-text">{inputPlaceholder}</span>
+                </div>
+              )}
+              <textarea
+                className="input-textarea"
+                value={input}
+                onChange={handlePasteBoxInputChange}
+                placeholder={showCompactAddMoreField ? inputPlaceholder : ""}
+                aria-label={!showCompactAddMoreField ? inputPlaceholder : undefined}
+              />
+              {showPasteCopyButton && (
+                <button
+                  className={`input-textarea-copy${copiedPasteChat ? " input-textarea-copy-copied" : ""}`}
+                  onClick={handleCopyPasteChat}
+                  type="button"
+                  aria-label={copiedPasteChat ? "Copied chat" : "Copy entire chat"}
+                  title={copiedPasteChat ? "Copied" : "Copy entire chat"}
+                >
+                  <CopyIcon />
+                </button>
+              )}
             </div>
-          )}
+          </div>
 
           <div className="input-footer">
             <div className="input-footer-left">

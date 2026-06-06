@@ -46,9 +46,22 @@ export function CopyIcon() {
   )
 }
 
+const DETAIL_SLIDER_MIN = 0
+const DETAIL_SLIDER_MAX = 100
+
 export function DetailSlider({ value, onChange, disabled = false, readOnly = false }) {
   const segmentsRef = useRef(null)
   const trackWrapRef = useRef(null)
+
+  const handleBroadClick = useCallback(() => {
+    if (readOnly || disabled) return
+    onChange?.(DETAIL_SLIDER_MIN)
+  }, [disabled, onChange, readOnly])
+
+  const handleGranularClick = useCallback(() => {
+    if (readOnly || disabled) return
+    onChange?.(DETAIL_SLIDER_MAX)
+  }, [disabled, onChange, readOnly])
 
   const syncTrackMetrics = useCallback(() => {
     const segments = segmentsRef.current
@@ -93,7 +106,15 @@ export function DetailSlider({ value, onChange, disabled = false, readOnly = fal
   return (
     <div className={`detail-slider${readOnly ? " detail-slider-readonly" : ""}`}>
       <Tooltip label={sliderTooltip} className="ui-tooltip-label">
-        <span className="detail-slider-label detail-slider-label--broad">Broad</span>
+        <button
+          type="button"
+          className="detail-slider-label detail-slider-label--broad detail-slider-label-btn"
+          onClick={handleBroadClick}
+          disabled={disabled || readOnly}
+          aria-label="Set detail level to broad"
+        >
+          Broad
+        </button>
       </Tooltip>
       <Tooltip label={sliderTooltip} className="ui-tooltip-track">
         <div className="detail-slider-track-wrap" ref={trackWrapRef}>
@@ -117,8 +138,8 @@ export function DetailSlider({ value, onChange, disabled = false, readOnly = fal
           </div>
           <input
             type="range"
-            min={0}
-            max={100}
+            min={DETAIL_SLIDER_MIN}
+            max={DETAIL_SLIDER_MAX}
             value={value}
             onChange={readOnly ? undefined : (e) => onChange?.(Number(e.target.value))}
             className="detail-slider-input"
@@ -129,7 +150,15 @@ export function DetailSlider({ value, onChange, disabled = false, readOnly = fal
         </div>
       </Tooltip>
       <Tooltip label={sliderTooltip} className="ui-tooltip-label">
-        <span className="detail-slider-label detail-slider-label--granular">Granular</span>
+        <button
+          type="button"
+          className="detail-slider-label detail-slider-label--granular detail-slider-label-btn"
+          onClick={handleGranularClick}
+          disabled={disabled || readOnly}
+          aria-label="Set detail level to granular"
+        >
+          Granular
+        </button>
       </Tooltip>
     </div>
   )

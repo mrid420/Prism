@@ -190,7 +190,34 @@ function TextAttachmentCardInner({ text, order, timestamp, formattedTimestamp, o
 
 export const TextAttachmentCard = memo(TextAttachmentCardInner)
 
+function FileAttachmentCardInner({ fileName, extension, lineCount, onRemove }) {
+  return (
+    <div className="uploaded-file-card input-file-attachment-card" title={fileName}>
+      {onRemove && (
+        <button
+          className="uploaded-file-close"
+          onClick={onRemove}
+          type="button"
+          aria-label="Remove uploaded file"
+          title="Remove uploaded file"
+        >
+          ×
+        </button>
+      )}
+      <div className="uploaded-file-name">{fileName}</div>
+      <div className="uploaded-file-meta">
+        {lineCount} line{lineCount === 1 ? "" : "s"}
+      </div>
+      <div className="uploaded-file-type">{extension || "FILE"}</div>
+    </div>
+  )
+}
+
+export const FileAttachmentCard = memo(FileAttachmentCardInner)
+
 function ChatLinkAttachmentsInner({
+  uploadedFileAttachments = [],
+  onRemoveUploadedFile,
   activeSourceAttachments,
   visiblePendingLinkAttachments,
   onOpenLink,
@@ -198,12 +225,25 @@ function ChatLinkAttachmentsInner({
   onRemovePendingLink,
   formatTimestamp,
 }) {
-  if (activeSourceAttachments.length === 0 && visiblePendingLinkAttachments.length === 0) {
+  if (
+    uploadedFileAttachments.length === 0 &&
+    activeSourceAttachments.length === 0 &&
+    visiblePendingLinkAttachments.length === 0
+  ) {
     return null
   }
 
   return (
     <div className="uploaded-file-preview input-attachment-preview input-link-attachments">
+      {uploadedFileAttachments.map((file, fileIndex) => (
+        <FileAttachmentCard
+          key={file.id}
+          fileName={file.fileName}
+          extension={file.extension}
+          lineCount={file.lineCount}
+          onRemove={onRemoveUploadedFile ? () => onRemoveUploadedFile(file.id) : undefined}
+        />
+      ))}
       {activeSourceAttachments.map((attachment, attachmentIndex) => (
         attachment.type === "link" ? (
           <ChatLinkCard
