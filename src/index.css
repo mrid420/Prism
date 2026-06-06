@@ -18,13 +18,22 @@
   --app-padding-bottom: 80px;
 
   /* Paste transcript box */
-  --input-box-radius: 16px;
+  --input-box-radius: 30px;
   --input-box-stroke-width: 1.5px;
   --input-box-stroke-min: 1px;
   --input-box-stroke-max: 1.5px;
   --input-box-stroke-color: rgba(255, 255, 255, 0.16);
   --input-box-stroke-rotate-duration: 5s;
   --input-box-stroke-pulse-duration: 2.8s;
+
+  /* Topic note cards — edge + per-corner stroke weights (noteCardUi.js) */
+  --note-card-stroke-edge-weight: 1px;
+  --note-card-stroke-corner-tl: 2.25px;
+  --note-card-stroke-corner-tr: 2.25px;
+  --note-card-stroke-corner-br: 2.25px;
+  --note-card-stroke-corner-bl: 2.25px;
+  --note-card-stroke-taper: 35%;
+  --note-card-stroke-corner-peak: 100%;
   --input-box-fill-gradient: radial-gradient(
       ellipse 90% 70% at 8% 0%,
       rgba(139, 106, 212, 0.16),
@@ -601,6 +610,7 @@ body.history-panel-resizing {
 }
 
 .history-cluster-note-title {
+  font-family: var(--font-ui);
   font-size: 12px;
   color: rgba(255,255,255,0.62);
 }
@@ -611,6 +621,7 @@ body.history-panel-resizing {
 }
 
 .history-cluster-note-excerpt {
+  font-family: var(--font-ui);
   margin: 2px 0 0;
   font-size: 11px;
   line-height: 1.45;
@@ -1220,6 +1231,36 @@ body.history-panel-resizing {
   inherits: false;
 }
 
+@property --note-card-stroke-edge-weight {
+  syntax: "<length>";
+  initial-value: 0.3px;
+  inherits: true;
+}
+
+@property --note-card-stroke-corner-tl {
+  syntax: "<length>";
+  initial-value: 2.25px;
+  inherits: true;
+}
+
+@property --note-card-stroke-corner-tr {
+  syntax: "<length>";
+  initial-value: 2.25px;
+  inherits: true;
+}
+
+@property --note-card-stroke-corner-br {
+  syntax: "<length>";
+  initial-value: 2.25px;
+  inherits: true;
+}
+
+@property --note-card-stroke-corner-bl {
+  syntax: "<length>";
+  initial-value: 2.25px;
+  inherits: true;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero-title-guest-line2 {
     animation: none;
@@ -1347,7 +1388,8 @@ body.history-panel-resizing {
   overflow: visible;
 }
 
-.input-box-has-attachments::before {
+.input-box-has-attachments::before,
+.app-history-clusters .input-box::before {
   animation: none;
   --input-box-stroke-angle: 0deg;
   --input-box-stroke-weight: var(--input-box-stroke-width);
@@ -2926,7 +2968,12 @@ body.history-panel-resizing {
 .notes-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  align-items: stretch;
   gap: 16px;
+}
+
+.notes-grid > .note-card {
+  height: 100%;
 }
 
 .note-batch-divider {
@@ -3187,15 +3234,103 @@ body.history-panel-resizing {
 /* ── Note Card ── */
 .note-card {
   position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
+  height: 100%;
+  min-height: 0;
   gap: 12px;
-  border-radius: 24px;
-  border: 0px solid rgba(255,255,255,0.07);
-  border-top-width: 0px;
-  padding: 20px 36px 20px 20px;
+  border-radius: 32px;
+  padding: 20px 24px 20px 20px;
   user-select: none;
   cursor: default;
+  --note-stroke-edge-weight: var(--note-card-stroke-edge-weight);
+  --note-stroke-corner-tl: var(--note-card-stroke-corner-tl);
+  --note-stroke-corner-tr: var(--note-card-stroke-corner-tr);
+  --note-stroke-corner-br: var(--note-card-stroke-corner-br);
+  --note-stroke-corner-bl: var(--note-card-stroke-corner-bl);
+  --note-stroke-taper: var(--note-card-stroke-taper);
+  --note-stroke-corner-peak: var(--note-card-stroke-corner-peak);
+  --note-stroke-color: rgba(255, 255, 255, 0.2);
+  border: var(--note-stroke-edge-weight) solid var(--note-stroke-color);
+}
+
+.note-card-corner {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+.note-card-corner-tr {
+  padding: max(0px, calc(var(--note-stroke-corner-tr) - var(--note-stroke-edge-weight)));
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 28deg,
+    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 32deg,
+    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 40deg,
+    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-corner-peak), transparent) 45deg,
+    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 50deg,
+    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 58deg,
+    transparent 62deg 360deg
+  );
+}
+
+.note-card-corner-br {
+  padding: max(0px, calc(var(--note-stroke-corner-br) - var(--note-stroke-edge-weight)));
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 118deg,
+    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 122deg,
+    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 130deg,
+    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-corner-peak), transparent) 135deg,
+    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 140deg,
+    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 148deg,
+    transparent 152deg 360deg
+  );
+}
+
+.note-card-corner-bl {
+  padding: max(0px, calc(var(--note-stroke-corner-bl) - var(--note-stroke-edge-weight)));
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 208deg,
+    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 212deg,
+    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 220deg,
+    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-corner-peak), transparent) 225deg,
+    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 230deg,
+    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 238deg,
+    transparent 242deg 360deg
+  );
+}
+
+.note-card-corner-tl {
+  padding: max(0px, calc(var(--note-stroke-corner-tl) - var(--note-stroke-edge-weight)));
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 298deg,
+    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 302deg,
+    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 310deg,
+    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-corner-peak), transparent) 315deg,
+    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 320deg,
+    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 328deg,
+    transparent 332deg 360deg
+  );
+}
+
+.note-card > :not(.note-card-corner) {
+  position: relative;
+  z-index: 1;
 }
 
 .note-tag {
@@ -3210,17 +3345,26 @@ body.history-panel-resizing {
 }
 
 .note-title {
+  font-family: var(--font-ui);
   font-size: 15px;
   font-weight: 600;
-  color: #f5f1e8;
   margin: 0;
   line-height: 1.4;
+  opacity: 0.7;
+  background: linear-gradient(180deg, #ffffff 0%, #d4d4d4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
 }
 
 .note-content {
+  flex: 1;
+  min-height: 0;
+  font-family: var(--font-ui);
   font-size: 13px;
   line-height: 1.8;
-  color: rgba(255,255,255,0.45);
+  color: #fff;
   margin: 0;
   font-weight: 300;
   user-select: text;
@@ -3230,20 +3374,19 @@ body.history-panel-resizing {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 4px;
+  gap: 8px;
+  margin-top: auto;
+  flex-shrink: 0;
 }
 
 .note-hint {
+  flex: 1;
+  text-align: center;
   font-family: monospace;
   font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: rgba(255,255,255,0.12);
-}
-
-.note-actions {
-  display: flex;
-  gap: 8px;
 }
 
 .btn-card {
@@ -3255,21 +3398,87 @@ body.history-panel-resizing {
   color: rgba(255,255,255,0.3);
   cursor: pointer;
   font-family: var(--font-ui);
-  transition: color 0.2s;
+  transition: color 0.2s, background 0.2s, border-color 0.2s;
 }
 
-.btn-card:hover {
+.btn-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: auto;
+  height: auto;
+  padding: 4px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+.btn-card-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.btn-card:hover,
+.btn-card-icon:hover {
   color: rgba(255,255,255,0.65);
 }
 
+.btn-card-icon:hover {
+  background: transparent;
+  border: none;
+}
+
 /* ── Color variants (VIBGYOR) ── */
-.color-violet { border-top-color: #8b6ad4; background: rgba(139,106,212,0.07); }
-.color-indigo { border-top-color: #5b5fc8; background: rgba(91,95,200,0.07);  }
-.color-blue   { border-top-color: #4a7fd4; background: rgba(74,127,212,0.07); }
-.color-green  { border-top-color: #4a9c5a; background: rgba(74,156,90,0.07);  }
-.color-yellow { border-top-color: #b8a030; background: rgba(184,160,48,0.07); }
-.color-orange { border-top-color: #c87840; background: rgba(200,120,64,0.07); }
-.color-red    { border-top-color: #c44a4a; background: rgba(196,74,74,0.07);  }
+.color-violet {
+  --note-stroke-color: #8b6ad4;
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, rgba(139, 106, 212, 0.22), transparent 58%),
+    radial-gradient(ellipse 75% 55% at 100% 100%, rgba(139, 106, 212, 0.12), transparent 52%),
+    linear-gradient(155deg, rgba(139, 106, 212, 0.1) 0%, rgba(12, 12, 12, 0.42) 100%);
+}
+.color-indigo {
+  --note-stroke-color: #5b5fc8;
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, rgba(91, 95, 200, 0.22), transparent 58%),
+    radial-gradient(ellipse 75% 55% at 100% 100%, rgba(91, 95, 200, 0.12), transparent 52%),
+    linear-gradient(155deg, rgba(91, 95, 200, 0.1) 0%, rgba(12, 12, 12, 0.42) 100%);
+}
+.color-blue {
+  --note-stroke-color: #4a7fd4;
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, rgba(74, 127, 212, 0.22), transparent 58%),
+    radial-gradient(ellipse 75% 55% at 100% 100%, rgba(74, 127, 212, 0.12), transparent 52%),
+    linear-gradient(155deg, rgba(74, 127, 212, 0.1) 0%, rgba(12, 12, 12, 0.42) 100%);
+}
+.color-green {
+  --note-stroke-color: #4a9c5a;
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, rgba(74, 156, 90, 0.22), transparent 58%),
+    radial-gradient(ellipse 75% 55% at 100% 100%, rgba(74, 156, 90, 0.12), transparent 52%),
+    linear-gradient(155deg, rgba(74, 156, 90, 0.1) 0%, rgba(12, 12, 12, 0.42) 100%);
+}
+.color-yellow {
+  --note-stroke-color: #b8a030;
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, rgba(184, 160, 48, 0.22), transparent 58%),
+    radial-gradient(ellipse 75% 55% at 100% 100%, rgba(184, 160, 48, 0.12), transparent 52%),
+    linear-gradient(155deg, rgba(184, 160, 48, 0.1) 0%, rgba(12, 12, 12, 0.42) 100%);
+}
+.color-orange {
+  --note-stroke-color: #c87840;
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, rgba(200, 120, 64, 0.22), transparent 58%),
+    radial-gradient(ellipse 75% 55% at 100% 100%, rgba(200, 120, 64, 0.12), transparent 52%),
+    linear-gradient(155deg, rgba(200, 120, 64, 0.1) 0%, rgba(12, 12, 12, 0.42) 100%);
+}
+.color-red {
+  --note-stroke-color: #c44a4a;
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, rgba(196, 74, 74, 0.22), transparent 58%),
+    radial-gradient(ellipse 75% 55% at 100% 100%, rgba(196, 74, 74, 0.12), transparent 52%),
+    linear-gradient(155deg, rgba(196, 74, 74, 0.1) 0%, rgba(12, 12, 12, 0.42) 100%);
+}
 
 .tag-violet { background: rgba(139,106,212,0.15); color: #b49ae8; }
 .tag-indigo { background: rgba(91,95,200,0.15);  color: #9a9ee8; }
@@ -3280,15 +3489,23 @@ body.history-panel-resizing {
 .tag-red    { background: rgba(196,74,74,0.15);   color: #e08080; }
 
 /* ── Context Menu ── */
+.context-menu,
+.context-menu-flyout {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 148px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: #1a1a1a;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+}
+
 .context-menu {
   position: fixed;
   z-index: 1000;
-  min-width: 160px;
-  border-radius: 12px;
-  border: 1px solid rgba(255,255,255,0.1);
-  background: #1a1a1a;
-  padding: 8px;
-  box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+  overflow: visible;
 }
 
 .context-menu-label {
@@ -3306,13 +3523,60 @@ body.history-panel-resizing {
   gap: 10px;
   width: 100%;
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: 7px;
   border: none;
   background: transparent;
   cursor: pointer;
   font-family: var(--font-ui);
-  transition: background 0.15s;
+  transition: background 0.15s, color 0.15s;
   text-align: left;
+}
+
+.context-menu-group {
+  position: relative;
+}
+
+.context-menu-item-has-submenu {
+  width: 100%;
+}
+
+.context-menu-chevron {
+  margin-left: auto;
+  font-size: 13px;
+  line-height: 1;
+  color: rgba(255,255,255,0.35);
+  transition: transform 0.15s;
+}
+
+.context-menu-chevron-open {
+  transform: rotate(90deg);
+}
+
+.context-menu-flyout {
+  position: absolute;
+  top: 0;
+  left: calc(100% - 4px);
+  z-index: 1;
+  display: none;
+}
+
+.context-menu-flyout::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -8px;
+  width: 8px;
+  height: 100%;
+}
+
+.context-menu-group:hover > .context-menu-flyout,
+.context-menu-group:focus-within > .context-menu-flyout {
+  display: flex;
+}
+
+.context-menu-group:hover > .context-menu-item-has-submenu,
+.context-menu-group:focus-within > .context-menu-item-has-submenu {
+  background: rgba(255,255,255,0.06);
 }
 
 .context-menu-item:hover {
@@ -3328,7 +3592,64 @@ body.history-panel-resizing {
 
 .context-menu-item-text {
   font-size: 13px;
-  color: rgba(255,255,255,0.7);
+  color: rgba(255,255,255,0.78);
+}
+
+.context-menu-touch .context-menu-group:hover > .context-menu-flyout {
+  display: none;
+}
+
+.context-menu-touch .context-menu-group-open > .context-menu-flyout {
+  display: flex;
+}
+
+.context-menu-touch .context-menu-flyout {
+  position: static;
+  left: auto;
+  min-width: 0;
+  margin-top: 2px;
+  margin-left: 10px;
+  padding: 4px 0 4px 8px;
+  border: none;
+  border-left: 1px solid rgba(255,255,255,0.08);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.context-menu-touch .context-menu-flyout::before {
+  display: none;
+}
+
+.context-menu-touch .context-menu-group-open > .context-menu-item-has-submenu,
+.context-menu-touch .context-menu-group:hover > .context-menu-item-has-submenu {
+  background: rgba(255,255,255,0.06);
+}
+
+.note-card-modal-overlay {
+  z-index: 550;
+}
+
+.note-card-modal-shell {
+  width: min(420px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+}
+
+.note-card-modal-card {
+  height: auto;
+  min-height: min(360px, calc(100vh - 96px));
+  max-height: calc(100vh - 96px);
+}
+
+.note-card-modal-card .note-content {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 1279px) {
+  .note-card {
+    touch-action: manipulation;
+  }
 }
 
 /* ── Modal ── */
@@ -3822,7 +4143,7 @@ body.history-panel-resizing {
     --hero-guest-line1-font-size: clamp(28px, 4vw, 40px);
     --hero-guest-line2-font-size: clamp(30px, 4.5vw, 48px);
 
-    --input-box-radius: 14px;
+    --input-box-radius: 22px;
     --input-header-padding: 10px 14px;
     --input-textarea-min-height: 200px;
     --input-textarea-padding: 16px;
@@ -4054,7 +4375,7 @@ body.history-panel-resizing {
     --hero-guest-line1-font-size: clamp(22px, 6.4vw, 30px);
     --hero-guest-line2-font-size: clamp(24px, 7.2vw, 34px);
 
-    --input-box-radius: 12px;
+    --input-box-radius: 20px;
     --input-header-padding: 10px 12px;
     --input-textarea-min-height: clamp(88px, 20vh, 128px);
     --input-textarea-padding: 12px;
@@ -4364,7 +4685,7 @@ body.history-panel-resizing {
 
   .note-card {
     padding: 16px 20px 16px 16px;
-    border-radius: 18px;
+    border-radius: 26px;
   }
 
   .note-title {

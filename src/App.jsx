@@ -1,8 +1,15 @@
-import { Fragment, useState, useEffect, useRef, useMemo, useCallback } from "react"
+import { Fragment, forwardRef, useState, useEffect, useRef, useMemo, useCallback } from "react"
 import prismLogo from "../assets/prism copy.png"
 import shareIcon from "../assets/share_icon.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
-import { DetailSlider, getSplitModeLabel } from "./pasteInputUi.jsx"
+import { DetailSlider, getSplitModeLabel, CopyIcon, EyeIcon } from "./pasteInputUi.jsx"
+import {
+  getNoteCardStrokeStyle,
+  NOTE_CARD_DOUBLE_TAP_DELAY_MS,
+  NOTE_CARD_DOUBLE_TAP_DISTANCE_PX,
+  NOTE_CARD_TOUCH_LAYOUT_MQ,
+} from "./noteCardUi.js"
+import { exportNoteCardAsPng } from "./lib/exportNoteCardPng.js"
 import { platformFromUrl } from "./lib/platformFromUrl.js"
 import { refract } from "./lib/refract"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
@@ -33,15 +40,6 @@ import {
   startNotionOAuth,
 } from "./lib/notion"
 
-function reindexNoteColors(noteColors, deletedIndex) {
-  return Object.entries(noteColors).reduce((acc, [key, value]) => {
-    const index = Number(key)
-    if (index < deletedIndex) acc[index] = value
-    else if (index > deletedIndex) acc[index - 1] = value
-    return acc
-  }, {})
-}
-
 const TOPIC_COLORS = [
   { name: "Violet", colorClass: "color-violet", tagClass: "tag-violet", dot: "#8b6ad4" },
   { name: "Indigo", colorClass: "color-indigo", tagClass: "tag-indigo", dot: "#6b6fd8" },
@@ -58,30 +56,110 @@ function PrismLogo() {
   )
 }
 
-function ContextMenu({ x, y, onSelectColor, onClose }) {
-  const menuRef = useRef(null)
+function useNoteCardTouchLayout() {
+  const [isTouchLayout, setIsTouchLayout] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(NOTE_CARD_TOUCH_LAYOUT_MQ).matches
+  )
 
   useEffect(() => {
-    function handleClick(e) {
-      if (menuRef.current && !menuRef.current.contains(e.target)) onClose()
+    const mediaQuery = window.matchMedia(NOTE_CARD_TOUCH_LAYOUT_MQ)
+    function handleChange() {
+      setIsTouchLayout(mediaQuery.matches)
     }
-    document.addEventListener("mousedown", handleClick)
-    return () => document.removeEventListener("mousedown", handleClick)
+    mediaQuery.addEventListener("change", handleChange)
+    return () => mediaQuery.removeEventListener("change", handleChange)
+  }, [])
+
+  return isTouchLayout
+}
+
+function ContextMenu({ x, y, onSelectColor, onExportPng, onClose, touchLayout = false }) {
+  const menuRef = useRef(null)
+  const [openGroup, setOpenGroup] = useState(null)
+
+  useEffect(() => {
+    function handleDismiss(event) {
+      if (menuRef.current && !menuRef.current.contains(event.target)) onClose()
+    }
+    document.addEventListener("mousedown", handleDismiss)
+    document.addEventListener("touchstart", handleDismiss)
+    return () => {
+      document.removeEventListener("mousedown", handleDismiss)
+      document.removeEventListener("touchstart", handleDismiss)
+    }
   }, [onClose])
 
+  function toggleGroup(group) {
+    if (!touchLayout) return
+    setOpenGroup(current => (current === group ? null : group))
+  }
+
   return (
-    <div ref={menuRef} className="context-menu" style={{ top: y, left: x }}>
-      <p className="context-menu-label">Labels</p>
-      {TOPIC_COLORS.map((color, i) => (
+    <div
+      ref={menuRef}
+      className={`context-menu${touchLayout ? " context-menu-touch" : ""}`}
+      style={{ top: y, left: x }}
+      role="menu"
+    >
+      <div className={`context-menu-group${openGroup === "export" ? " context-menu-group-open" : ""}`}>
         <button
-          key={i}
-          className="context-menu-item"
-          onClick={() => { onSelectColor(i); onClose() }}
+          type="button"
+          className="context-menu-item context-menu-item-has-submenu"
+          aria-haspopup="menu"
+          aria-expanded={touchLayout ? openGroup === "export" : undefined}
+          onClick={touchLayout ? () => toggleGroup("export") : undefined}
         >
-          <span className="context-menu-dot" style={{ background: color.dot }} />
-          <span className="context-menu-item-text">{color.name}</span>
+          <span className="context-menu-item-text">Export</span>
+          <span
+            className={`context-menu-chevron${touchLayout && openGroup === "export" ? " context-menu-chevron-open" : ""}`}
+            aria-hidden
+          >
+            ›
+          </span>
         </button>
-      ))}
+        <div className="context-menu-flyout" role="menu" aria-label="Export options">
+          <button
+            type="button"
+            role="menuitem"
+            className="context-menu-item"
+            onClick={() => { onExportPng(); onClose() }}
+          >
+            <span className="context-menu-item-text">PNG</span>
+          </button>
+        </div>
+      </div>
+
+      <div className={`context-menu-group${openGroup === "labels" ? " context-menu-group-open" : ""}`}>
+        <button
+          type="button"
+          className="context-menu-item context-menu-item-has-submenu"
+          aria-haspopup="menu"
+          aria-expanded={touchLayout ? openGroup === "labels" : undefined}
+          onClick={touchLayout ? () => toggleGroup("labels") : undefined}
+        >
+          <span className="context-menu-item-text">Labels</span>
+          <span
+            className={`context-menu-chevron${touchLayout && openGroup === "labels" ? " context-menu-chevron-open" : ""}`}
+            aria-hidden
+          >
+            ›
+          </span>
+        </button>
+        <div className="context-menu-flyout" role="menu" aria-label="Label colors">
+          {TOPIC_COLORS.map((color, i) => (
+            <button
+              key={i}
+              type="button"
+              role="menuitem"
+              className="context-menu-item"
+              onClick={() => { onSelectColor(i); onClose() }}
+            >
+              <span className="context-menu-dot" style={{ background: color.dot }} />
+              <span className="context-menu-item-text">{color.name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }
@@ -734,61 +812,215 @@ function CardCloseButton({ onClick, label, title = "Delete" }) {
   )
 }
 
-function NoteCard({ number, title, content, source, colorIndex, onColorChange, onViewConversation, onDelete }) {
+const NoteCardSurface = forwardRef(function NoteCardSurface({
+  number,
+  title,
+  content,
+  source,
+  color,
+  copied,
+  onCopy,
+  onViewConversation,
+  hint,
+  className = "",
+  onContextMenu,
+  onTouchEnd,
+}, ref) {
+  return (
+    <div
+      ref={ref}
+      className={`note-card ${color.colorClass}${className ? ` ${className}` : ""}`}
+      onContextMenu={onContextMenu}
+      onTouchEnd={onTouchEnd}
+    >
+      <span className="note-card-corner note-card-corner-tl" aria-hidden />
+      <span className="note-card-corner note-card-corner-tr" aria-hidden />
+      <span className="note-card-corner note-card-corner-br" aria-hidden />
+      <span className="note-card-corner note-card-corner-bl" aria-hidden />
+      <span className={`note-tag ${color.tagClass}`}>{number}</span>
+      <h2 className="note-title">{title}</h2>
+      <p className="note-content">{content}</p>
+      <div className="note-footer">
+        <button
+          type="button"
+          className="btn-card btn-card-icon"
+          style={copied ? { color: color.dot } : {}}
+          onClick={onCopy}
+          aria-label={copied ? "Copied" : "Copy note"}
+          title={copied ? "Copied" : "Copy note"}
+        >
+          <CopyIcon />
+        </button>
+        <span className="note-hint">{hint}</span>
+        {source?.trim() && onViewConversation && (
+          <button
+            type="button"
+            className="btn-card btn-card-icon"
+            onClick={onViewConversation}
+            aria-label="View chat"
+            title="View chat"
+          >
+            <EyeIcon />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+})
+
+function NoteCardModal({ onClose, children }) {
+  const scrollYRef = useRef(0)
+
+  useEffect(() => {
+    const handleKey = (event) => { if (event.key === "Escape") onClose() }
+    document.addEventListener("keydown", handleKey)
+
+    scrollYRef.current = window.scrollY
+    document.body.classList.add("modal-open")
+    document.body.style.top = `-${scrollYRef.current}px`
+
+    return () => {
+      document.removeEventListener("keydown", handleKey)
+      document.body.classList.remove("modal-open")
+      document.body.style.top = ""
+      window.scrollTo(0, scrollYRef.current)
+    }
+  }, [onClose])
+
+  return (
+    <div
+      className="modal-overlay note-card-modal-overlay"
+      onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
+    >
+      <div className="note-card-modal-shell">
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function NoteCard({ number, title, content, source, colorIndex, onColorChange, onViewConversation }) {
   const [copied, setCopied] = useState(false)
   const [contextMenu, setContextMenu] = useState(null)
+  const [cardModalOpen, setCardModalOpen] = useState(false)
+  const cardRef = useRef(null)
+  const lastTapRef = useRef({ time: 0, x: 0, y: 0 })
+  const singleTapTimerRef = useRef(null)
+  const isTouchLayout = useNoteCardTouchLayout()
   const color = TOPIC_COLORS[colorIndex % TOPIC_COLORS.length]
+  const cardHint = isTouchLayout ? "Tap to open · Double tap for options" : "Right click to export"
 
-  function handleCopy() {
+  function handleCopy(event) {
+    event?.stopPropagation?.()
     navigator.clipboard.writeText(`${title}\n\n${content}`)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
 
-  function handleRightClick(e) {
-    e.preventDefault()
-    setContextMenu({ x: e.clientX, y: e.clientY })
+  function clearSingleTapTimer() {
+    if (singleTapTimerRef.current) {
+      clearTimeout(singleTapTimerRef.current)
+      singleTapTimerRef.current = null
+    }
+  }
+
+  function openContextMenuAt(x, y) {
+    setCardModalOpen(false)
+    const menuWidth = 168
+    const menuHeight = 96
+    setContextMenu({
+      x: Math.min(Math.max(16, x - menuWidth / 2), window.innerWidth - menuWidth - 16),
+      y: Math.min(Math.max(16, y - 20), window.innerHeight - menuHeight - 16),
+    })
+  }
+
+  function handleRightClick(event) {
+    event.preventDefault()
+    if (isTouchLayout) return
+    openContextMenuAt(event.clientX, event.clientY)
+  }
+
+  function handleCardTouchEnd(event) {
+    if (!isTouchLayout || event.target.closest("button")) return
+
+    const touch = event.changedTouches[0]
+    const now = Date.now()
+    const lastTap = lastTapRef.current
+    const isDoubleTap =
+      now - lastTap.time < NOTE_CARD_DOUBLE_TAP_DELAY_MS &&
+      Math.hypot(touch.clientX - lastTap.x, touch.clientY - lastTap.y) < NOTE_CARD_DOUBLE_TAP_DISTANCE_PX
+
+    if (isDoubleTap) {
+      clearSingleTapTimer()
+      lastTapRef.current = { time: 0, x: 0, y: 0 }
+      event.preventDefault()
+      openContextMenuAt(touch.clientX, touch.clientY)
+      return
+    }
+
+    lastTapRef.current = { time: now, x: touch.clientX, y: touch.clientY }
+    clearSingleTapTimer()
+    singleTapTimerRef.current = setTimeout(() => {
+      if (lastTapRef.current.time === now) {
+        setContextMenu(null)
+        setCardModalOpen(true)
+        lastTapRef.current = { time: 0, x: 0, y: 0 }
+      }
+    }, NOTE_CARD_DOUBLE_TAP_DELAY_MS)
+  }
+
+  useEffect(() => () => clearSingleTapTimer(), [])
+
+  async function handleExportPng() {
+    try {
+      await exportNoteCardAsPng(cardRef.current, { title, number })
+    } catch (error) {
+      console.error("Failed to export note card as PNG:", error)
+    }
   }
 
   return (
     <>
-      <div className={`note-card ${color.colorClass}`} onContextMenu={handleRightClick}>
-        {onDelete && (
-          <CardCloseButton
-            onClick={(e) => {
-              e.stopPropagation()
-              onDelete()
-            }}
-            label={`Delete ${title}`}
-            title="Delete note"
+      <NoteCardSurface
+        ref={cardRef}
+        number={number}
+        title={title}
+        content={content}
+        source={source}
+        color={color}
+        copied={copied}
+        onCopy={handleCopy}
+        onViewConversation={onViewConversation}
+        hint={cardHint}
+        onContextMenu={handleRightClick}
+        onTouchEnd={handleCardTouchEnd}
+      />
+
+      {cardModalOpen && (
+        <NoteCardModal onClose={() => setCardModalOpen(false)}>
+          <NoteCardSurface
+            number={number}
+            title={title}
+            content={content}
+            source={source}
+            color={color}
+            copied={copied}
+            onCopy={handleCopy}
+            onViewConversation={onViewConversation}
+            hint={cardHint}
+            className="note-card-modal-card"
           />
-        )}
-        <span className={`note-tag ${color.tagClass}`}>{number}</span>
-        <h2 className="note-title">{title}</h2>
-        <p className="note-content">{content}</p>
-        <div className="note-footer">
-          <span className="note-hint">Right click to label</span>
-          <div className="note-actions">
-            {source?.trim() && (
-              <button className="btn-card" onClick={onViewConversation}>View chat</button>
-            )}
-            <button
-              className="btn-card"
-              style={copied ? { color: color.dot } : {}}
-              onClick={handleCopy}
-            >
-              {copied ? "Copied" : "Copy"}
-            </button>
-          </div>
-        </div>
-      </div>
+        </NoteCardModal>
+      )}
 
       {contextMenu && (
         <ContextMenu
           x={contextMenu.x}
           y={contextMenu.y}
           onSelectColor={onColorChange}
+          onExportPng={handleExportPng}
           onClose={() => setContextMenu(null)}
+          touchLayout={isTouchLayout}
         />
       )}
     </>
@@ -1710,8 +1942,13 @@ function HistoryPanel({
   onToggleStar,
   onShareConversation,
   onOpenNotionExport,
+  onActiveTabChange,
 }) {
   const [activeTab, setActiveTab] = useState("chats")
+
+  useEffect(() => {
+    onActiveTabChange?.(activeTab)
+  }, [activeTab, onActiveTabChange])
   const [shareStatus, setShareStatus] = useState(null)
   const [sortMode, setSortMode] = useState(DEFAULT_HISTORY_SORT)
   const [clusterSortMode, setClusterSortMode] = useState(readStoredClusterSort)
@@ -2841,6 +3078,10 @@ export default function App() {
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState("")
   const [historyCollapsed, setHistoryCollapsed] = useState(false)
+  const [historyActiveTab, setHistoryActiveTab] = useState("chats")
+  const handleHistoryActiveTabChange = useCallback((tab) => {
+    setHistoryActiveTab(tab)
+  }, [])
   const [canvasShareStatus, setCanvasShareStatus] = useState(null)
   const [notionExportContext, setNotionExportContext] = useState(null)
   const [detailLevel, setDetailLevel] = useState(50)
@@ -3479,47 +3720,6 @@ export default function App() {
     }
   }
 
-  async function handleDeleteNote(index) {
-    const note = notes[index]
-    if (!note) return
-
-    const confirmed = window.confirm(`Delete "${note.title}"?`)
-    if (!confirmed) return
-
-    const nextNotes = notes.filter((_, i) => i !== index)
-    const nextColors = reindexNoteColors(noteColors, index)
-    const previousNotes = notes
-    const previousColors = noteColors
-
-    setNotes(nextNotes)
-    setNoteColors(nextColors)
-    clearConversationSearch()
-
-    if (!user || !activeConversationId) return
-
-    const conversation = conversations.find(item => item.id === activeConversationId)
-
-    try {
-      const updatedConversation = await updateConversationWithCards({
-        id: activeConversationId,
-        transcript,
-        notes: nextNotes,
-        noteColors: nextColors,
-        sourceType: conversation?.source_type ?? "paste",
-        sourceUrl: conversation?.source_url ?? null,
-      })
-      setConversations(prev => prev.map(item =>
-        item.id === activeConversationId
-          ? { ...item, ...updatedConversation, topic_count: nextNotes.length }
-          : item
-      ))
-    } catch (error) {
-      setNotes(previousNotes)
-      setNoteColors(previousColors)
-      setError(error.message)
-    }
-  }
-
   async function handleDeleteConversation(conversation) {
     const confirmed = window.confirm(`Delete "${conversation.title}" from your history?`)
     if (!confirmed) return
@@ -3694,7 +3894,10 @@ export default function App() {
     setInputCollapsed(false)
   }, [])
   const notesPanel = notes.length > 0 ? (
-    <div className="notes-panel" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+    <div
+      className="notes-panel"
+      style={{ ...getNoteCardStrokeStyle(), display: "flex", flexDirection: "column", gap: "20px" }}
+    >
       <div className="notes-header">
         <div className="notes-header-left">
           <span className="notes-count">
@@ -3772,7 +3975,6 @@ export default function App() {
               colorIndex={noteColors[index] !== undefined ? noteColors[index] : index}
               onColorChange={(colorIndex) => setNoteColors(prev => ({ ...prev, [index]: colorIndex }))}
               onViewConversation={() => handleViewNoteConversation(note)}
-              onDelete={() => handleDeleteNote(index)}
             />
           </Fragment>
         ))}
@@ -3785,7 +3987,7 @@ export default function App() {
   ) : null
 
   return (
-    <div className={`app${!user ? " app-guest" : ""}`}>
+    <div className={`app${!user ? " app-guest" : ""}${historyActiveTab === "clusters" ? " app-history-clusters" : ""}`}>
       {modalOpen && (
         <ConversationModal
           segments={modalSegments}
@@ -3878,6 +4080,7 @@ export default function App() {
             onToggleStar={handleToggleStar}
             onShareConversation={handleShareConversation}
             onOpenNotionExport={openNotionExport}
+            onActiveTabChange={handleHistoryActiveTabChange}
           />
         )}
 
