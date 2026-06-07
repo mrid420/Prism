@@ -148,8 +148,8 @@ body.modal-open {
   --guest-input-textarea-min-height: 180px; /* paste box textarea height (decrease = shorter) */
   --guest-paste-to-first-line: 127px; /* space from paste box to upper divider */
   --guest-frame-line-duplicate-offset: 96px; /* total height of band between the two divider lines */
-  --guest-works-with-gap-top: 14px; /* space above "Works with" */
-  --guest-works-with-gap-bottom: 14px; /* space below scrolling logos */
+  --guest-works-with-gap-top: 30px; /* space above "Works with" */
+  --guest-works-with-gap-bottom: 30px; /* space below scrolling logos */
   --guest-wordmark-gap: 48px; /* equal spacing between scrolling wordmarks */
   --guest-wordmark-height: clamp(20px, 2.5vw, 28px);
   --guest-wordmark-scroll-duration: 36s;
@@ -4815,7 +4815,7 @@ body.history-panel-resizing {
   }
 
   .app-guest .guest-works-with-band {
-    gap: 8px;
+    gap: 10px;
   }
 
   /* No vertical side frame lines on mobile */
