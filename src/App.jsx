@@ -4013,7 +4013,7 @@ export default function App() {
           )}
         </div>
         <form
-          className="notes-search-form notes-search-form-inline"
+          className={`input-box notes-search-form notes-search-form-inline${conversationQuery.trim() ? " notes-search-form-inline--expanded" : ""}`}
           onSubmit={handleConversationNotesSearch}
         >
           <input
@@ -4032,7 +4032,7 @@ export default function App() {
             disabled={conversationSearchLoading}
           />
           <button
-            className="btn-accent notes-search-button"
+            className="notes-search-button"
             type="submit"
             disabled={conversationSearchLoading || !conversationQuery.trim()}
           >
@@ -4266,6 +4266,7 @@ export default function App() {
         {isGuestLanding && (
           <div className="guest-frame-lines">
             <div className="hero-line" aria-hidden="true" />
+            <p className="hero-subtitle guest-works-with-label">Works with</p>
             <div className="hero-line hero-line-bottom" aria-hidden="true" />
           </div>
         )}
