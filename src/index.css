@@ -3458,6 +3458,50 @@ body.history-panel-resizing {
   display: none;
 }
 
+/* Opaque gradient backgrounds for PNG export (no alpha bleed-through) */
+.note-card.note-card-png-export.color-violet {
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, #282138 0%, #0c0c0c 58%),
+    radial-gradient(ellipse 75% 55% at 100% 100%, #1b1724 0%, #0c0c0c 52%),
+    linear-gradient(155deg, #191520 0%, #0c0c0c 100%);
+}
+.note-card.note-card-png-export.color-indigo {
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, #1d1e35 0%, #0c0c0c 58%),
+    radial-gradient(ellipse 75% 55% at 100% 100%, #151623 0%, #0c0c0c 52%),
+    linear-gradient(155deg, #14141f 0%, #0c0c0c 100%);
+}
+.note-card.note-card-png-export.color-blue {
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, #1a2538 0%, #0c0c0c 58%),
+    radial-gradient(ellipse 75% 55% at 100% 100%, #131a24 0%, #0c0c0c 52%),
+    linear-gradient(155deg, #121820 0%, #0c0c0c 100%);
+}
+.note-card.note-card-png-export.color-green {
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, #1a2c1d 0%, #0c0c0c 58%),
+    radial-gradient(ellipse 75% 55% at 100% 100%, #131d15 0%, #0c0c0c 52%),
+    linear-gradient(155deg, #121a14 0%, #0c0c0c 100%);
+}
+.note-card.note-card-png-export.color-yellow {
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, #322d14 0%, #0c0c0c 58%),
+    radial-gradient(ellipse 75% 55% at 100% 100%, #211e10 0%, #0c0c0c 52%),
+    linear-gradient(155deg, #1d1b10 0%, #0c0c0c 100%);
+}
+.note-card.note-card-png-export.color-orange {
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, #352417 0%, #0c0c0c 58%),
+    radial-gradient(ellipse 75% 55% at 100% 100%, #231912 0%, #0c0c0c 52%),
+    linear-gradient(155deg, #1f1711 0%, #0c0c0c 100%);
+}
+.note-card.note-card-png-export.color-red {
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, #341a1a 0%, #0c0c0c 58%),
+    radial-gradient(ellipse 75% 55% at 100% 100%, #221313 0%, #0c0c0c 52%),
+    linear-gradient(155deg, #1e1212 0%, #0c0c0c 100%);
+}
+
 .note-card .action-btn {
   display: inline-flex;
   align-items: center;

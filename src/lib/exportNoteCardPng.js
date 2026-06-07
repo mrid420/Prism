@@ -89,6 +89,7 @@ export async function exportNoteCardAsPng(element, { title, number } = {}) {
     const dataUrl = await toPng(element, {
       pixelRatio: 2,
       cacheBust: true,
+      backgroundColor: "#0c0c0c",
       filter: shouldIncludeNodeInPng,
     })
 
