@@ -1,15 +1,14 @@
-import { Fragment, forwardRef, useState, useEffect, useRef, useMemo, useCallback } from "react"
+import { Fragment, forwardRef, useId, useState, useEffect, useRef, useMemo, useCallback } from "react"
 import prismLogo from "../assets/prism copy.png"
 import shareIcon from "../assets/share_icon.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
 import { DetailSlider, getSplitModeLabel, CopyIcon, EyeIcon } from "./pasteInputUi.jsx"
 import {
   getNoteCardStrokeStyle,
-  NOTE_CARD_DOUBLE_TAP_DELAY_MS,
-  NOTE_CARD_DOUBLE_TAP_DISTANCE_PX,
   NOTE_CARD_TOUCH_LAYOUT_MQ,
 } from "./noteCardUi.js"
 import { exportNoteCardAsPng } from "./lib/exportNoteCardPng.js"
+import { clearNoteCardSingleTap, createNoteCardTouchHandlers } from "./lib/noteCardTouch.js"
 import { platformFromUrl } from "./lib/platformFromUrl.js"
 import { refract } from "./lib/refract"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
@@ -78,14 +77,22 @@ function ContextMenu({ x, y, onSelectColor, onExportPng, onClose, touchLayout = 
   const [openGroup, setOpenGroup] = useState(null)
 
   useEffect(() => {
+    let canDismiss = false
+    const enableDismissTimer = setTimeout(() => {
+      canDismiss = true
+    }, 80)
+
     function handleDismiss(event) {
+      if (!canDismiss) return
       if (menuRef.current && !menuRef.current.contains(event.target)) onClose()
     }
+
     document.addEventListener("mousedown", handleDismiss)
-    document.addEventListener("touchstart", handleDismiss)
+    document.addEventListener("pointerdown", handleDismiss)
     return () => {
+      clearTimeout(enableDismissTimer)
       document.removeEventListener("mousedown", handleDismiss)
-      document.removeEventListener("touchstart", handleDismiss)
+      document.removeEventListener("pointerdown", handleDismiss)
     }
   }, [onClose])
 
@@ -107,7 +114,7 @@ function ContextMenu({ x, y, onSelectColor, onExportPng, onClose, touchLayout = 
           className="context-menu-item context-menu-item-has-submenu"
           aria-haspopup="menu"
           aria-expanded={touchLayout ? openGroup === "export" : undefined}
-          onClick={touchLayout ? () => toggleGroup("export") : undefined}
+          onClick={touchLayout ? (event) => { event.stopPropagation(); toggleGroup("export") } : undefined}
         >
           <span className="context-menu-item-text">Export</span>
           <span
@@ -135,7 +142,7 @@ function ContextMenu({ x, y, onSelectColor, onExportPng, onClose, touchLayout = 
           className="context-menu-item context-menu-item-has-submenu"
           aria-haspopup="menu"
           aria-expanded={touchLayout ? openGroup === "labels" : undefined}
-          onClick={touchLayout ? () => toggleGroup("labels") : undefined}
+          onClick={touchLayout ? (event) => { event.stopPropagation(); toggleGroup("labels") } : undefined}
         >
           <span className="context-menu-item-text">Labels</span>
           <span
@@ -824,14 +831,18 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
   hint,
   className = "",
   onContextMenu,
-  onTouchEnd,
+  onPointerDown,
+  onPointerUp,
+  onPointerCancel,
 }, ref) {
   return (
     <div
       ref={ref}
       className={`note-card ${color.colorClass}${className ? ` ${className}` : ""}`}
       onContextMenu={onContextMenu}
-      onTouchEnd={onTouchEnd}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
     >
       <span className="note-card-corner note-card-corner-tl" aria-hidden />
       <span className="note-card-corner note-card-corner-tr" aria-hidden />
@@ -870,6 +881,7 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
 
 function NoteCardModal({ onClose, children }) {
   const scrollYRef = useRef(0)
+  const pointerStartRef = useRef(null)
 
   useEffect(() => {
     const handleKey = (event) => { if (event.key === "Escape") onClose() }
@@ -887,10 +899,35 @@ function NoteCardModal({ onClose, children }) {
     }
   }, [onClose])
 
+  function handlePointerDown(event) {
+    if (event.target.closest("button")) return
+    pointerStartRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+    }
+  }
+
+  function handlePointerUp(event) {
+    if (event.target.closest("button")) return
+
+    const pointerStart = pointerStartRef.current
+    pointerStartRef.current = null
+    if (!pointerStart) return
+
+    const moved = Math.hypot(
+      event.clientX - pointerStart.x,
+      event.clientY - pointerStart.y
+    )
+    if (moved > 12) return
+
+    onClose()
+  }
+
   return (
     <div
       className="modal-overlay note-card-modal-overlay"
-      onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
     >
       <div className="note-card-modal-shell">
         {children}
@@ -904,8 +941,7 @@ function NoteCard({ number, title, content, source, colorIndex, onColorChange, o
   const [contextMenu, setContextMenu] = useState(null)
   const [cardModalOpen, setCardModalOpen] = useState(false)
   const cardRef = useRef(null)
-  const lastTapRef = useRef({ time: 0, x: 0, y: 0 })
-  const singleTapTimerRef = useRef(null)
+  const cardId = useId()
   const isTouchLayout = useNoteCardTouchLayout()
   const color = TOPIC_COLORS[colorIndex % TOPIC_COLORS.length]
   const cardHint = isTouchLayout ? "Tap to open · Double tap for options" : "Right click to export"
@@ -917,14 +953,8 @@ function NoteCard({ number, title, content, source, colorIndex, onColorChange, o
     setTimeout(() => setCopied(false), 2000)
   }
 
-  function clearSingleTapTimer() {
-    if (singleTapTimerRef.current) {
-      clearTimeout(singleTapTimerRef.current)
-      singleTapTimerRef.current = null
-    }
-  }
-
   function openContextMenuAt(x, y) {
+    clearNoteCardSingleTap()
     setCardModalOpen(false)
     const menuWidth = 168
     const menuHeight = 96
@@ -940,36 +970,22 @@ function NoteCard({ number, title, content, source, colorIndex, onColorChange, o
     openContextMenuAt(event.clientX, event.clientY)
   }
 
-  function handleCardTouchEnd(event) {
-    if (!isTouchLayout || event.target.closest("button")) return
+  const touchHandlers = useMemo(() => {
+    if (!isTouchLayout) return {}
 
-    const touch = event.changedTouches[0]
-    const now = Date.now()
-    const lastTap = lastTapRef.current
-    const isDoubleTap =
-      now - lastTap.time < NOTE_CARD_DOUBLE_TAP_DELAY_MS &&
-      Math.hypot(touch.clientX - lastTap.x, touch.clientY - lastTap.y) < NOTE_CARD_DOUBLE_TAP_DISTANCE_PX
-
-    if (isDoubleTap) {
-      clearSingleTapTimer()
-      lastTapRef.current = { time: 0, x: 0, y: 0 }
-      event.preventDefault()
-      openContextMenuAt(touch.clientX, touch.clientY)
-      return
-    }
-
-    lastTapRef.current = { time: now, x: touch.clientX, y: touch.clientY }
-    clearSingleTapTimer()
-    singleTapTimerRef.current = setTimeout(() => {
-      if (lastTapRef.current.time === now) {
+    return createNoteCardTouchHandlers({
+      cardId,
+      onSingleTap: () => {
         setContextMenu(null)
         setCardModalOpen(true)
-        lastTapRef.current = { time: 0, x: 0, y: 0 }
-      }
-    }, NOTE_CARD_DOUBLE_TAP_DELAY_MS)
-  }
+      },
+      onDoubleTap: (x, y) => {
+        openContextMenuAt(x, y)
+      },
+    })
+  }, [isTouchLayout, cardId])
 
-  useEffect(() => () => clearSingleTapTimer(), [])
+  useEffect(() => () => clearNoteCardSingleTap(), [])
 
   async function handleExportPng() {
     try {
@@ -993,7 +1009,9 @@ function NoteCard({ number, title, content, source, colorIndex, onColorChange, o
         onViewConversation={onViewConversation}
         hint={cardHint}
         onContextMenu={handleRightClick}
-        onTouchEnd={handleCardTouchEnd}
+        onPointerDown={touchHandlers.onPointerDown}
+        onPointerUp={touchHandlers.onPointerUp}
+        onPointerCancel={touchHandlers.onPointerCancel}
       />
 
       {cardModalOpen && (

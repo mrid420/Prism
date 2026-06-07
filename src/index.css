@@ -3649,6 +3649,11 @@ body.history-panel-resizing {
 @media (max-width: 1279px) {
   .note-card {
     touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .context-menu {
+    touch-action: manipulation;
   }
 }
 
