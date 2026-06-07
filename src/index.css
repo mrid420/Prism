@@ -146,8 +146,13 @@ body.modal-open {
   --guest-subtitle-margin-top: 0;    /* extra space above subtitle (adds to title-subtitle-gap) */
   --guest-input-margin-top: 0;       /* extra space above paste box only */
   --guest-input-textarea-min-height: 180px; /* paste box textarea height (decrease = shorter) */
-  --guest-frame-line-spacing: 224px; /* px from paste box to bottom divider (direct; increase = line moves down) */
-  --guest-frame-line-duplicate-offset: 80px; /* space between upper and lower divider lines */
+  --guest-paste-to-first-line: 127px; /* space from paste box to upper divider */
+  --guest-frame-line-duplicate-offset: 96px; /* total height of band between the two divider lines */
+  --guest-works-with-gap-top: 14px; /* space above "Works with" */
+  --guest-works-with-gap-bottom: 14px; /* space below scrolling logos */
+  --guest-wordmark-gap: 48px; /* equal spacing between scrolling wordmarks */
+  --guest-wordmark-height: clamp(20px, 2.5vw, 28px);
+  --guest-wordmark-scroll-duration: 36s;
 }
 
 .app-guest .container {
@@ -192,7 +197,7 @@ body.modal-open {
   width: calc(100% - 2 * var(--guest-paste-side-gap));
   max-width: calc(100% - 2 * var(--guest-paste-side-gap));
   margin-inline: var(--guest-paste-side-gap);
-  margin-bottom: calc(var(--guest-frame-line-spacing) - var(--guest-frame-line-duplicate-offset) - 1px);
+  margin-bottom: var(--guest-paste-to-first-line);
 }
 
 .app-guest .guest-paste-block:has(.notes-panel) {
@@ -223,12 +228,88 @@ body.modal-open {
   flex-shrink: 0;
 }
 
-.app-guest .guest-works-with-label {
+.app-guest .guest-works-with-band {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 10px;
+  box-sizing: border-box;
+  padding-top: var(--guest-works-with-gap-top);
+  padding-bottom: var(--guest-works-with-gap-bottom);
   min-height: var(--guest-frame-line-duplicate-offset);
+  width: 100%;
+}
+
+.app-guest .guest-works-with-label {
   margin: 0;
+  flex-shrink: 0;
+}
+
+.guest-wordmark-marquee {
+  width: 100%;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 10%,
+    #000 90%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 10%,
+    #000 90%,
+    transparent 100%
+  );
+}
+
+.guest-wordmark-marquee-track {
+  display: flex;
+  align-items: center;
+  gap: var(--guest-wordmark-gap);
+  width: max-content;
+  animation: guest-wordmark-scroll var(--guest-wordmark-scroll-duration) linear infinite;
+  will-change: transform;
+}
+
+.guest-wordmark-marquee-logo {
+  height: var(--guest-wordmark-height);
+  width: auto;
+  flex-shrink: 0;
+  object-fit: contain;
+  opacity: var(--hero-subtitle-opacity);
+}
+
+@keyframes guest-wordmark-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guest-wordmark-marquee-track {
+    animation: none;
+    justify-content: center;
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: min(900px, 100%);
+    padding-inline: 16px;
+    box-sizing: border-box;
+  }
+
+  .guest-wordmark-marquee {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .guest-wordmark-marquee-track .guest-wordmark-marquee-logo:nth-child(n + 9) {
+    display: none;
+  }
 }
 
 .app-guest .guest-frame-lines .hero-line-bottom {
@@ -4425,8 +4506,11 @@ body.history-panel-resizing {
     --guest-content-padding-top: 64px;
     --guest-content-gap: 20px;
     --guest-title-subtitle-gap: 20px;
-    --guest-frame-line-spacing: 160px;
-    --guest-frame-line-duplicate-offset: 56px;
+    --guest-paste-to-first-line: 87px;
+    --guest-frame-line-duplicate-offset: 72px;
+    --guest-works-with-gap-top: 10px;
+    --guest-works-with-gap-bottom: 10px;
+    --guest-wordmark-gap: 36px;
     --guest-input-textarea-min-height: 140px;
   }
 
@@ -4721,9 +4805,17 @@ body.history-panel-resizing {
     --guest-content-padding-top: 40px;
     --guest-content-gap: 16px;
     --guest-title-subtitle-gap: 16px;
-    --guest-frame-line-spacing: 100px;
-    --guest-frame-line-duplicate-offset: 40px;
+    --guest-paste-to-first-line: 85px;
+    --guest-frame-line-duplicate-offset: 64px;
+    --guest-works-with-gap-top: 8px;
+    --guest-works-with-gap-bottom: 8px;
+    --guest-wordmark-gap: 28px;
+    --guest-wordmark-height: 18px;
     --guest-input-textarea-min-height: clamp(88px, 20vh, 128px);
+  }
+
+  .app-guest .guest-works-with-band {
+    gap: 8px;
   }
 
   /* No vertical side frame lines on mobile */

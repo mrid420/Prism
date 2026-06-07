@@ -2,6 +2,7 @@ import { Fragment, forwardRef, useId, useState, useEffect, useRef, useMemo, useC
 import prismLogo from "../assets/prism copy.png"
 import shareIcon from "../assets/share_icon.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
+import GuestWordmarkMarquee from "./GuestWordmarkMarquee.jsx"
 import { DetailSlider, getSplitModeLabel, CopyIcon, EyeIcon } from "./pasteInputUi.jsx"
 import {
   getNoteCardStrokeStyle,
@@ -4266,7 +4267,10 @@ export default function App() {
         {isGuestLanding && (
           <div className="guest-frame-lines">
             <div className="hero-line" aria-hidden="true" />
-            <p className="hero-subtitle guest-works-with-label">Works with</p>
+            <div className="guest-works-with-band">
+              <p className="hero-subtitle guest-works-with-label">Works with</p>
+              <GuestWordmarkMarquee />
+            </div>
             <div className="hero-line hero-line-bottom" aria-hidden="true" />
           </div>
         )}
