@@ -40,13 +40,13 @@ import {
 } from "./lib/notion"
 
 const TOPIC_COLORS = [
-  { name: "Violet", colorClass: "color-violet", tagClass: "tag-violet", dot: "#8b6ad4" },
-  { name: "Indigo", colorClass: "color-indigo", tagClass: "tag-indigo", dot: "#6b6fd8" },
-  { name: "Blue",   colorClass: "color-blue",   tagClass: "tag-blue",   dot: "#4a7fd4" },
-  { name: "Green",  colorClass: "color-green",  tagClass: "tag-green",  dot: "#4a9c5a" },
-  { name: "Yellow", colorClass: "color-yellow", tagClass: "tag-yellow", dot: "#c4a840" },
-  { name: "Orange", colorClass: "color-orange", tagClass: "tag-orange", dot: "#d08048" },
-  { name: "Red",    colorClass: "color-red",    tagClass: "tag-red",    dot: "#d45a5a" },
+  { name: "Violet", colorClass: "color-violet", dot: "#8b6ad4" },
+  { name: "Indigo", colorClass: "color-indigo", dot: "#6b6fd8" },
+  { name: "Blue",   colorClass: "color-blue",   dot: "#4a7fd4" },
+  { name: "Green",  colorClass: "color-green",  dot: "#4a9c5a" },
+  { name: "Yellow", colorClass: "color-yellow", dot: "#c4a840" },
+  { name: "Orange", colorClass: "color-orange", dot: "#d08048" },
+  { name: "Red",    colorClass: "color-red",    dot: "#d45a5a" },
 ]
 
 function PrismLogo() {
@@ -828,7 +828,6 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
   copied,
   onCopy,
   onViewConversation,
-  hint,
   className = "",
   onContextMenu,
   onPointerDown,
@@ -848,32 +847,41 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
       <span className="note-card-corner note-card-corner-tr" aria-hidden />
       <span className="note-card-corner note-card-corner-br" aria-hidden />
       <span className="note-card-corner note-card-corner-bl" aria-hidden />
-      <span className={`note-tag ${color.tagClass}`}>{number}</span>
       <h2 className="note-title">{title}</h2>
       <p className="note-content">{content}</p>
-      <div className="note-footer">
-        <button
-          type="button"
-          className="btn-card btn-card-icon"
-          style={copied ? { color: color.dot } : {}}
-          onClick={onCopy}
-          aria-label={copied ? "Copied" : "Copy note"}
-          title={copied ? "Copied" : "Copy note"}
-        >
-          <CopyIcon />
-        </button>
-        <span className="note-hint">{hint}</span>
-        {source?.trim() && onViewConversation && (
+      <div className="card-footer">
+        <div className="footer-meta">
+          <span className="footer-meta-number" aria-label={`Note ${number}`}>
+            <span className="footer-meta-hash">#</span>
+            <span className="footer-meta-index">{number}</span>
+          </span>
+          <span className="divider" aria-hidden />
+          <span className="footer-meta-hint">Right click for options</span>
+          <span className="footer-meta-hint footer-meta-hint-export" aria-hidden>Exported from prism</span>
+        </div>
+        <div className="footer-actions">
           <button
             type="button"
-            className="btn-card btn-card-icon"
-            onClick={onViewConversation}
-            aria-label="View chat"
-            title="View chat"
+            className="action-btn"
+            style={copied ? { color: color.dot, borderColor: `${color.dot}66` } : {}}
+            onClick={onCopy}
+            aria-label={copied ? "Copied" : "Copy note"}
+            title={copied ? "Copied" : "Copy note"}
           >
-            <EyeIcon />
+            <CopyIcon />
           </button>
-        )}
+          {source?.trim() && onViewConversation && (
+            <button
+              type="button"
+              className="action-btn"
+              onClick={onViewConversation}
+              aria-label="View chat"
+              title="View chat"
+            >
+              <EyeIcon />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -944,8 +952,6 @@ function NoteCard({ number, title, content, source, colorIndex, onColorChange, o
   const cardId = useId()
   const isTouchLayout = useNoteCardTouchLayout()
   const color = TOPIC_COLORS[colorIndex % TOPIC_COLORS.length]
-  const cardHint = isTouchLayout ? "Tap to open · Double tap for options" : "Right click to export"
-
   function handleCopy(event) {
     event?.stopPropagation?.()
     navigator.clipboard.writeText(`${title}\n\n${content}`)
@@ -1007,7 +1013,6 @@ function NoteCard({ number, title, content, source, colorIndex, onColorChange, o
         copied={copied}
         onCopy={handleCopy}
         onViewConversation={onViewConversation}
-        hint={cardHint}
         onContextMenu={handleRightClick}
         onPointerDown={touchHandlers.onPointerDown}
         onPointerUp={touchHandlers.onPointerUp}
@@ -1025,7 +1030,6 @@ function NoteCard({ number, title, content, source, colorIndex, onColorChange, o
             copied={copied}
             onCopy={handleCopy}
             onViewConversation={onViewConversation}
-            hint={cardHint}
             className="note-card-modal-card"
           />
         </NoteCardModal>
@@ -3698,9 +3702,16 @@ export default function App() {
         return acc
       }, {})
 
+      const restoredAttachments = parseConversationSourceAttachments(conversation.source_url, {
+        sourceType: conversation.source_type,
+      })
+      const hasStoredTextAttachments = restoredAttachments.some(item => item.type === "text")
+
       setActiveConversationId(conversation.id)
       setTranscript(conversation.transcript)
-      setPasteInputSeed(conversation.source_type === "url" ? "" : conversation.transcript)
+      setPasteInputSeed(
+        conversation.source_type === "url" || hasStoredTextAttachments ? "" : conversation.transcript,
+      )
       setPasteInputRevision(revision => revision + 1)
       setNotes(restoredNotes)
       setNoteColors(restoredColors)

@@ -172,7 +172,9 @@ function TextAttachmentCardInner({ text, order, timestamp, formattedTimestamp, o
       {timestamp && formattedTimestamp && (
         <div className="chat-text-meta">{formattedTimestamp}</div>
       )}
-      <div className="chat-text-preview">{text}</div>
+      {!onViewConversation && (
+        <div className="chat-text-preview">{text}</div>
+      )}
       {onViewConversation && (
         <button
           className="chat-link-view"

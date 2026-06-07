@@ -86,6 +86,7 @@ export default function PasteInputBox({
   const hasActiveFiles = activeFileAttachments.length > 0
   const hasFiles = hasUploadedFiles || hasActiveFiles
   const totalFileCount = uploadedFileAttachments.length + activeFileAttachments.length
+  const hasActiveTextAttachments = enrichedActiveAttachments.some(item => item.type === "text")
   const hasAttachments = hasFiles || enrichedActiveAttachments.length > 0 || visiblePendingLinkAttachments.length > 0
   const hasPasteBoxLinks = Boolean(
     pendingLinkAttachments.length > 0 ||
@@ -110,11 +111,11 @@ export default function PasteInputBox({
     : "Paste chat links or transcripts to split it into notes"
 
   const showCompactAddMoreField = Boolean(
-    activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasFiles,
+    activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasFiles || hasActiveTextAttachments,
   )
 
   const pasteChatText = transcript?.trim() || input?.trim()
-  const showPasteCopyButton = !hasFiles && !hasPasteBoxLinks && Boolean(pasteChatText)
+  const showPasteCopyButton = !hasFiles && !hasPasteBoxLinks && !hasActiveTextAttachments && Boolean(pasteChatText)
   const canRefract = Boolean(
     input.trim() ||
     hasFiles ||
@@ -168,7 +169,7 @@ export default function PasteInputBox({
       >
         {inputHeaderLabel ? (
           <span className="input-label">{inputHeaderLabel}</span>
-        ) : (
+        ) : !pasteBoxCollapsed ? (
           <button
             className="input-info-button"
             type="button"
@@ -181,7 +182,7 @@ export default function PasteInputBox({
           >
             <img className="input-label-icon" src={infoIcon} alt="" />
           </button>
-        )}
+        ) : null}
         <div className="input-header-actions">
           {activeImportedLinkUrl && (
             <span className="input-link-badge">Original link attached</span>
