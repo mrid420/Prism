@@ -59,6 +59,8 @@
   --input-textarea-line-height: 1.8;
   --input-footer-padding: 12px 16px;
   --input-footer-gap: 16px;
+  --card-body-footer-gap: 20px;
+  --attachment-card-footer-reserve: 28px;
   --input-attachments-min-col: 200px;
   --chat-link-card-size: 200px;
   --input-preview-min-height: 300px;
@@ -1319,6 +1321,8 @@ body.history-panel-resizing {
 .input-box {
   position: relative;
   isolation: isolate;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   min-width: 0;
   max-width: 100%;
@@ -1410,6 +1414,7 @@ body.history-panel-resizing {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 8px;
   padding: var(--input-header-padding);
   border-bottom: 1px solid rgba(255,255,255,0.06);
@@ -1564,7 +1569,7 @@ body.history-panel-resizing {
   min-height: var(--chat-link-card-size);
   max-height: var(--chat-link-card-size);
   box-sizing: border-box;
-  padding: 12px 12px 40px;
+  padding: 12px 12px calc(var(--attachment-card-footer-reserve) + var(--card-body-footer-gap));
   border: 1px solid rgba(255,255,255,0.14);
   border-radius: 16px;
   background: rgba(255,255,255,0.035);
@@ -1596,6 +1601,8 @@ body.history-panel-resizing {
 
 .uploaded-file-name {
   display: -webkit-box;
+  flex-shrink: 1;
+  min-height: 0;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -1630,7 +1637,9 @@ body.history-panel-resizing {
 .input-paste-body {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   min-height: var(--input-textarea-min-height);
+  min-width: 0;
 }
 
 .input-paste-body .uploaded-file-preview.input-attachment-preview {
@@ -1643,8 +1652,10 @@ body.history-panel-resizing {
   position: relative;
   flex: 1 1 auto;
   min-height: 42px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .input-paste-body .input-textarea {
@@ -1680,7 +1691,7 @@ body.history-panel-resizing {
   min-height: var(--chat-link-card-size);
   max-height: var(--chat-link-card-size);
   box-sizing: border-box;
-  padding: 12px 12px 40px;
+  padding: 12px 12px calc(var(--attachment-card-footer-reserve) + var(--card-body-footer-gap));
   border: 1px solid rgba(var(--chat-link-accent-rgb), 0.22);
   border-radius: 16px;
   background: rgba(var(--chat-link-accent-rgb), 0.055);
@@ -1700,7 +1711,7 @@ body.history-panel-resizing {
   min-height: var(--chat-link-card-size);
   max-height: var(--chat-link-card-size);
   box-sizing: border-box;
-  padding: 12px 12px 40px;
+  padding: 12px 12px calc(var(--attachment-card-footer-reserve) + var(--card-body-footer-gap));
   border: 1px solid rgba(200,184,154,0.18);
   border-radius: 16px;
   background: rgba(200,184,154,0.045);
@@ -1965,6 +1976,7 @@ body.history-panel-resizing {
 }
 
 .chat-link-title {
+  flex-shrink: 0;
   padding-right: 18px;
   font-size: 13px;
   line-height: 1.25;
@@ -1972,6 +1984,8 @@ body.history-panel-resizing {
 }
 
 .chat-link-host {
+  flex-shrink: 1;
+  min-height: 0;
   margin-top: 4px;
   font-size: 10px;
   line-height: 1.3;
@@ -1987,6 +2001,8 @@ body.history-panel-resizing {
 
 .chat-link-url {
   display: -webkit-box;
+  flex-shrink: 1;
+  min-height: 0;
   overflow: hidden;
   margin-top: 6px;
   -webkit-box-orient: vertical;
@@ -2198,7 +2214,9 @@ body.history-panel-resizing {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: var(--input-footer-gap);
+  margin-top: var(--card-body-footer-gap);
   padding: var(--input-footer-padding);
   border-top: 1px solid rgba(255,255,255,0.06);
   min-width: 0;
@@ -3225,7 +3243,7 @@ body.history-panel-resizing {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  gap: 12px;
+  gap: 0;
   border-radius: 32px;
   padding: 20px 24px 20px 20px;
   user-select: none;
@@ -3319,10 +3337,11 @@ body.history-panel-resizing {
 }
 
 .note-title {
+  flex-shrink: 0;
   font-family: var(--font-ui);
   font-size: 15px;
   font-weight: 600;
-  margin: 0;
+  margin: 0 0 12px;
   line-height: 1.4;
   opacity: 0.7;
   background: linear-gradient(180deg, #ffffff 0%, #d4d4d4 100%);
@@ -3333,8 +3352,11 @@ body.history-panel-resizing {
 }
 
 .note-content {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
+  overflow: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   font-family: var(--font-ui);
   font-size: 13px;
   line-height: 1.8;
@@ -3350,8 +3372,8 @@ body.history-panel-resizing {
   justify-content: space-between;
   align-items: center;
   width: 100%;
-  padding-top: 24px;
-  margin-top: auto;
+  margin-top: var(--card-body-footer-gap);
+  padding-top: 12px;
   flex-shrink: 0;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
@@ -4358,12 +4380,18 @@ body.history-panel-resizing {
 /* Compact paste footer: tablet + mobile */
 @media (max-width: 1279px) {
   :root {
+    --card-body-footer-gap: 20px;
+    --attachment-card-footer-reserve: 26px;
     --detail-slider-ui-scale: 0.92;
     --detail-slider-input-hit-padding: 10px;
     --detail-slider-label-hit-inset-y: 6px;
     --detail-slider-label-hit-inset-x: 4px;
     --input-footer-controls-gap: 10px;
     --btn-refract-padding-y: 7px;
+  }
+
+  .notes-grid > .note-card {
+    height: auto;
   }
 
   .input-footer {
@@ -4429,8 +4457,9 @@ body.history-panel-resizing {
   }
 
   .chat-link-card:not(.chat-link-card-compact),
-  .chat-text-card {
-    padding: 9px 9px 30px;
+  .chat-text-card,
+  .uploaded-file-card {
+    padding: 9px 9px calc(var(--attachment-card-footer-reserve) + var(--card-body-footer-gap));
     border-radius: 12px;
   }
 
@@ -4466,6 +4495,8 @@ body.history-panel-resizing {
 /* ── Mobile (≤767px, includes 375px) ── */
 @media (max-width: 767px) {
   :root {
+    --card-body-footer-gap: 20px;
+    --attachment-card-footer-reserve: 24px;
     --layout-gutter: 16px;
     --layout-section-gap: 16px;
     --layout-content-padding-top: 24px;
@@ -4743,8 +4774,9 @@ body.history-panel-resizing {
   }
 
   .chat-link-card:not(.chat-link-card-compact),
-  .chat-text-card {
-    padding: 8px 8px 26px;
+  .chat-text-card,
+  .uploaded-file-card {
+    padding: 8px 8px calc(var(--attachment-card-footer-reserve) + var(--card-body-footer-gap));
     border-radius: 11px;
   }
 
@@ -4793,7 +4825,8 @@ body.history-panel-resizing {
   .note-card .card-footer {
     flex-wrap: wrap;
     gap: 16px;
-    padding-top: 16px;
+    margin-top: var(--card-body-footer-gap);
+    padding-top: 12px;
   }
 
   .note-card .footer-meta {
