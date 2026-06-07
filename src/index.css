@@ -3637,7 +3637,8 @@ body.history-panel-resizing {
   color: rgba(255,255,255,0.78);
 }
 
-.context-menu-touch .context-menu-group:hover > .context-menu-flyout {
+.context-menu-touch .context-menu-group:hover > .context-menu-flyout,
+.context-menu-touch .context-menu-group:focus-within > .context-menu-flyout {
   display: none;
 }
 
@@ -3663,9 +3664,12 @@ body.history-panel-resizing {
   display: none;
 }
 
-.context-menu-touch .context-menu-group-open > .context-menu-item-has-submenu,
-.context-menu-touch .context-menu-group:hover > .context-menu-item-has-submenu {
+.context-menu-touch .context-menu-group-open > .context-menu-item-has-submenu {
   background: rgba(255,255,255,0.06);
+}
+
+.context-menu-touch .context-menu-item {
+  -webkit-tap-highlight-color: transparent;
 }
 
 .note-card-modal-overlay {

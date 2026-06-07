@@ -77,28 +77,39 @@ function ContextMenu({ x, y, onSelectColor, onExportPng, onClose, touchLayout = 
   const [openGroup, setOpenGroup] = useState(null)
 
   useEffect(() => {
+    setOpenGroup(null)
+  }, [x, y])
+
+  useEffect(() => {
+    const dismissGraceMs = touchLayout ? 400 : 80
     let canDismiss = false
     const enableDismissTimer = setTimeout(() => {
       canDismiss = true
-    }, 80)
+    }, dismissGraceMs)
 
     function handleDismiss(event) {
       if (!canDismiss) return
-      if (menuRef.current && !menuRef.current.contains(event.target)) onClose()
+      if (menuRef.current?.contains(event.target)) return
+      onClose()
     }
 
-    document.addEventListener("mousedown", handleDismiss)
-    document.addEventListener("pointerdown", handleDismiss)
+    document.addEventListener("mousedown", handleDismiss, true)
+    document.addEventListener("pointerdown", handleDismiss, true)
     return () => {
       clearTimeout(enableDismissTimer)
-      document.removeEventListener("mousedown", handleDismiss)
-      document.removeEventListener("pointerdown", handleDismiss)
+      document.removeEventListener("mousedown", handleDismiss, true)
+      document.removeEventListener("pointerdown", handleDismiss, true)
     }
-  }, [onClose])
+  }, [onClose, touchLayout])
 
-  function toggleGroup(group) {
+  function toggleGroup(group, event) {
     if (!touchLayout) return
     setOpenGroup(current => (current === group ? null : group))
+    event?.currentTarget?.blur()
+  }
+
+  function handleMenuPointerDown(event) {
+    event.stopPropagation()
   }
 
   return (
@@ -107,6 +118,7 @@ function ContextMenu({ x, y, onSelectColor, onExportPng, onClose, touchLayout = 
       className={`context-menu${touchLayout ? " context-menu-touch" : ""}`}
       style={{ top: y, left: x }}
       role="menu"
+      onPointerDown={handleMenuPointerDown}
     >
       <div className={`context-menu-group${openGroup === "export" ? " context-menu-group-open" : ""}`}>
         <button
@@ -114,7 +126,7 @@ function ContextMenu({ x, y, onSelectColor, onExportPng, onClose, touchLayout = 
           className="context-menu-item context-menu-item-has-submenu"
           aria-haspopup="menu"
           aria-expanded={touchLayout ? openGroup === "export" : undefined}
-          onClick={touchLayout ? (event) => { event.stopPropagation(); toggleGroup("export") } : undefined}
+          onClick={touchLayout ? (event) => { event.stopPropagation(); toggleGroup("export", event) } : undefined}
         >
           <span className="context-menu-item-text">Export</span>
           <span
@@ -142,7 +154,7 @@ function ContextMenu({ x, y, onSelectColor, onExportPng, onClose, touchLayout = 
           className="context-menu-item context-menu-item-has-submenu"
           aria-haspopup="menu"
           aria-expanded={touchLayout ? openGroup === "labels" : undefined}
-          onClick={touchLayout ? (event) => { event.stopPropagation(); toggleGroup("labels") } : undefined}
+          onClick={touchLayout ? (event) => { event.stopPropagation(); toggleGroup("labels", event) } : undefined}
         >
           <span className="context-menu-item-text">Labels</span>
           <span
@@ -962,11 +974,13 @@ function NoteCard({ number, title, content, source, colorIndex, onColorChange, o
   function openContextMenuAt(x, y) {
     clearNoteCardSingleTap()
     setCardModalOpen(false)
-    const menuWidth = 168
-    const menuHeight = 96
+    const menuWidth = isTouchLayout ? Math.min(200, window.innerWidth - 32) : 168
+    const menuHeight = isTouchLayout ? 132 : 96
     setContextMenu({
       x: Math.min(Math.max(16, x - menuWidth / 2), window.innerWidth - menuWidth - 16),
-      y: Math.min(Math.max(16, y - 20), window.innerHeight - menuHeight - 16),
+      y: isTouchLayout
+        ? Math.min(Math.max(16, y - menuHeight - 28), window.innerHeight - menuHeight - 16)
+        : Math.min(Math.max(16, y - 20), window.innerHeight - menuHeight - 16),
     })
   }
 

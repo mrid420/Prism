@@ -7,7 +7,12 @@ const TAP_MOVE_TOLERANCE_PX = 12
 
 let singleTapTimer = null
 let singleTapToken = 0
+let suppressSingleTapUntil = 0
 let lastGlobalTap = { time: 0, x: 0, y: 0, cardId: null }
+
+function isTouchPointer(event) {
+  return event.pointerType === "touch" || event.pointerType === "pen"
+}
 
 export function clearNoteCardSingleTap() {
   if (singleTapTimer) {
@@ -22,6 +27,7 @@ export function scheduleNoteCardSingleTap(callback) {
   const token = singleTapToken
   singleTapTimer = setTimeout(() => {
     if (token !== singleTapToken) return
+    if (Date.now() < suppressSingleTapUntil) return
     singleTapTimer = null
     callback()
   }, NOTE_CARD_DOUBLE_TAP_DELAY_MS)
@@ -39,8 +45,18 @@ export function createNoteCardTouchHandlers({
   }
 
   function handlePointerDown(event) {
-    if (event.pointerType !== "touch") return
+    if (!isTouchPointer(event)) return
     if (event.target.closest("button")) return
+
+    const now = Date.now()
+    if (
+      lastGlobalTap.cardId === cardId &&
+      now - lastGlobalTap.time < NOTE_CARD_DOUBLE_TAP_DELAY_MS &&
+      Math.hypot(event.clientX - lastGlobalTap.x, event.clientY - lastGlobalTap.y) <
+        NOTE_CARD_DOUBLE_TAP_DISTANCE_PX
+    ) {
+      clearNoteCardSingleTap()
+    }
 
     activePointerRef.current = {
       id: event.pointerId,
@@ -55,7 +71,7 @@ export function createNoteCardTouchHandlers({
   }
 
   function handlePointerUp(event) {
-    if (event.pointerType !== "touch") return
+    if (!isTouchPointer(event)) return
     if (event.target.closest("button")) return
 
     const activePointer = activePointerRef.current
@@ -81,6 +97,7 @@ export function createNoteCardTouchHandlers({
 
     if (isDoubleTap) {
       clearNoteCardSingleTap()
+      suppressSingleTapUntil = now + NOTE_CARD_DOUBLE_TAP_DELAY_MS
       lastGlobalTap = { time: 0, x: 0, y: 0, cardId: null }
       onDoubleTap(event.clientX, event.clientY)
       return
@@ -94,6 +111,7 @@ export function createNoteCardTouchHandlers({
     }
 
     scheduleNoteCardSingleTap(() => {
+      if (Date.now() < suppressSingleTapUntil) return
       if (lastGlobalTap.cardId !== cardId || lastGlobalTap.time !== now) return
       lastGlobalTap = { time: 0, x: 0, y: 0, cardId: null }
       onSingleTap()
