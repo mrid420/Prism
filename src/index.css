@@ -3637,39 +3637,94 @@ body.history-panel-resizing {
   color: rgba(255,255,255,0.78);
 }
 
-.context-menu-touch .context-menu-group:hover > .context-menu-flyout,
-.context-menu-touch .context-menu-group:focus-within > .context-menu-flyout {
-  display: none;
-}
-
-.context-menu-touch .context-menu-group-open > .context-menu-flyout {
-  display: flex;
-}
-
-.context-menu-touch .context-menu-flyout {
-  position: static;
-  left: auto;
-  min-width: 0;
-  margin-top: 2px;
-  margin-left: 10px;
-  padding: 4px 0 4px 8px;
+.note-card-options-dialog {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
   border: none;
-  border-left: 1px solid rgba(255,255,255,0.08);
-  border-radius: 0;
-  box-shadow: none;
   background: transparent;
+  color: inherit;
 }
 
-.context-menu-touch .context-menu-flyout::before {
-  display: none;
+.note-card-options-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.62);
 }
 
-.context-menu-touch .context-menu-group-open > .context-menu-item-has-submenu {
-  background: rgba(255,255,255,0.06);
+.note-card-options-dialog-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 18px 18px 0 0;
+  background: #1a1a1a;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.45);
 }
 
-.context-menu-touch .context-menu-item {
-  -webkit-tap-highlight-color: transparent;
+.note-card-options-dialog-title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.note-card-options-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.note-card-options-label {
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.note-card-options-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.9);
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.2;
+  appearance: auto;
+  -webkit-appearance: menulist;
+}
+
+.note-card-options-select:focus {
+  outline: 2px solid rgba(168, 85, 247, 0.45);
+  outline-offset: 1px;
+}
+
+.note-card-options-cancel {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.72);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.note-card-options-cancel:hover,
+.note-card-options-cancel:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
 }
 
 .note-card-modal-overlay {
@@ -3696,10 +3751,6 @@ body.history-panel-resizing {
   .note-card {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
-  }
-
-  .context-menu {
-    touch-action: manipulation;
   }
 }
 

@@ -72,20 +72,94 @@ function useNoteCardTouchLayout() {
   return isTouchLayout
 }
 
-function ContextMenu({ x, y, onSelectColor, onExportPng, onClose, touchLayout = false }) {
+function TouchNoteCardOptionsDialog({ onSelectColor, onExportPng, onClose }) {
+  const dialogRef = useRef(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return undefined
+    if (!dialog.open) dialog.showModal()
+    return () => {
+      if (dialog.open) dialog.close()
+    }
+  }, [])
+
+  function closeDialog() {
+    dialogRef.current?.close()
+  }
+
+  function handleExportChange(event) {
+    if (event.target.value !== "png") return
+    onExportPng()
+    event.target.value = ""
+    closeDialog()
+  }
+
+  function handleLabelChange(event) {
+    const value = event.target.value
+    if (value === "") return
+    onSelectColor(Number(value))
+    event.target.value = ""
+    closeDialog()
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="note-card-options-dialog"
+      onClose={onClose}
+    >
+      <div className="note-card-options-dialog-panel">
+        <p className="note-card-options-dialog-title">Card options</p>
+
+        <label className="note-card-options-field">
+          <span className="note-card-options-label">Export</span>
+          <select
+            className="note-card-options-select"
+            defaultValue=""
+            onChange={handleExportChange}
+            aria-label="Export format"
+          >
+            <option value="" disabled>Choose format</option>
+            <option value="png">PNG</option>
+          </select>
+        </label>
+
+        <label className="note-card-options-field">
+          <span className="note-card-options-label">Label</span>
+          <select
+            className="note-card-options-select"
+            defaultValue=""
+            onChange={handleLabelChange}
+            aria-label="Label color"
+          >
+            <option value="" disabled>Choose color</option>
+            {TOPIC_COLORS.map((color, index) => (
+              <option key={color.name} value={String(index)}>{color.name}</option>
+            ))}
+          </select>
+        </label>
+
+        <button
+          type="button"
+          className="note-card-options-cancel"
+          onClick={closeDialog}
+        >
+          Cancel
+        </button>
+      </div>
+    </dialog>
+  )
+}
+
+function ContextMenu({ x, y, onSelectColor, onExportPng, onClose }) {
   const menuRef = useRef(null)
-  const [openGroup, setOpenGroup] = useState(null)
 
   useEffect(() => {
-    setOpenGroup(null)
-  }, [x, y])
-
-  useEffect(() => {
-    const dismissGraceMs = touchLayout ? 400 : 80
     let canDismiss = false
     const enableDismissTimer = setTimeout(() => {
       canDismiss = true
-    }, dismissGraceMs)
+    }, 80)
 
     function handleDismiss(event) {
       if (!canDismiss) return
@@ -100,41 +174,23 @@ function ContextMenu({ x, y, onSelectColor, onExportPng, onClose, touchLayout = 
       document.removeEventListener("mousedown", handleDismiss, true)
       document.removeEventListener("pointerdown", handleDismiss, true)
     }
-  }, [onClose, touchLayout])
-
-  function toggleGroup(group, event) {
-    if (!touchLayout) return
-    setOpenGroup(current => (current === group ? null : group))
-    event?.currentTarget?.blur()
-  }
-
-  function handleMenuPointerDown(event) {
-    event.stopPropagation()
-  }
+  }, [onClose])
 
   return (
     <div
       ref={menuRef}
-      className={`context-menu${touchLayout ? " context-menu-touch" : ""}`}
+      className="context-menu"
       style={{ top: y, left: x }}
       role="menu"
-      onPointerDown={handleMenuPointerDown}
     >
-      <div className={`context-menu-group${openGroup === "export" ? " context-menu-group-open" : ""}`}>
+      <div className="context-menu-group">
         <button
           type="button"
           className="context-menu-item context-menu-item-has-submenu"
           aria-haspopup="menu"
-          aria-expanded={touchLayout ? openGroup === "export" : undefined}
-          onClick={touchLayout ? (event) => { event.stopPropagation(); toggleGroup("export", event) } : undefined}
         >
           <span className="context-menu-item-text">Export</span>
-          <span
-            className={`context-menu-chevron${touchLayout && openGroup === "export" ? " context-menu-chevron-open" : ""}`}
-            aria-hidden
-          >
-            ›
-          </span>
+          <span className="context-menu-chevron" aria-hidden>›</span>
         </button>
         <div className="context-menu-flyout" role="menu" aria-label="Export options">
           <button
@@ -148,21 +204,14 @@ function ContextMenu({ x, y, onSelectColor, onExportPng, onClose, touchLayout = 
         </div>
       </div>
 
-      <div className={`context-menu-group${openGroup === "labels" ? " context-menu-group-open" : ""}`}>
+      <div className="context-menu-group">
         <button
           type="button"
           className="context-menu-item context-menu-item-has-submenu"
           aria-haspopup="menu"
-          aria-expanded={touchLayout ? openGroup === "labels" : undefined}
-          onClick={touchLayout ? (event) => { event.stopPropagation(); toggleGroup("labels", event) } : undefined}
         >
           <span className="context-menu-item-text">Labels</span>
-          <span
-            className={`context-menu-chevron${touchLayout && openGroup === "labels" ? " context-menu-chevron-open" : ""}`}
-            aria-hidden
-          >
-            ›
-          </span>
+          <span className="context-menu-chevron" aria-hidden>›</span>
         </button>
         <div className="context-menu-flyout" role="menu" aria-label="Label colors">
           {TOPIC_COLORS.map((color, i) => (
@@ -974,13 +1023,15 @@ function NoteCard({ number, title, content, source, colorIndex, onColorChange, o
   function openContextMenuAt(x, y) {
     clearNoteCardSingleTap()
     setCardModalOpen(false)
-    const menuWidth = isTouchLayout ? Math.min(200, window.innerWidth - 32) : 168
-    const menuHeight = isTouchLayout ? 132 : 96
+    if (isTouchLayout) {
+      setContextMenu("touch")
+      return
+    }
+    const menuWidth = 168
+    const menuHeight = 96
     setContextMenu({
       x: Math.min(Math.max(16, x - menuWidth / 2), window.innerWidth - menuWidth - 16),
-      y: isTouchLayout
-        ? Math.min(Math.max(16, y - menuHeight - 28), window.innerHeight - menuHeight - 16)
-        : Math.min(Math.max(16, y - 20), window.innerHeight - menuHeight - 16),
+      y: Math.min(Math.max(16, y - 20), window.innerHeight - menuHeight - 16),
     })
   }
 
@@ -1049,14 +1100,21 @@ function NoteCard({ number, title, content, source, colorIndex, onColorChange, o
         </NoteCardModal>
       )}
 
-      {contextMenu && (
+      {contextMenu === "touch" && (
+        <TouchNoteCardOptionsDialog
+          onSelectColor={onColorChange}
+          onExportPng={handleExportPng}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
+
+      {contextMenu && typeof contextMenu === "object" && (
         <ContextMenu
           x={contextMenu.x}
           y={contextMenu.y}
           onSelectColor={onColorChange}
           onExportPng={handleExportPng}
           onClose={() => setContextMenu(null)}
-          touchLayout={isTouchLayout}
         />
       )}
     </>
