@@ -8,33 +8,41 @@ import metaWordmark from "../assets/AI_wordmarks/Meta_W.png"
 import perplexityWordmark from "../assets/AI_wordmarks/perp_W.png"
 
 const GUEST_WORDMARKS = [
-  { src: chatWordmark, label: "ChatGPT" },
-  { src: claudeWordmark, label: "Claude" },
-  { src: geminiWordmark, label: "Gemini" },
-  { src: grokWordmark, label: "Grok" },
-  { src: kimiWordmark, label: "Kimi" },
-  { src: metaWordmark, label: "Meta AI" },
-  { src: perplexityWordmark, label: "Perplexity" },
-  { src: deepseekWordmark, label: "DeepSeek" },
+  { src: chatWordmark, label: "ChatGPT", scale: 1 },
+  { src: claudeWordmark, label: "Claude", scale: 1 },
+  { src: geminiWordmark, label: "Gemini", scale: 1 },
+  { src: grokWordmark, label: "Grok", scale: 1.2 },
+  { src: kimiWordmark, label: "Kimi", scale: 1.1 },
+  { src: metaWordmark, label: "Meta AI", scale: 0.9 },
+  { src: perplexityWordmark, label: "Perplexity", scale: 1.1 },
+  { src: deepseekWordmark, label: "DeepSeek", scale: 1 },
 ]
 
-export default function GuestWordmarkMarquee() {
-  const loop = [...GUEST_WORDMARKS, ...GUEST_WORDMARKS]
+function WordmarkSet({ copyIndex }) {
+  return (
+    <div className="guest-wordmark-marquee-set" aria-hidden={copyIndex > 0}>
+      {GUEST_WORDMARKS.map((wordmark) => (
+        <img
+          key={`${copyIndex}-${wordmark.label}`}
+          className="guest-wordmark-marquee-logo"
+          src={wordmark.src}
+          alt=""
+          loading="eager"
+          decoding="async"
+          draggable={false}
+          style={{ "--wordmark-scale": wordmark.scale }}
+        />
+      ))}
+    </div>
+  )
+}
 
+export default function GuestWordmarkMarquee() {
   return (
     <div className="guest-wordmark-marquee" aria-hidden="true">
       <div className="guest-wordmark-marquee-track">
-        {loop.map((wordmark, index) => (
-          <img
-            key={`${wordmark.label}-${index}`}
-            className="guest-wordmark-marquee-logo"
-            src={wordmark.src}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-          />
-        ))}
+        <WordmarkSet copyIndex={0} />
+        <WordmarkSet copyIndex={1} />
       </div>
     </div>
   )

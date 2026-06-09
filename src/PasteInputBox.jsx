@@ -3,7 +3,6 @@ import infoIcon from "../assets/info_icon.svg"
 import P1SequenceLoader from "./P1SequenceLoader.jsx"
 import { ChatLinkAttachments, MAX_LINK_ATTACHMENTS } from "./ChatLinkCard.jsx"
 import { getUrlHost, isUrl } from "./lib/platformFromUrl.js"
-import GettingStartedModal from "./GettingStartedModal.jsx"
 import Tooltip from "./Tooltip.jsx"
 import { DetailSlider, SplitModeMenu, CopyIcon, getSplitButtonLabel } from "./pasteInputUi.jsx"
 
@@ -51,7 +50,7 @@ export default function PasteInputBox({
   const [input, setInput] = useState(initialInput)
   const [pendingSourceAttachments, setPendingSourceAttachments] = useState([])
   const [copiedPasteChat, setCopiedPasteChat] = useState(false)
-  const [gettingStartedOpen, setGettingStartedOpen] = useState(false)
+  const [isTextareaFocused, setIsTextareaFocused] = useState(false)
   const fileInputRef = useRef(null)
   const showExtractionAnimation = isExtractingChat(loading, loadingMessage)
 
@@ -59,6 +58,7 @@ export default function PasteInputBox({
     setInput(initialInput)
     setPendingSourceAttachments([])
     setCopiedPasteChat(false)
+    setIsTextareaFocused(false)
   }, [revision, initialInput])
 
   const pendingLinkAttachments = useMemo(
@@ -179,12 +179,8 @@ export default function PasteInputBox({
           <button
             className="input-info-button"
             type="button"
-            onClick={(event) => {
-              event.stopPropagation()
-              setGettingStartedOpen(true)
-            }}
-            aria-label="Getting started guide"
-            title="Getting started guide"
+            aria-label="Info"
+            title="Info"
           >
             <img className="input-label-icon" src={infoIcon} alt="" />
           </button>
@@ -236,7 +232,7 @@ export default function PasteInputBox({
             />
 
             <div className={`input-textarea-wrap${showPasteCopyButton ? " input-textarea-wrap-has-copy" : ""}${showExtractionAnimation ? " input-textarea-wrap-extracting" : ""}`}>
-              {!input.trim() && !showCompactAddMoreField && !showExtractionAnimation && (
+              {!input.trim() && !showCompactAddMoreField && !showExtractionAnimation && !isTextareaFocused && (
                 <div className="input-textarea-hint" aria-hidden="true">
                   <span className="input-textarea-hint-text">{inputPlaceholder}</span>
                 </div>
@@ -250,6 +246,8 @@ export default function PasteInputBox({
                 className="input-textarea"
                 value={input}
                 onChange={handlePasteBoxInputChange}
+                onFocus={() => setIsTextareaFocused(true)}
+                onBlur={() => setIsTextareaFocused(false)}
                 placeholder={showCompactAddMoreField ? inputPlaceholder : ""}
                 aria-label={!showCompactAddMoreField ? inputPlaceholder : undefined}
                 readOnly={showExtractionAnimation}
@@ -322,9 +320,6 @@ export default function PasteInputBox({
             </div>
           </div>
         </>
-      )}
-      {gettingStartedOpen && (
-        <GettingStartedModal onClose={() => setGettingStartedOpen(false)} />
       )}
     </div>
   )

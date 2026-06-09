@@ -49,15 +49,24 @@ const TOPIC_COLORS = [
 ]
 
 const NAV_SECTIONS = [
-  { label: "How it works", href: "#how-it-works" },
+  { label: "What", href: "#what-is-prism" },
+  { label: "How", href: "#how-it-works" },
   { label: "Features", href: "#features" },
-  { label: "Why", href: "#why" },
+  { label: "Privacy", href: "#privacy" },
+  { label: "Pricing", href: "pricing" },
   { label: "Connect", href: "#connect" },
 ]
 
 function PrismLogo() {
+  function scrollToHome(event) {
+    event.preventDefault()
+    window.scrollTo({ top: 0, left: 0, behavior: "smooth" })
+  }
+
   return (
-    <img className="nav-logo-image" src={prismLogo} alt="Prism" />
+    <a className="nav-logo-link" href="#" onClick={scrollToHome} aria-label="Back to top">
+      <img className="nav-logo-image" src={prismLogo} alt="" />
+    </a>
   )
 }
 
@@ -4132,18 +4141,20 @@ export default function App() {
       )}
 
       <nav className={`nav${!user ? " nav-guest" : ""}`}>
-        <div className="nav-logo">
-          <PrismLogo />
-        </div>
-        {!user && (
-          <div className="nav-sections" aria-label="Page sections">
-            {NAV_SECTIONS.map(({ label, href }) => (
-              <a key={href} className="nav-section-link" href={href}>
-                {label}
-              </a>
-            ))}
+        <div className="nav-start">
+          <div className="nav-logo">
+            <PrismLogo />
           </div>
-        )}
+          {!user && (
+            <div className="nav-sections" aria-label="Page sections">
+              {NAV_SECTIONS.map(({ label, href }) => (
+                <a key={href} className="nav-section-link" href={href}>
+                  {label}
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="nav-actions">
           {transcript && (
             <button
@@ -4275,14 +4286,23 @@ export default function App() {
 
         {isGuestLanding && notesPanel}
         {isGuestLanding && (
-          <div className="guest-frame-lines">
-            <div className="hero-line" aria-hidden="true" />
-            <div className="guest-works-with-band">
-              <p className="hero-subtitle guest-works-with-label">Works with</p>
-              <GuestWordmarkMarquee />
+          <>
+            <div className="guest-frame-lines">
+              <div className="hero-line" aria-hidden="true" />
+              <div className="guest-works-with-band">
+                <GuestWordmarkMarquee />
+              </div>
             </div>
             <div className="hero-line hero-line-bottom" aria-hidden="true" />
-          </div>
+            <section id="what-is-prism" className="guest-what-is-prism">
+              <p className="guest-what-is-prism-text">
+                <span className="guest-what-is-prism-lead">Every AI conversation, one place.</span>{" "}
+                <span className="guest-what-is-prism-body">
+                  Prism turns scattered chats into a structured, searchable knowledge base, built for the multi-AI life we live today.
+                </span>
+              </p>
+            </section>
+          </>
         )}
         </div>
 
