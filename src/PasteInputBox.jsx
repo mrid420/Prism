@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import infoIcon from "../assets/info_icon.svg"
+import P1SequenceLoader from "./P1SequenceLoader.jsx"
 import { ChatLinkAttachments, MAX_LINK_ATTACHMENTS } from "./ChatLinkCard.jsx"
 import { getUrlHost, isUrl } from "./lib/platformFromUrl.js"
 import GettingStartedModal from "./GettingStartedModal.jsx"
@@ -7,6 +8,10 @@ import Tooltip from "./Tooltip.jsx"
 import { DetailSlider, SplitModeMenu, CopyIcon, getSplitButtonLabel } from "./pasteInputUi.jsx"
 
 export const CHAT_UPLOAD_ACCEPT = ".txt,.rtf,.docx,.sdoc,.json,.md,.doc"
+
+function isExtractingChat(loading, loadingMessage) {
+  return loading && loadingMessage !== "Importing file..."
+}
 
 function isOnlyUrlInput(value) {
   const trimmed = value.trim()
@@ -48,6 +53,7 @@ export default function PasteInputBox({
   const [copiedPasteChat, setCopiedPasteChat] = useState(false)
   const [gettingStartedOpen, setGettingStartedOpen] = useState(false)
   const fileInputRef = useRef(null)
+  const showExtractionAnimation = isExtractingChat(loading, loadingMessage)
 
   useEffect(() => {
     setInput(initialInput)
@@ -229,10 +235,15 @@ export default function PasteInputBox({
               formatTimestamp={formatTimestamp}
             />
 
-            <div className={`input-textarea-wrap${showPasteCopyButton ? " input-textarea-wrap-has-copy" : ""}`}>
-              {!input.trim() && !showCompactAddMoreField && (
+            <div className={`input-textarea-wrap${showPasteCopyButton ? " input-textarea-wrap-has-copy" : ""}${showExtractionAnimation ? " input-textarea-wrap-extracting" : ""}`}>
+              {!input.trim() && !showCompactAddMoreField && !showExtractionAnimation && (
                 <div className="input-textarea-hint" aria-hidden="true">
                   <span className="input-textarea-hint-text">{inputPlaceholder}</span>
+                </div>
+              )}
+              {showExtractionAnimation && (
+                <div className="input-textarea-extraction-animation" aria-hidden="true">
+                  <P1SequenceLoader className="input-textarea-extraction-lottie" />
                 </div>
               )}
               <textarea
@@ -241,6 +252,8 @@ export default function PasteInputBox({
                 onChange={handlePasteBoxInputChange}
                 placeholder={showCompactAddMoreField ? inputPlaceholder : ""}
                 aria-label={!showCompactAddMoreField ? inputPlaceholder : undefined}
+                readOnly={showExtractionAnimation}
+                tabIndex={showExtractionAnimation ? -1 : 0}
               />
               {showPasteCopyButton && (
                 <button

@@ -14,6 +14,7 @@
   --nav-min-height: 64px;
   --nav-logo-width: 100px;
   --nav-logo-scale: 1;
+  --nav-sections-gap: 40px;
   --nav-action-scale: 1;
   --app-padding-bottom: 80px;
 
@@ -26,14 +27,6 @@
   --input-box-stroke-rotate-duration: 5s;
   --input-box-stroke-pulse-duration: 2.8s;
 
-  /* Topic note cards — edge + per-corner stroke weights (noteCardUi.js) */
-  --note-card-stroke-edge-weight: 1px;
-  --note-card-stroke-corner-tl: 2.25px;
-  --note-card-stroke-corner-tr: 2.25px;
-  --note-card-stroke-corner-br: 2.25px;
-  --note-card-stroke-corner-bl: 2.25px;
-  --note-card-stroke-taper: 35%;
-  --note-card-stroke-corner-peak: 100%;
   --input-box-fill-gradient: radial-gradient(
       ellipse 90% 70% at 8% 0%,
       rgba(139, 106, 212, 0.16),
@@ -1125,13 +1118,52 @@ body.history-panel-resizing {
 }
 
 .nav-guest {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
   border-bottom: 1px solid var(--guest-frame-line, rgba(255, 255, 255, 0.08));
+}
+
+.nav-guest .nav-logo {
+  justify-self: start;
+}
+
+.nav-guest .nav-sections {
+  justify-self: center;
+}
+
+.nav-guest .nav-actions {
+  justify-self: end;
 }
 
 .nav-logo {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
+}
+
+.nav-sections {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nav-sections-gap);
+  min-width: 0;
+}
+
+.nav-section-link {
+  flex-shrink: 0;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.45);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.2s;
+}
+
+.nav-section-link:hover {
+  color: rgba(255, 255, 255, 0.75);
 }
 
 .nav-logo-image {
@@ -1320,36 +1352,6 @@ body.history-panel-resizing {
   syntax: "<length>";
   initial-value: 1.5px;
   inherits: false;
-}
-
-@property --note-card-stroke-edge-weight {
-  syntax: "<length>";
-  initial-value: 0.3px;
-  inherits: true;
-}
-
-@property --note-card-stroke-corner-tl {
-  syntax: "<length>";
-  initial-value: 2.25px;
-  inherits: true;
-}
-
-@property --note-card-stroke-corner-tr {
-  syntax: "<length>";
-  initial-value: 2.25px;
-  inherits: true;
-}
-
-@property --note-card-stroke-corner-br {
-  syntax: "<length>";
-  initial-value: 2.25px;
-  inherits: true;
-}
-
-@property --note-card-stroke-corner-bl {
-  syntax: "<length>";
-  initial-value: 2.25px;
-  inherits: true;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2225,6 +2227,33 @@ body.history-panel-resizing {
   word-wrap: break-word;
   white-space: pre-line;
   hyphens: auto;
+}
+
+.input-textarea-wrap-extracting .input-textarea {
+  opacity: 0;
+}
+
+.input-textarea-extraction-animation {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: rgba(11, 16, 28, 0.72);
+}
+
+.input-textarea-extraction-lottie {
+  width: min(220px, 55%);
+  height: auto;
+  max-height: calc(100% - 24px);
+  object-fit: contain;
+}
+
+.input-textarea-extraction-spinner {
+  width: 28px;
+  height: 28px;
 }
 
 .input-textarea-wrap-has-copy .input-textarea-hint {
@@ -3135,14 +3164,9 @@ body.history-panel-resizing {
 }
 
 .notes-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  align-items: stretch;
-  gap: 16px;
-}
-
-.notes-grid > .note-card {
-  height: 100%;
+  position: relative;
+  --notes-masonry-gap: 16px;
+  --notes-masonry-min-col: 280px;
 }
 
 .note-batch-divider {
@@ -3397,7 +3421,7 @@ body.history-panel-resizing {
 }
 
 .notes-search-grid {
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  --notes-masonry-min-col: 240px;
 }
 
 /* ── Note Card ── */
@@ -3407,99 +3431,14 @@ body.history-panel-resizing {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  height: 100%;
-  min-height: 0;
+  height: auto;
   gap: 0;
-  border-radius: 32px;
+  border-radius: 16px;
   padding: 20px 24px 20px 20px;
   user-select: none;
   cursor: default;
-  --note-stroke-edge-weight: var(--note-card-stroke-edge-weight);
-  --note-stroke-corner-tl: var(--note-card-stroke-corner-tl);
-  --note-stroke-corner-tr: var(--note-card-stroke-corner-tr);
-  --note-stroke-corner-br: var(--note-card-stroke-corner-br);
-  --note-stroke-corner-bl: var(--note-card-stroke-corner-bl);
-  --note-stroke-taper: var(--note-card-stroke-taper);
-  --note-stroke-corner-peak: var(--note-card-stroke-corner-peak);
   --note-stroke-color: rgba(255, 255, 255, 0.2);
-  border: var(--note-stroke-edge-weight) solid var(--note-stroke-color);
-}
-
-.note-card-corner {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-}
-
-.note-card-corner-tr {
-  padding: max(0px, calc(var(--note-stroke-corner-tr) - var(--note-stroke-edge-weight)));
-  background: conic-gradient(
-    from 0deg at 50% 50%,
-    transparent 0deg 28deg,
-    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 32deg,
-    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 40deg,
-    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-corner-peak), transparent) 45deg,
-    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 50deg,
-    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 58deg,
-    transparent 62deg 360deg
-  );
-}
-
-.note-card-corner-br {
-  padding: max(0px, calc(var(--note-stroke-corner-br) - var(--note-stroke-edge-weight)));
-  background: conic-gradient(
-    from 0deg at 50% 50%,
-    transparent 0deg 118deg,
-    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 122deg,
-    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 130deg,
-    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-corner-peak), transparent) 135deg,
-    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 140deg,
-    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 148deg,
-    transparent 152deg 360deg
-  );
-}
-
-.note-card-corner-bl {
-  padding: max(0px, calc(var(--note-stroke-corner-bl) - var(--note-stroke-edge-weight)));
-  background: conic-gradient(
-    from 0deg at 50% 50%,
-    transparent 0deg 208deg,
-    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 212deg,
-    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 220deg,
-    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-corner-peak), transparent) 225deg,
-    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 230deg,
-    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 238deg,
-    transparent 242deg 360deg
-  );
-}
-
-.note-card-corner-tl {
-  padding: max(0px, calc(var(--note-stroke-corner-tl) - var(--note-stroke-edge-weight)));
-  background: conic-gradient(
-    from 0deg at 50% 50%,
-    transparent 0deg 298deg,
-    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 302deg,
-    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 310deg,
-    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-corner-peak), transparent) 315deg,
-    color-mix(in srgb, var(--note-stroke-color) 62%, transparent) 320deg,
-    color-mix(in srgb, var(--note-stroke-color) var(--note-stroke-taper), transparent) 328deg,
-    transparent 332deg 360deg
-  );
-}
-
-.note-card > :not(.note-card-corner) {
-  position: relative;
-  z-index: 1;
+  border: 0.1px solid var(--note-stroke-color);
 }
 
 .note-title {
@@ -3518,11 +3457,7 @@ body.history-panel-resizing {
 }
 
 .note-content {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  flex: 0 1 auto;
   font-family: var(--font-ui);
   font-size: 13px;
   line-height: 1.8;
@@ -4470,6 +4405,7 @@ body.history-panel-resizing {
     --layout-section-gap: 20px;
     --layout-content-padding-top: 40px;
     --nav-logo-scale: 0.92;
+    --nav-sections-gap: 28px;
     --nav-action-scale: 0.95;
     --nav-actions-gap: 10px;
     --app-padding-bottom: 64px;
@@ -4563,11 +4499,11 @@ body.history-panel-resizing {
   }
 
   .notes-grid {
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    --notes-masonry-min-col: 220px;
   }
 
   .notes-search-grid {
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    --notes-masonry-min-col: 200px;
   }
 
   .modal-overlay {
@@ -4601,10 +4537,6 @@ body.history-panel-resizing {
     --detail-slider-label-hit-inset-x: 4px;
     --input-footer-controls-gap: 10px;
     --btn-refract-padding-y: 7px;
-  }
-
-  .notes-grid > .note-card {
-    height: auto;
   }
 
   .input-footer {
@@ -4714,6 +4646,7 @@ body.history-panel-resizing {
     --layout-section-gap: 16px;
     --layout-content-padding-top: 24px;
     --nav-logo-scale: 0.82;
+    --nav-sections-gap: 16px;
     --nav-action-scale: 0.9;
     --nav-actions-gap: 8px;
     --app-padding-bottom: 48px;
@@ -4863,6 +4796,10 @@ body.history-panel-resizing {
   .app-guest .nav {
     padding-left: var(--nav-padding-x);
     padding-right: var(--nav-padding-x);
+  }
+
+  .nav-section-link {
+    font-size: 12px;
   }
 
   .app-body {
@@ -5030,12 +4967,9 @@ body.history-panel-resizing {
     justify-content: center;
   }
 
-  .notes-grid {
-    grid-template-columns: 1fr;
-  }
-
+  .notes-grid,
   .notes-search-grid {
-    grid-template-columns: 1fr;
+    --notes-masonry-min-col: 9999px;
   }
 
   .note-card {
@@ -5126,6 +5060,7 @@ body.history-panel-resizing {
   :root {
     --layout-gutter: 24px;
     --nav-padding-x: clamp(24px, 12vw, 270px);
+    --nav-sections-gap: 48px;
     --nav-actions-gap: 12px;
     --detail-slider-ui-scale: 1;
     --split-mode-dropdown-scale: 1;

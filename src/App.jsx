@@ -2,12 +2,10 @@ import { Fragment, forwardRef, useId, useState, useEffect, useRef, useMemo, useC
 import prismLogo from "../assets/prism copy.png"
 import shareIcon from "../assets/share_icon.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
+import { NotesMasonryGrid } from "./NotesMasonryGrid.jsx"
 import GuestWordmarkMarquee from "./GuestWordmarkMarquee.jsx"
 import { DetailSlider, getSplitModeLabel, CopyIcon, EyeIcon } from "./pasteInputUi.jsx"
-import {
-  getNoteCardStrokeStyle,
-  NOTE_CARD_TOUCH_LAYOUT_MQ,
-} from "./noteCardUi.js"
+import { NOTE_CARD_TOUCH_LAYOUT_MQ } from "./noteCardUi.js"
 import { exportNoteCardAsPng } from "./lib/exportNoteCardPng.js"
 import { clearNoteCardSingleTap, createNoteCardTouchHandlers } from "./lib/noteCardTouch.js"
 import { platformFromUrl } from "./lib/platformFromUrl.js"
@@ -48,6 +46,13 @@ const TOPIC_COLORS = [
   { name: "Yellow", colorClass: "color-yellow", dot: "#c4a840" },
   { name: "Orange", colorClass: "color-orange", dot: "#d08048" },
   { name: "Red",    colorClass: "color-red",    dot: "#d45a5a" },
+]
+
+const NAV_SECTIONS = [
+  { label: "How it works", href: "#how-it-works" },
+  { label: "Features", href: "#features" },
+  { label: "Why", href: "#why" },
+  { label: "Connect", href: "#connect" },
 ]
 
 function PrismLogo() {
@@ -843,7 +848,7 @@ function NotesSearchModal({
                   <p className="notes-search-relevant-label">
                     {result.relevantNotes.length} relevant note{result.relevantNotes.length === 1 ? "" : "s"}
                   </p>
-                  <div className="notes-grid notes-search-grid">
+                  <NotesMasonryGrid className="notes-grid notes-search-grid">
                     {result.relevantNotes.map((note, index) => (
                       <NoteCard
                         key={note.id}
@@ -856,7 +861,7 @@ function NotesSearchModal({
                         onViewConversation={() => handleViewNoteConversation(note)}
                       />
                     ))}
-                  </div>
+                  </NotesMasonryGrid>
                 </div>
               )}
             </div>
@@ -905,10 +910,6 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
     >
-      <span className="note-card-corner note-card-corner-tl" aria-hidden />
-      <span className="note-card-corner note-card-corner-tr" aria-hidden />
-      <span className="note-card-corner note-card-corner-br" aria-hidden />
-      <span className="note-card-corner note-card-corner-bl" aria-hidden />
       <h2 className="note-title">{title}</h2>
       <p className="note-content">{content}</p>
       <div className="card-footer">
@@ -3998,7 +3999,7 @@ export default function App() {
   const notesPanel = notes.length > 0 ? (
     <div
       className="notes-panel"
-      style={{ ...getNoteCardStrokeStyle(), display: "flex", flexDirection: "column", gap: "20px" }}
+      style={{ display: "flex", flexDirection: "column", gap: "20px" }}
     >
       <div className="notes-header">
         <div className="notes-header-left">
@@ -4056,7 +4057,7 @@ export default function App() {
         </div>
       )}
 
-      <div className="notes-grid">
+      <NotesMasonryGrid className="notes-grid">
         {displayedNotes.map(({ note, index }, visibleIndex) => (
           <Fragment key={index}>
             {shouldShowNoteBatchStart(displayedNotes, visibleIndex) && (
@@ -4080,7 +4081,7 @@ export default function App() {
             />
           </Fragment>
         ))}
-      </div>
+      </NotesMasonryGrid>
 
       {conversationSearchResult && displayedNotes.length === 0 && (
         <p className="notes-empty">No notes in this chat match your question</p>
@@ -4134,6 +4135,15 @@ export default function App() {
         <div className="nav-logo">
           <PrismLogo />
         </div>
+        {!user && (
+          <div className="nav-sections" aria-label="Page sections">
+            {NAV_SECTIONS.map(({ label, href }) => (
+              <a key={href} className="nav-section-link" href={href}>
+                {label}
+              </a>
+            ))}
+          </div>
+        )}
         <div className="nav-actions">
           {transcript && (
             <button
