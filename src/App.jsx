@@ -4337,9 +4337,9 @@ export default function App() {
             <div className="hero-line hero-line-bottom" aria-hidden="true" />
             <section id="what-is-prism" className="guest-what-is-prism">
               <p className="guest-what-is-prism-text">
-                <span className="guest-what-is-prism-lead">Every AI conversation, one place.</span>{" "}
+                <span className="guest-what-is-prism-lead">AI chats are where your best ideas go to disappear.</span>{" "}
                 <span className="guest-what-is-prism-body">
-                  Prism turns scattered chats into a structured, searchable knowledge base, built for the multi-AI life we live today.
+                Prism turns scattered conversations into structured, searchable notes — built for the multi AI life we live today.
                 </span>
               </p>
             </section>

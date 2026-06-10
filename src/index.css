@@ -321,6 +321,18 @@ body.modal-open {
   grid-column: span 2;
 }
 
+@media (max-width: 1279px) {
+  .guest-features-row {
+    display: flex;
+    flex-direction: column;
+    gap: var(--guest-features-gap);
+  }
+
+  .guest-features-card--wide {
+    grid-column: auto;
+  }
+}
+
 .app-guest .guest-works-with-band {
   display: flex;
   flex-direction: column;
@@ -4502,6 +4514,7 @@ body.history-panel-resizing {
     --guest-works-with-band-height: 72px;
     --guest-wordmark-gap: 36px;
     --guest-input-textarea-min-height: 140px;
+    --guest-features-card-height: clamp(100px, 22vw, 160px);
   }
 
   .app-body {
@@ -4798,6 +4811,8 @@ body.history-panel-resizing {
     --guest-wordmark-gap: 28px;
     --guest-wordmark-height: 12.6px;
     --guest-input-textarea-min-height: clamp(88px, 20vh, 128px);
+    --guest-features-side-gap: 0;
+    --guest-features-card-height: clamp(88px, 24vw, 140px);
   }
 
   /* No vertical side frame lines on mobile */
