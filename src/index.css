@@ -148,6 +148,11 @@ body.modal-open {
   --guest-wordmark-scroll-duration: 26s;
   --guest-what-is-prism-gap-top: 100px;
   --guest-what-is-prism-max-width: 40ch;
+  --guest-what-is-prism-shapes-gap-top: 100px;
+  --guest-what-is-prism-shapes-side-gap: 24px;
+  --guest-what-is-prism-shape-gap: 12px;
+  --guest-what-is-prism-rect-height: clamp(120px, 16vw, 200px);
+  --guest-what-is-prism-rect-radius: 16px;
 }
 
 .app-guest .container {
@@ -238,6 +243,8 @@ body.modal-open {
 
 .guest-what-is-prism {
   display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
   margin: 0;
   margin-top: var(--guest-what-is-prism-gap-top);
@@ -267,6 +274,40 @@ body.modal-open {
 
 .guest-what-is-prism-body {
   opacity: 0.7;
+}
+
+.guest-what-is-prism-shapes {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  gap: var(--guest-what-is-prism-shape-gap);
+  margin-top: var(--guest-what-is-prism-shapes-gap-top);
+  padding-inline: var(--guest-what-is-prism-shapes-side-gap);
+  box-sizing: border-box;
+}
+
+.guest-what-is-prism-shapes-row {
+  display: grid;
+  width: 100%;
+  gap: var(--guest-what-is-prism-shape-gap);
+}
+
+.guest-what-is-prism-shapes-row--top {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.guest-what-is-prism-shapes-row--bottom {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.guest-what-is-prism-shape-rect {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--guest-what-is-prism-rect-height);
+  border: 1px solid var(--guest-frame-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .app-guest .guest-works-with-band {
@@ -305,6 +346,7 @@ body.modal-open {
   align-items: center;
   width: max-content;
   animation: guest-wordmark-scroll var(--guest-wordmark-scroll-duration) linear infinite;
+  animation-play-state: paused;
   will-change: transform;
 }
 

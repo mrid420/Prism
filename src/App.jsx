@@ -4301,6 +4301,17 @@ export default function App() {
                   Prism turns scattered chats into a structured, searchable knowledge base, built for the multi-AI life we live today.
                 </span>
               </p>
+              <div className="guest-what-is-prism-shapes" aria-hidden="true">
+                <div className="guest-what-is-prism-shapes-row guest-what-is-prism-shapes-row--top">
+                  <div className="guest-what-is-prism-shape-rect" />
+                  <div className="guest-what-is-prism-shape-rect" />
+                </div>
+                <div className="guest-what-is-prism-shapes-row guest-what-is-prism-shapes-row--bottom">
+                  <div className="guest-what-is-prism-shape-rect" />
+                  <div className="guest-what-is-prism-shape-rect" />
+                  <div className="guest-what-is-prism-shape-rect" />
+                </div>
+              </div>
             </section>
           </>
         )}
