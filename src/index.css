@@ -148,11 +148,12 @@ body.modal-open {
   --guest-wordmark-scroll-duration: 26s;
   --guest-what-is-prism-gap-top: 100px;
   --guest-what-is-prism-max-width: 40ch;
-  --guest-what-is-prism-shapes-gap-top: 100px;
-  --guest-what-is-prism-shapes-side-gap: 24px;
-  --guest-what-is-prism-shape-gap: 12px;
-  --guest-what-is-prism-rect-height: clamp(120px, 16vw, 200px);
-  --guest-what-is-prism-rect-radius: 16px;
+  --guest-features-gap-top: 100px;
+  --guest-features-side-gap: 20px;
+  --guest-features-gap: 10px;
+  --guest-nav-scroll-offset: calc(var(--nav-min-height) + 2 * var(--nav-padding-y));
+  --guest-features-card-height: clamp(120px, 60vw, 500px);
+  --guest-features-card-radius: 8px;
 }
 
 .app-guest .container {
@@ -276,38 +277,48 @@ body.modal-open {
   opacity: 0.7;
 }
 
-.guest-what-is-prism-shapes {
+.guest-features {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  margin-top: var(--guest-features-gap-top);
+  width: 100vw;
+  max-width: 100vw;
+  margin-left: calc(50% - 50vw);
+  padding-inline: max(var(--guest-frame-inset), var(--layout-gutter));
+  box-sizing: border-box;
+}
+
+.guest-features-grid {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   width: 100%;
-  gap: var(--guest-what-is-prism-shape-gap);
-  margin-top: var(--guest-what-is-prism-shapes-gap-top);
-  padding-inline: var(--guest-what-is-prism-shapes-side-gap);
+  gap: var(--guest-features-gap);
+  padding-inline: var(--guest-features-side-gap);
   box-sizing: border-box;
+  scroll-margin-top: var(--guest-nav-scroll-offset);
 }
 
-.guest-what-is-prism-shapes-row {
+.guest-features-row {
   display: grid;
-  width: 100%;
-  gap: var(--guest-what-is-prism-shape-gap);
-}
-
-.guest-what-is-prism-shapes-row--top {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.guest-what-is-prism-shapes-row--bottom {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--guest-features-gap);
+  width: 100%;
 }
 
-.guest-what-is-prism-shape-rect {
+.guest-features-card {
   box-sizing: border-box;
   width: 100%;
-  height: var(--guest-what-is-prism-rect-height);
+  height: var(--guest-features-card-height);
   border: 1px solid var(--guest-frame-line);
-  border-radius: 10px;
+  border-radius: var(--guest-features-card-radius);
   background: rgba(255, 255, 255, 0.03);
+}
+
+.guest-features-card--wide {
+  grid-column: span 2;
 }
 
 .app-guest .guest-works-with-band {

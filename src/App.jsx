@@ -50,12 +50,38 @@ const TOPIC_COLORS = [
 
 const NAV_SECTIONS = [
   { label: "What", href: "#what-is-prism" },
-  { label: "How", href: "#how-it-works" },
+
   { label: "Features", href: "#features" },
   { label: "Privacy", href: "#privacy" },
   { label: "Pricing", href: "pricing" },
   { label: "Connect", href: "#connect" },
 ]
+
+function scrollGuestSectionIntoView(hash) {
+  if (!hash?.startsWith("#")) return false
+  const target = document.getElementById(hash.slice(1))
+  if (!target) return false
+
+  if (hash === "#features") {
+    const scrollTarget = target.querySelector(".guest-features-grid") ?? target
+    const nav = document.querySelector(".nav")
+    const navHeight = nav?.getBoundingClientRect().height ?? 0
+    const top = scrollTarget.getBoundingClientRect().top + window.scrollY - navHeight
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" })
+    return true
+  }
+
+  target.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" })
+  return true
+}
+
+function handleGuestNavSectionClick(event, href) {
+  if (!href.startsWith("#")) return
+  event.preventDefault()
+  if (scrollGuestSectionIntoView(href)) {
+    window.history.pushState(null, "", href)
+  }
+}
 
 function PrismLogo() {
   function scrollToHome(event) {
@@ -3994,6 +4020,16 @@ export default function App() {
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
   const isGuestLanding = !user && !activeConversationId
 
+  useEffect(() => {
+    if (!isGuestLanding) return undefined
+    const hash = window.location.hash
+    if (!hash) return undefined
+    const frameId = requestAnimationFrame(() => {
+      scrollGuestSectionIntoView(hash)
+    })
+    return () => cancelAnimationFrame(frameId)
+  }, [isGuestLanding])
+
   const handleViewActiveAttachment = useCallback((attachmentIndex) => {
     openAttachmentConversationModal(attachmentIndex, activeSourceAttachments)
   }, [activeSourceAttachments, notes, transcript])
@@ -4148,7 +4184,12 @@ export default function App() {
           {!user && (
             <div className="nav-sections" aria-label="Page sections">
               {NAV_SECTIONS.map(({ label, href }) => (
-                <a key={href} className="nav-section-link" href={href}>
+                <a
+                  key={href}
+                  className="nav-section-link"
+                  href={href}
+                  onClick={(event) => handleGuestNavSectionClick(event, href)}
+                >
                   {label}
                 </a>
               ))}
@@ -4301,15 +4342,17 @@ export default function App() {
                   Prism turns scattered chats into a structured, searchable knowledge base, built for the multi-AI life we live today.
                 </span>
               </p>
-              <div className="guest-what-is-prism-shapes" aria-hidden="true">
-                <div className="guest-what-is-prism-shapes-row guest-what-is-prism-shapes-row--top">
-                  <div className="guest-what-is-prism-shape-rect" />
-                  <div className="guest-what-is-prism-shape-rect" />
+            </section>
+            <section id="features" className="guest-features" aria-label="Features">
+              <div className="guest-features-grid">
+                <div className="guest-features-row guest-features-row--top">
+                  <div className="guest-features-card guest-features-card--wide" />
+                  <div className="guest-features-card" />
                 </div>
-                <div className="guest-what-is-prism-shapes-row guest-what-is-prism-shapes-row--bottom">
-                  <div className="guest-what-is-prism-shape-rect" />
-                  <div className="guest-what-is-prism-shape-rect" />
-                  <div className="guest-what-is-prism-shape-rect" />
+                <div className="guest-features-row">
+                  <div className="guest-features-card" />
+                  <div className="guest-features-card" />
+                  <div className="guest-features-card" />
                 </div>
               </div>
             </section>
