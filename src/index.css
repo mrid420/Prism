@@ -147,7 +147,7 @@ body.modal-open {
   --guest-wordmark-height: clamp(14px, 1.75vw, 20px);
   --guest-wordmark-scroll-duration: 26s;
   --guest-what-is-prism-gap-top: 100px;
-  --guest-what-is-prism-max-width: 40ch;
+  --guest-what-is-prism-max-width: 47ch;
   --guest-features-gap-top: 100px;
   --guest-features-side-gap: 20px;
   --guest-features-gap: 10px;
@@ -310,11 +310,33 @@ body.modal-open {
 
 .guest-features-card {
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
   width: 100%;
   height: var(--guest-features-card-height);
+  padding: clamp(16px, 2.5vw, 28px);
   border: 1px solid var(--guest-frame-line);
   border-radius: var(--guest-features-card-radius);
   background: rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+}
+
+.guest-features-card__text {
+  margin: 0;
+  max-width: 42ch;
+  font-family: Inter, "Inter Variable", sans-serif;
+  font-size: clamp(14px, 1.35vw, 18px);
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: -0.02em;
+  color: #fff;
+  opacity: 0.85;
+}
+
+.guest-features-card--wide .guest-features-card__text {
+  max-width: 48ch;
+  font-size: clamp(15px, 1.5vw, 20px);
 }
 
 .guest-features-card--wide {

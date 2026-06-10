@@ -4,6 +4,7 @@ import shareIcon from "../assets/share_icon.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
 import { NotesMasonryGrid } from "./NotesMasonryGrid.jsx"
 import GuestWordmarkMarquee from "./GuestWordmarkMarquee.jsx"
+import GuestFeatures from "./GuestFeatures.jsx"
 import { DetailSlider, getSplitModeLabel, CopyIcon, EyeIcon } from "./pasteInputUi.jsx"
 import { NOTE_CARD_TOUCH_LAYOUT_MQ } from "./noteCardUi.js"
 import { exportNoteCardAsPng } from "./lib/exportNoteCardPng.js"
@@ -4339,22 +4340,12 @@ export default function App() {
               <p className="guest-what-is-prism-text">
                 <span className="guest-what-is-prism-lead">AI chats are where your best ideas go to disappear.</span>{" "}
                 <span className="guest-what-is-prism-body">
-                Prism turns scattered conversations into structured, searchable notes — built for the multi AI life we live today.
+                Prism turns every scattered conversations into structured, searchable notes. Designed for the multi AI life we live today.
                 </span>
               </p>
             </section>
             <section id="features" className="guest-features" aria-label="Features">
-              <div className="guest-features-grid">
-                <div className="guest-features-row guest-features-row--top">
-                  <div className="guest-features-card guest-features-card--wide" />
-                  <div className="guest-features-card" />
-                </div>
-                <div className="guest-features-row">
-                  <div className="guest-features-card" />
-                  <div className="guest-features-card" />
-                  <div className="guest-features-card" />
-                </div>
-              </div>
+              <GuestFeatures />
             </section>
           </>
         )}
