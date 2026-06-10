@@ -160,7 +160,7 @@ body.modal-open {
   --guest-pricing-panel-height: clamp(200px, 500vw, 640px);
   --guest-pricing-panel-radius: 8px;
   /* + narrows the center column and moves dividers closer; − widens the center */
-  --guest-pricing-divider-gap-adjust: 4%;
+  --guest-pricing-divider-gap-adjust: 0%;
   --guest-pricing-tagline-gap-top: 100px;
   --guest-connect-gap-top: 100px;
   --guest-connect-panel-height: clamp(96px, 16vw, 180px);
@@ -408,20 +408,30 @@ body.modal-open {
 }
 
 .guest-pricing-panel {
-  --guest-pricing-side-width: calc((100% - 2px) / 3 + var(--guest-pricing-divider-gap-adjust, 0%));
-  --guest-pricing-middle-width: calc(100% - 2 * var(--guest-pricing-side-width));
+  --guest-pricing-inset: max(var(--guest-frame-inset), var(--layout-gutter));
+  --guest-pricing-inner-width: calc(100% - 2 * var(--guest-pricing-inset));
+  --guest-pricing-side-width: calc(
+    (var(--guest-pricing-inner-width) - 2px) / 3 + var(--guest-pricing-divider-gap-adjust, 0%)
+  );
+  --guest-pricing-middle-width: calc(var(--guest-pricing-inner-width) - 2 * var(--guest-pricing-side-width));
   position: relative;
   display: grid;
   grid-template-columns:
+    var(--guest-pricing-inset)
     minmax(0, var(--guest-pricing-side-width))
     minmax(0, var(--guest-pricing-middle-width))
-    minmax(0, var(--guest-pricing-side-width));
+    minmax(0, var(--guest-pricing-side-width))
+    var(--guest-pricing-inset);
   width: 100%;
   min-height: var(--guest-pricing-panel-height);
   border: none;
   border-radius: 0;
   background: rgba(0, 0, 0, 0.38);
   overflow: hidden;
+}
+
+.guest-pricing-panel__inset {
+  min-width: 0;
 }
 
 .guest-pricing-panel::before,
@@ -436,7 +446,7 @@ body.modal-open {
 .guest-pricing-panel::before {
   top: 0;
   bottom: 0;
-  left: var(--guest-pricing-side-width);
+  left: calc(var(--guest-pricing-inset) + var(--guest-pricing-side-width));
   width: 1px;
   transform: translateX(-0.5px);
 }
@@ -444,15 +454,30 @@ body.modal-open {
 .guest-pricing-panel::after {
   top: 0;
   bottom: 0;
-  left: calc(100% - var(--guest-pricing-side-width));
+  left: calc(100% - var(--guest-pricing-inset) - var(--guest-pricing-side-width));
   width: 1px;
   transform: translateX(-0.5px);
 }
 
 .guest-pricing-section {
+  position: relative;
   box-sizing: border-box;
   min-width: 0;
   min-height: var(--guest-pricing-panel-height);
+  scroll-margin-top: var(--guest-nav-scroll-offset);
+}
+
+.guest-pricing-section__label {
+  position: absolute;
+  top: clamp(16px, 2.5vw, 28px);
+  left: clamp(16px, 2.5vw, 28px);
+  margin: 0;
+  font-family: Inter, "Inter Variable", sans-serif;
+  font-size: clamp(15px, 1.5vw, 20px);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: #fff;
 }
 
 .guest-pricing-tagline {
@@ -553,12 +578,19 @@ body.modal-open {
   }
 
   .guest-pricing-panel {
+    --guest-pricing-inner-width: 100%;
+    --guest-pricing-side-width: calc((100% - 2px) / 3 + var(--guest-pricing-divider-gap-adjust, 0%));
+    --guest-pricing-middle-width: calc(100% - 2 * var(--guest-pricing-side-width));
     grid-template-columns: 1fr;
     grid-template-rows:
       minmax(0, var(--guest-pricing-side-width))
       minmax(0, var(--guest-pricing-middle-width))
       minmax(0, var(--guest-pricing-side-width));
     min-height: calc(3 * var(--guest-pricing-panel-height));
+  }
+
+  .guest-pricing-panel__inset {
+    display: none;
   }
 
   .guest-pricing-section {
@@ -622,7 +654,6 @@ body.modal-open {
   align-items: center;
   width: max-content;
   animation: guest-wordmark-scroll var(--guest-wordmark-scroll-duration) linear infinite;
-  animation-play-state: paused;
   will-change: transform;
 }
 
@@ -1527,6 +1558,11 @@ body.history-panel-resizing {
 
 .nav-section-link:hover {
   color: rgba(255, 255, 255, 0.75);
+}
+
+.nav-section-link--active,
+.nav-section-link--active:hover {
+  color: rgba(255, 255, 255, 1);
 }
 
 .nav-logo-image {

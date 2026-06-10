@@ -8,6 +8,12 @@ import GuestFeatures from "./GuestFeatures.jsx"
 import GuestPrivacy from "./GuestPrivacy.jsx"
 import GuestPricing from "./GuestPricing.jsx"
 import GuestConnect from "./GuestConnect.jsx"
+import {
+  GUEST_NAV_SECTIONS,
+  handleGuestNavSectionClick,
+  scrollGuestSectionIntoView,
+} from "./guestLandingNav.js"
+import { useGuestLandingNavSpy } from "./useGuestLandingNavSpy.js"
 import { DetailSlider, getSplitModeLabel, CopyIcon, EyeIcon } from "./pasteInputUi.jsx"
 import { NOTE_CARD_TOUCH_LAYOUT_MQ } from "./noteCardUi.js"
 import { exportNoteCardAsPng } from "./lib/exportNoteCardPng.js"
@@ -51,41 +57,6 @@ const TOPIC_COLORS = [
   { name: "Orange", colorClass: "color-orange", dot: "#d08048" },
   { name: "Red",    colorClass: "color-red",    dot: "#d45a5a" },
 ]
-
-const NAV_SECTIONS = [
-  { label: "What", href: "#what-is-prism" },
-
-  { label: "Features", href: "#features" },
-  { label: "Privacy", href: "#privacy" },
-  { label: "Pricing", href: "#pricing" },
-  { label: "Connect", href: "#connect" },
-]
-
-function scrollGuestSectionIntoView(hash) {
-  if (!hash?.startsWith("#")) return false
-  const target = document.getElementById(hash.slice(1))
-  if (!target) return false
-
-  if (hash === "#features") {
-    const scrollTarget = target.querySelector(".guest-features-grid") ?? target
-    const nav = document.querySelector(".nav")
-    const navHeight = nav?.getBoundingClientRect().height ?? 0
-    const top = scrollTarget.getBoundingClientRect().top + window.scrollY - navHeight
-    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" })
-    return true
-  }
-
-  target.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" })
-  return true
-}
-
-function handleGuestNavSectionClick(event, href) {
-  if (!href.startsWith("#")) return
-  event.preventDefault()
-  if (scrollGuestSectionIntoView(href)) {
-    window.history.pushState(null, "", href)
-  }
-}
 
 function PrismLogo() {
   function scrollToHome(event) {
@@ -4023,6 +3994,7 @@ export default function App() {
   const activeImportedLinkUrl = activeImportedLinkUrls[0] || ""
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
   const isGuestLanding = !user && !activeConversationId
+  const activeGuestNavHref = useGuestLandingNavSpy(isGuestLanding)
 
   useEffect(() => {
     if (!isGuestLanding) return undefined
@@ -4187,11 +4159,12 @@ export default function App() {
           </div>
           {!user && (
             <div className="nav-sections" aria-label="Page sections">
-              {NAV_SECTIONS.map(({ label, href }) => (
+              {GUEST_NAV_SECTIONS.map(({ label, href }) => (
                 <a
                   key={href}
-                  className="nav-section-link"
+                  className={`nav-section-link${activeGuestNavHref === href ? " nav-section-link--active" : ""}`}
                   href={href}
+                  aria-current={activeGuestNavHref === href ? "true" : undefined}
                   onClick={(event) => handleGuestNavSectionClick(event, href)}
                 >
                   {label}
