@@ -322,6 +322,10 @@ body.modal-open {
 }
 
 @media (max-width: 1279px) {
+  .app-guest {
+    --guest-features-side-gap: 15px;
+  }
+
   .guest-features-row {
     display: flex;
     flex-direction: column;
@@ -4514,7 +4518,7 @@ body.history-panel-resizing {
     --guest-works-with-band-height: 72px;
     --guest-wordmark-gap: 36px;
     --guest-input-textarea-min-height: 140px;
-    --guest-features-card-height: clamp(100px, 22vw, 160px);
+    --guest-features-card-height: clamp(145px, 32vw, 232px);
   }
 
   .app-body {
@@ -4811,8 +4815,7 @@ body.history-panel-resizing {
     --guest-wordmark-gap: 28px;
     --guest-wordmark-height: 12.6px;
     --guest-input-textarea-min-height: clamp(88px, 20vh, 128px);
-    --guest-features-side-gap: 0;
-    --guest-features-card-height: clamp(88px, 24vw, 140px);
+    --guest-features-card-height: clamp(128px, 35vw, 203px);
   }
 
   /* No vertical side frame lines on mobile */
