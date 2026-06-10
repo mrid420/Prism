@@ -4541,7 +4541,7 @@ body.history-panel-resizing {
     --guest-works-with-band-height: 72px;
     --guest-wordmark-gap: 36px;
     --guest-input-textarea-min-height: 140px;
-    --guest-features-card-height: clamp(145px, 70vw, 232px);
+    --guest-features-card-height: clamp(290px, 140vw, 464px);
   }
 
   .app-body {
@@ -4838,7 +4838,7 @@ body.history-panel-resizing {
     --guest-wordmark-gap: 28px;
     --guest-wordmark-height: 12.6px;
     --guest-input-textarea-min-height: clamp(88px, 20vh, 128px);
-    --guest-features-card-height: clamp(128px, 70vw, 203px);
+    --guest-features-card-height: clamp(256px, 140vw, 406px);
   }
 
   /* No vertical side frame lines on mobile */
