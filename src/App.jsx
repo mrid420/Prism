@@ -5,6 +5,9 @@ import PasteInputBox from "./PasteInputBox.jsx"
 import { NotesMasonryGrid } from "./NotesMasonryGrid.jsx"
 import GuestWordmarkMarquee from "./GuestWordmarkMarquee.jsx"
 import GuestFeatures from "./GuestFeatures.jsx"
+import GuestPrivacy from "./GuestPrivacy.jsx"
+import GuestPricing from "./GuestPricing.jsx"
+import GuestConnect from "./GuestConnect.jsx"
 import { DetailSlider, getSplitModeLabel, CopyIcon, EyeIcon } from "./pasteInputUi.jsx"
 import { NOTE_CARD_TOUCH_LAYOUT_MQ } from "./noteCardUi.js"
 import { exportNoteCardAsPng } from "./lib/exportNoteCardPng.js"
@@ -54,7 +57,7 @@ const NAV_SECTIONS = [
 
   { label: "Features", href: "#features" },
   { label: "Privacy", href: "#privacy" },
-  { label: "Pricing", href: "pricing" },
+  { label: "Pricing", href: "#pricing" },
   { label: "Connect", href: "#connect" },
 ]
 
@@ -4340,13 +4343,16 @@ export default function App() {
               <p className="guest-what-is-prism-text">
                 <span className="guest-what-is-prism-lead">Prism turns every scattered conversations into structured, searchable notes.</span>{" "}
                 <span className="guest-what-is-prism-body">
-                Because, your smartest ideas shouldn't live in chat history. Designed for the multi AI life we live today.
+                Because, your smartest ideas shouldn't live in chat history. Prism is designed for the multi AI life we live today.
                 </span>
               </p>
             </section>
             <section id="features" className="guest-features" aria-label="Features">
               <GuestFeatures />
             </section>
+            <GuestPrivacy />
+            <GuestPricing />
+            <GuestConnect />
           </>
         )}
         </div>
