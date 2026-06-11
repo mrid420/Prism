@@ -4187,7 +4187,7 @@ export default function App() {
               {profile?.username || user.email?.split("@")[0]} · Sign out
             </button>
           ) : (
-            <button className="btn-ghost" onClick={() => setAuthOpen(true)}>
+            <button className="nav-sign-in-btn" onClick={() => setAuthOpen(true)}>
               Sign in
             </button>
           )}
@@ -4316,7 +4316,7 @@ export default function App() {
               <p className="guest-what-is-prism-text">
                 <span className="guest-what-is-prism-lead">Prism turns every scattered conversations into structured, searchable notes.</span>{" "}
                 <span className="guest-what-is-prism-body">
-                Because, your smartest ideas shouldn't live in chat history. Prism is designed for the multi AI life we live today.
+                The secondd brain your AI deserves, designed for the multi AI life we live today.
                 </span>
               </p>
             </section>

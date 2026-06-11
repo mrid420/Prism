@@ -1632,6 +1632,62 @@ body.history-panel-resizing {
   color: rgba(255,255,255,0.7);
 }
 
+.nav-sign-in-btn {
+  position: relative;
+  background: rgba(255, 255, 255, 0.04);
+  border: none;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-family: Inter, "Inter Variable", sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  color: #fff;
+  opacity: 1;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.nav-sign-in-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    #8b6ad4,
+    #6b6fd8,
+    #4a7fd4,
+    #4a9c5a,
+    #c4a840,
+    #d08048,
+    #d45a5a,
+    #8b6ad4
+  );
+  background-size: 300% 100%;
+  background-position: 0% center;
+  animation: hero-guest-vibgyor var(--hero-guest-line2-gradient-duration) linear infinite;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+.nav-sign-in-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.nav-actions > .nav-sign-in-btn {
+  transform: scale(var(--nav-action-scale));
+  transform-origin: right center;
+}
+
 .btn-accent {
   background: rgba(200,184,154,0.08);
   border: 1px solid rgba(200,184,154,0.2);
