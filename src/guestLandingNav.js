@@ -14,49 +14,78 @@ const MAIN_SECTION_IDS = [
   "connect",
 ]
 
-function getViewportAnchor() {
+export const GUEST_LANDING_NAV_CLICK_EVENT = "guest-landing-nav-click"
+
+function getNavHeight() {
   const nav = document.querySelector(".nav")
-  const navHeight = nav?.getBoundingClientRect().height ?? 0
-  return {
-    y: navHeight + (window.innerHeight - navHeight) / 2,
-  }
+  return nav?.getBoundingClientRect().height ?? 0
 }
 
-export function resolveActiveGuestNavHref() {
-  const { y } = getViewportAnchor()
+function getGuestScrollTarget(id) {
+  const section = document.getElementById(id)
+  if (!section) return null
+
+  if (id === "features") {
+    return section.querySelector(".guest-features-grid") ?? section
+  }
+
+  if (id === "pricing") {
+    return section.querySelector(".guest-pricing-panel") ?? section
+  }
+
+  return section
+}
+
+function getViewportCenterY() {
+  return window.innerHeight / 2
+}
+
+function shouldActivateLastSection() {
+  const lastId = MAIN_SECTION_IDS[MAIN_SECTION_IDS.length - 1]
+  const section = document.getElementById(lastId)
+  if (!section) return false
+
+  const scrollBottom = window.scrollY + window.innerHeight
+  const docHeight = document.documentElement.scrollHeight
+  if (docHeight - scrollBottom <= 1) return true
+
+  const rect = section.getBoundingClientRect()
+  return rect.top < window.innerHeight && rect.bottom >= window.innerHeight - 2
+}
+
+function findSectionAtViewportCenter() {
+  const centerY = getViewportCenterY()
 
   for (let index = MAIN_SECTION_IDS.length - 1; index >= 0; index -= 1) {
     const section = document.getElementById(MAIN_SECTION_IDS[index])
     if (!section) continue
     const rect = section.getBoundingClientRect()
-    if (y >= rect.top && y <= rect.bottom) {
+    if (centerY >= rect.top && centerY <= rect.bottom) {
       return `#${section.id}`
     }
   }
 
-  return "#what-is-prism"
+  return ""
+}
+
+export function resolveActiveGuestNavHref() {
+  if (shouldActivateLastSection()) {
+    return `#${MAIN_SECTION_IDS[MAIN_SECTION_IDS.length - 1]}`
+  }
+
+  return findSectionAtViewportCenter()
 }
 
 export function scrollGuestSectionIntoView(hash) {
   if (!hash?.startsWith("#")) return false
 
-  const target = document.getElementById(hash.slice(1))
+  const id = hash.slice(1)
+  const target = getGuestScrollTarget(id)
   if (!target) return false
 
-  if (hash === "#features") {
-    const scrollTarget = target.querySelector(".guest-features-grid") ?? target
-    const nav = document.querySelector(".nav")
-    const navHeight = nav?.getBoundingClientRect().height ?? 0
-    const top = scrollTarget.getBoundingClientRect().top + window.scrollY - navHeight
-    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" })
-    return true
-  }
-
-  if (hash === "#pricing") {
-    const scrollTarget = target.querySelector(".guest-pricing-panel") ?? target
-    const nav = document.querySelector(".nav")
-    const navHeight = nav?.getBoundingClientRect().height ?? 0
-    const top = scrollTarget.getBoundingClientRect().top + window.scrollY - navHeight
+  if (hash === "#features" || hash === "#pricing") {
+    const navHeight = getNavHeight()
+    const top = target.getBoundingClientRect().top + window.scrollY - navHeight
     window.scrollTo({ top: Math.max(0, top), behavior: "smooth" })
     return true
   }
@@ -68,6 +97,7 @@ export function scrollGuestSectionIntoView(hash) {
 export function handleGuestNavSectionClick(event, href) {
   if (!href.startsWith("#")) return
   event.preventDefault()
+  window.dispatchEvent(new CustomEvent(GUEST_LANDING_NAV_CLICK_EVENT, { detail: { href } }))
   if (scrollGuestSectionIntoView(href)) {
     window.history.pushState(null, "", href)
   }
