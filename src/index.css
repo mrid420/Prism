@@ -1514,7 +1514,27 @@ body.history-panel-resizing {
 }
 
 .nav-guest {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
   border-bottom: 1px solid var(--guest-frame-line, rgba(255, 255, 255, 0.08));
+}
+
+.nav-guest .nav-start {
+  flex: initial;
+  grid-column: 1;
+  justify-self: start;
+}
+
+.nav-guest .nav-sections {
+  grid-column: 2;
+  justify-self: center;
+  margin-left: 0;
+}
+
+.nav-guest .nav-actions {
+  grid-column: 3;
+  justify-self: end;
 }
 
 .nav-start {

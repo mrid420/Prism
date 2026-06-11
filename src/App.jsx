@@ -4157,22 +4157,22 @@ export default function App() {
           <div className="nav-logo">
             <PrismLogo />
           </div>
-          {!user && (
-            <div className="nav-sections" aria-label="Page sections">
-              {GUEST_NAV_SECTIONS.map(({ label, href }) => (
-                <a
-                  key={href}
-                  className={`nav-section-link${activeGuestNavHref === href ? " nav-section-link--active" : ""}`}
-                  href={href}
-                  aria-current={activeGuestNavHref === href ? "true" : undefined}
-                  onClick={(event) => handleGuestNavSectionClick(event, href)}
-                >
-                  {label}
-                </a>
-              ))}
-            </div>
-          )}
         </div>
+        {!user && (
+          <div className="nav-sections" aria-label="Page sections">
+            {GUEST_NAV_SECTIONS.map(({ label, href }) => (
+              <a
+                key={href}
+                className={`nav-section-link${activeGuestNavHref === href ? " nav-section-link--active" : ""}`}
+                href={href}
+                aria-current={activeGuestNavHref === href ? "true" : undefined}
+                onClick={(event) => handleGuestNavSectionClick(event, href)}
+              >
+                {label}
+              </a>
+            ))}
+          </div>
+        )}
         <div className="nav-actions">
           {transcript && (
             <button
@@ -4316,8 +4316,7 @@ export default function App() {
               <p className="guest-what-is-prism-text">
                 <span className="guest-what-is-prism-lead">Prism turns every scattered conversations into structured, searchable notes.</span>{" "}
                 <span className="guest-what-is-prism-body">
-                The secondd brain your AI deserves, designed for the multi AI life we live today.
-                </span>
+                All AI chats in one place. Designed for the multi AI life we live today.                </span>
               </p>
             </section>
             <section id="features" className="guest-features" aria-label="Features">
