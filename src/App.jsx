@@ -2294,6 +2294,9 @@ function HistoryPanel({
         aria-label="Resize history panel"
         onPointerDown={beginResize}
       />
+      <div className="history-panel-logo">
+        <PrismLogo />
+      </div>
       <div className="history-header">
         <div>
           <p className="history-eyebrow">History</p>
@@ -4152,59 +4155,7 @@ export default function App() {
         />
       )}
 
-      <nav className={`nav${!user ? " nav-guest" : ""}`}>
-        <div className="nav-start">
-          <div className="nav-logo">
-            <PrismLogo />
-          </div>
-        </div>
-        {!user && (
-          <div className="nav-sections" aria-label="Page sections">
-            {GUEST_NAV_SECTIONS.map(({ label, href }) => (
-              <a
-                key={href}
-                className={`nav-section-link${activeGuestNavHref === href ? " nav-section-link--active" : ""}`}
-                href={href}
-                aria-current={activeGuestNavHref === href ? "true" : undefined}
-                onClick={(event) => handleGuestNavSectionClick(event, href)}
-              >
-                {label}
-              </a>
-            ))}
-          </div>
-        )}
-        <div className="nav-actions">
-          {transcript && (
-            <button
-              className="btn-ghost"
-              onClick={openFullConversationModal}
-            >
-              View conversation
-            </button>
-          )}
-          {user ? (
-            <button className="btn-ghost" onClick={handleSignOut} style={{ fontSize: 12, opacity: 0.7 }}>
-              {profile?.username || user.email?.split("@")[0]} · Sign out
-            </button>
-          ) : (
-            <button className="nav-sign-in-btn" onClick={() => setAuthOpen(true)}>
-              Sign in
-            </button>
-          )}
-          {user && (
-            <button
-              className="nav-search-button"
-              onClick={openSearchModal}
-              aria-label="Search notes"
-              title="Search notes"
-            >
-              <SearchIcon />
-            </button>
-          )}
-        </div>
-      </nav>
-
-      <div className="app-body">
+      <div className={`app-body${user ? " app-body-authenticated" : ""}`}>
         {user && (
           <HistoryPanel
             user={user}
@@ -4224,6 +4175,60 @@ export default function App() {
             onActiveTabChange={handleHistoryActiveTabChange}
           />
         )}
+
+        <nav className={`nav${!user ? " nav-guest" : " nav-authenticated"}`}>
+          {!user && (
+            <div className="nav-start">
+              <div className="nav-logo">
+                <PrismLogo />
+              </div>
+            </div>
+          )}
+          {!user && (
+            <div className="nav-sections" aria-label="Page sections">
+              {GUEST_NAV_SECTIONS.map(({ label, href }) => (
+                <a
+                  key={href}
+                  className={`nav-section-link${activeGuestNavHref === href ? " nav-section-link--active" : ""}`}
+                  href={href}
+                  aria-current={activeGuestNavHref === href ? "true" : undefined}
+                  onClick={(event) => handleGuestNavSectionClick(event, href)}
+                >
+                  {label}
+                </a>
+              ))}
+            </div>
+          )}
+          <div className="nav-actions">
+            {transcript && (
+              <button
+                className="btn-ghost"
+                onClick={openFullConversationModal}
+              >
+                View conversation
+              </button>
+            )}
+            {user ? (
+              <button className="btn-ghost" onClick={handleSignOut} style={{ fontSize: 12, opacity: 0.7 }}>
+                {profile?.username || user.email?.split("@")[0]} · Sign out
+              </button>
+            ) : (
+              <button className="nav-sign-in-btn" onClick={() => setAuthOpen(true)}>
+                Sign in
+              </button>
+            )}
+            {user && (
+              <button
+                className="nav-search-button"
+                onClick={openSearchModal}
+                aria-label="Search notes"
+                title="Search notes"
+              >
+                <SearchIcon />
+              </button>
+            )}
+          </div>
+        </nav>
 
         <main className="container">
         {activeConversation && notes.length > 0 && (

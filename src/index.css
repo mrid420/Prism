@@ -1,8 +1,8 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/google-sans";
 
 :root {
-  --font-ui: "Inter Variable", Inter, sans-serif;
+  --font-ui: "Google Sans Variable", "Google Sans", sans-serif;
 
   /* Responsive layout tokens (overridden per breakpoint below) */
   --layout-gutter: 24px;
@@ -272,7 +272,7 @@ body.modal-open {
   margin: 0;
   max-width: var(--guest-what-is-prism-max-width);
   text-align: center;
-  font-family: Inter, "Inter Variable", sans-serif;
+  font-family: var(--font-ui);
   font-size: 29px;
   font-weight: 400;
   line-height: 1.45;
@@ -336,7 +336,7 @@ body.modal-open {
 .guest-features-card__text {
   margin: 0;
   max-width: 42ch;
-  font-family: Inter, "Inter Variable", sans-serif;
+  font-family: var(--font-ui);
   font-size: clamp(14px, 1.35vw, 18px);
   font-weight: 400;
   line-height: 1.45;
@@ -472,7 +472,7 @@ body.modal-open {
   top: clamp(16px, 2.5vw, 28px);
   left: clamp(16px, 2.5vw, 28px);
   margin: 0;
-  font-family: Inter, "Inter Variable", sans-serif;
+  font-family: var(--font-ui);
   font-size: clamp(15px, 1.5vw, 20px);
   font-weight: 500;
   line-height: 1.2;
@@ -484,7 +484,7 @@ body.modal-open {
   margin: var(--guest-pricing-tagline-gap-top) 0 0;
   padding-inline: max(var(--guest-frame-inset), var(--layout-gutter));
   text-align: center;
-  font-family: Inter, "Inter Variable", sans-serif;
+  font-family: var(--font-ui);
   font-size: 69px;
   font-weight: 400;
   line-height: 1.45;
@@ -553,7 +553,7 @@ body.modal-open {
 .guest-site-footer__text {
   margin: 0;
   text-align: right;
-  font-family: Inter, "Inter Variable", sans-serif;
+  font-family: var(--font-ui);
   font-size: 13px;
   font-weight: 400;
   line-height: 1.5;
@@ -766,25 +766,53 @@ body.modal-open {
 
 .app-body {
   display: flex;
-  align-items: flex-start;
-  min-height: calc(100vh - 77px);
+  flex-direction: column;
+  align-items: stretch;
   min-width: 0;
   width: 100%;
   max-width: 100%;
 }
 
+.app-body-authenticated {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  min-height: 100vh;
+}
+
+.app-body-authenticated > .history-panel {
+  grid-column: 1;
+  grid-row: 1 / -1;
+}
+
+.app-body-authenticated > .nav {
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+}
+
+.app-body-authenticated > .container {
+  grid-column: 2;
+  grid-row: 2;
+}
+
 .history-panel {
   position: sticky;
-  top: 77px;
+  top: 0;
   flex: 0 0 auto;
-  height: calc(100vh - 77px);
+  height: 100vh;
   box-sizing: border-box;
   overflow-y: auto;
-  padding: 24px 18px;
+  padding: 0 18px 24px;
   border-right: 1px solid rgba(255,255,255,0.06);
   background: rgba(255,255,255,0.015);
   scrollbar-width: thin;
   scrollbar-color: rgba(255,255,255,0.14) #0d0d0d;
+}
+
+.history-panel-logo {
+  padding: var(--nav-padding-y) 0 16px var(--layout-gutter);
 }
 
 .history-panel::-webkit-scrollbar {
@@ -807,9 +835,14 @@ body.modal-open {
 
 .history-panel-collapsed {
   overflow: hidden;
-  padding: 24px 10px;
+  padding: var(--nav-padding-y) 10px 24px;
   display: flex;
   justify-content: center;
+  align-items: flex-start;
+}
+
+.history-panel-collapsed .history-panel-logo {
+  display: none;
 }
 
 .history-panel-resize-handle {
@@ -1513,6 +1546,11 @@ body.history-panel-resizing {
   padding-right: max(var(--nav-padding-x), var(--guest-frame-inset));
 }
 
+.nav-authenticated {
+  justify-content: flex-end;
+  background: transparent;
+}
+
 .nav-guest {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -1658,7 +1696,7 @@ body.history-panel-resizing {
   border: none;
   border-radius: 8px;
   padding: 8px 16px;
-  font-family: Inter, "Inter Variable", sans-serif;
+  font-family: var(--font-ui);
   font-size: 12px;
   font-weight: 400;
   color: #fff;
@@ -1729,7 +1767,7 @@ body.history-panel-resizing {
   Guest headline — edit :root variables below.
   Line 1: "Turn endless AI chats into"
   Line 2: "organised knowledge" — animated VIBGYOR gradient (--hero-guest-line2-gradient-duration in :root).
-  font-weight: 100–900 (Inter Variable). Presets: --light 300 · --regular 400 · --medium 500 · --semibold 600 · --bold 700 · --extra-bold 800
+  font-weight: 400–700 (Google Sans Variable). Presets: --regular 400 · --medium 500 · --semibold 600 · --bold 700
   Or add preset classes on each <span> in App.jsx (e.g. hero-title-guest-line2--bold).
 */
 :root {
@@ -4888,6 +4926,11 @@ body.history-panel-resizing {
     flex-direction: column;
   }
 
+  .app-body-authenticated {
+    display: flex;
+    flex-direction: column;
+  }
+
   .history-panel {
     position: static;
     width: 100% !important;
@@ -5248,19 +5291,33 @@ body.history-panel-resizing {
     min-height: auto;
   }
 
+  .app-body-authenticated {
+    display: flex;
+    flex-direction: column;
+    min-height: auto;
+  }
+
   .history-panel {
     position: static;
     width: 100% !important;
     height: auto;
     flex-basis: auto !important;
-    padding: 16px 14px;
+    padding: 0 14px 16px;
     border-right: none;
     border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .history-panel-logo {
+    padding: 16px 0 12px var(--layout-gutter);
   }
 
   .history-panel-collapsed {
     min-height: 48px;
     padding: 10px 14px;
+  }
+
+  .history-panel-collapsed .history-panel-logo {
+    display: none;
   }
 
   .history-panel-resize-handle {
