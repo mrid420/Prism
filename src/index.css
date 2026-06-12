@@ -1,8 +1,8 @@
 @import "tailwindcss";
-@import "@fontsource-variable/google-sans";
+@import "@fontsource-variable/manrope";
 
 :root {
-  --font-ui: "Google Sans Variable", "Google Sans", sans-serif;
+  --font-ui: "Manrope Variable", Manrope, sans-serif;
 
   /* Responsive layout tokens (overridden per breakpoint below) */
   --layout-gutter: 24px;
@@ -1767,7 +1767,7 @@ body.history-panel-resizing {
   Guest headline — edit :root variables below.
   Line 1: "Turn endless AI chats into"
   Line 2: "organised knowledge" — animated VIBGYOR gradient (--hero-guest-line2-gradient-duration in :root).
-  font-weight: 400–700 (Google Sans Variable). Presets: --regular 400 · --medium 500 · --semibold 600 · --bold 700
+  font-weight: 400–700 (Manrope Variable). Presets: --regular 400 · --medium 500 · --semibold 600 · --bold 700
   Or add preset classes on each <span> in App.jsx (e.g. hero-title-guest-line2--bold).
 */
 :root {
@@ -1830,6 +1830,8 @@ body.history-panel-resizing {
 .hero-title-guest-line2 {
   font-size: var(--hero-guest-line2-font-size);
   font-weight: var(--hero-guest-line2-font-weight);
+  line-height: 1.25;
+  padding-bottom: 0.08em;
   background: linear-gradient(
     90deg,
     #8b6ad4,

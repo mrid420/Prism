@@ -49,7 +49,7 @@ function gatePage(errorMessage = '') {
         min-height: 100vh;
         display: grid;
         place-items: center;
-        font-family: "Google Sans Variable", "Google Sans", system-ui, sans-serif;
+        font-family: "Manrope Variable", Manrope, system-ui, sans-serif;
         background: #0b0d12;
         color: #f4f6fb;
       }
