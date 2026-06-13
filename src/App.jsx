@@ -1756,11 +1756,12 @@ function buildHistoryListEntries(conversations, sortMode) {
   return entries
 }
 
-const HISTORY_PANEL_DEFAULT_WIDTH = 280
-const HISTORY_PANEL_MIN_WIDTH = 200
-const HISTORY_PANEL_MAX_WIDTH = 520
+const HISTORY_PANEL_DEFAULT_WIDTH = 270
+const HISTORY_PANEL_MIN_WIDTH = 160
+const HISTORY_PANEL_MAX_WIDTH = 360
 const HISTORY_PANEL_COLLAPSED_WIDTH = 52
 const HISTORY_PANEL_WIDTH_KEY = "prism-history-panel-width"
+const HISTORY_PANEL_RESIZED_KEY = "prism-history-panel-user-resized"
 
 function clampHistoryPanelWidth(width) {
   return Math.min(HISTORY_PANEL_MAX_WIDTH, Math.max(HISTORY_PANEL_MIN_WIDTH, width))
@@ -1769,6 +1770,9 @@ function clampHistoryPanelWidth(width) {
 function readStoredHistoryPanelWidth() {
   if (typeof localStorage === "undefined") return HISTORY_PANEL_DEFAULT_WIDTH
 
+  const hasUserResized = localStorage.getItem(HISTORY_PANEL_RESIZED_KEY) === "1"
+  if (!hasUserResized) return HISTORY_PANEL_DEFAULT_WIDTH
+
   const saved = localStorage.getItem(HISTORY_PANEL_WIDTH_KEY)
   if (!saved) return HISTORY_PANEL_DEFAULT_WIDTH
 
@@ -1776,6 +1780,12 @@ function readStoredHistoryPanelWidth() {
   if (Number.isNaN(parsed)) return HISTORY_PANEL_DEFAULT_WIDTH
 
   return clampHistoryPanelWidth(parsed)
+}
+
+function persistHistoryPanelWidth(width) {
+  if (typeof localStorage === "undefined") return
+  localStorage.setItem(HISTORY_PANEL_WIDTH_KEY, String(width))
+  localStorage.setItem(HISTORY_PANEL_RESIZED_KEY, "1")
 }
 
 function HistoryStarButton({ starred, onToggle }) {
@@ -2067,8 +2077,12 @@ function HistoryPanel({
   const [clustersError, setClustersError] = useState("")
   const [expandedClusterIds, setExpandedClusterIds] = useState(() => new Set())
   const [clustersLoaded, setClustersLoaded] = useState(false)
+  const panelRef = useRef(null)
+  const panelWidthRef = useRef(panelWidth)
   const resizeStartRef = useRef({ x: 0, width: HISTORY_PANEL_DEFAULT_WIDTH })
   const clustersRequestRef = useRef(0)
+
+  panelWidthRef.current = panelWidth
 
   const historyEntries = useMemo(
     () => buildHistoryListEntries(conversations, sortMode),
@@ -2087,12 +2101,16 @@ function HistoryPanel({
 
   const panelStyle = collapsed
     ? { width: HISTORY_PANEL_COLLAPSED_WIDTH, flexBasis: HISTORY_PANEL_COLLAPSED_WIDTH }
-    : { width: panelWidth, flexBasis: panelWidth }
+    : { width: panelWidth, flexBasis: panelWidth, maxWidth: panelWidth }
 
   useEffect(() => {
-    if (typeof localStorage === "undefined") return
-    localStorage.setItem(HISTORY_PANEL_WIDTH_KEY, String(panelWidth))
-  }, [panelWidth])
+    const shell = panelRef.current?.closest(".app-body-authenticated")
+    if (!shell) return undefined
+
+    const width = collapsed ? HISTORY_PANEL_COLLAPSED_WIDTH : panelWidth
+    shell.style.setProperty("--history-panel-width", `${width}px`)
+    return () => shell.style.removeProperty("--history-panel-width")
+  }, [panelWidth, collapsed])
 
   useEffect(() => {
     try {
@@ -2110,6 +2128,7 @@ function HistoryPanel({
 
     function handlePointerUp() {
       setIsResizing(false)
+      persistHistoryPanelWidth(panelWidthRef.current)
     }
 
     document.addEventListener("pointermove", handlePointerMove)
@@ -2264,14 +2283,9 @@ function HistoryPanel({
     if (willExpand) recordClusterView(clusterId)
   }
 
-  const panelTitle = activeTab === "clusters" ? "Topic clusters" : "Your chats"
-  const panelSubtext = activeTab === "clusters"
-    ? `${clusters?.length ?? 0} cluster${clusters?.length === 1 ? "" : "s"} · ${totalNotes} note${totalNotes === 1 ? "" : "s"}`
-    : `${conversations.length} saved chat${conversations.length !== 1 ? "s" : ""}`
-
   if (collapsed) {
     return (
-      <aside className="history-panel history-panel-collapsed" style={panelStyle}>
+      <aside ref={panelRef} className="history-panel history-panel-collapsed" style={panelStyle}>
         <button
           className="history-arrow-button"
           onClick={onToggleCollapsed}
@@ -2286,7 +2300,7 @@ function HistoryPanel({
   }
 
   return (
-    <aside className={`history-panel ${isResizing ? "history-panel-resizing" : ""}`} style={panelStyle}>
+    <aside ref={panelRef} className={`history-panel ${isResizing ? "history-panel-resizing" : ""}`} style={panelStyle}>
       <div
         className="history-panel-resize-handle"
         role="separator"
@@ -2294,20 +2308,11 @@ function HistoryPanel({
         aria-label="Resize history panel"
         onPointerDown={beginResize}
       />
-      <div className="history-panel-logo">
-        <PrismLogo />
-      </div>
-      <div className="history-header">
-        <div>
-          <p className="history-eyebrow">History</p>
-          <h2 className="history-title">{panelTitle}</h2>
+      <div className="history-panel-top">
+        <div className="history-panel-logo">
+          <PrismLogo />
         </div>
         <div className="history-header-actions">
-          {user && activeTab === "chats" && (
-            <button className="btn-card" onClick={onNewChat}>
-              New
-            </button>
-          )}
           {user && activeTab === "clusters" && (
             <HistoryRefreshButton
               loading={clustersRefreshing}
@@ -2328,13 +2333,11 @@ function HistoryPanel({
 
       {user ? (
         <>
-          <div className="history-user">
-            <span className="history-avatar">{(profile?.username || user.email || "?").slice(0, 1).toUpperCase()}</span>
-            <div>
-              <p className="history-username">{profile?.username || user.email?.split("@")[0]}</p>
-              <p className="history-subtext">{panelSubtext}</p>
-            </div>
-          </div>
+          {activeTab === "chats" && (
+            <button className="history-new-button" type="button" onClick={onNewChat}>
+              New +
+            </button>
+          )}
 
           <div className="history-tabs" role="tablist" aria-label="History views">
             <button
