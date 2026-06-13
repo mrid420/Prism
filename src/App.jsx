@@ -47,6 +47,7 @@ import {
   toggleConversationStar,
   markConversationViewed,
   updateConversationTitle,
+  updateConversationLabelColor,
 } from "./lib/supabase"
 import { MessageMarkdown } from "./lib/messageMarkdown"
 import {
@@ -65,6 +66,29 @@ const TOPIC_COLORS = [
   { name: "Orange", colorClass: "color-orange", dot: "#d08048" },
   { name: "Red",    colorClass: "color-red",    dot: "#d45a5a" },
 ]
+
+const CHAT_LABEL_COLORS = [
+  { id: "red", name: "Red", dot: "#d45a5a", bg: "rgba(212, 90, 90, 0.1)", bgHover: "rgba(212, 90, 90, 0.16)", border: "rgba(212, 90, 90, 0.28)" },
+  { id: "orange", name: "Orange", dot: "#d08048", bg: "rgba(208, 128, 72, 0.1)", bgHover: "rgba(208, 128, 72, 0.16)", border: "rgba(208, 128, 72, 0.28)" },
+  { id: "yellow", name: "Yellow", dot: "#c4a840", bg: "rgba(196, 168, 64, 0.1)", bgHover: "rgba(196, 168, 64, 0.16)", border: "rgba(196, 168, 64, 0.28)" },
+  { id: "green", name: "Green", dot: "#4a9c5a", bg: "rgba(74, 156, 90, 0.1)", bgHover: "rgba(74, 156, 90, 0.16)", border: "rgba(74, 156, 90, 0.28)" },
+  { id: "blue", name: "Blue", dot: "#4a7fd4", bg: "rgba(74, 127, 212, 0.1)", bgHover: "rgba(74, 127, 212, 0.16)", border: "rgba(74, 127, 212, 0.28)" },
+  { id: "indigo", name: "Indigo", dot: "#6b6fd8", bg: "rgba(107, 111, 216, 0.1)", bgHover: "rgba(107, 111, 216, 0.16)", border: "rgba(107, 111, 216, 0.28)" },
+  { id: "violet", name: "Violet", dot: "#8b6ad4", bg: "rgba(139, 106, 212, 0.1)", bgHover: "rgba(139, 106, 212, 0.16)", border: "rgba(139, 106, 212, 0.28)" },
+]
+
+const CHAT_LABEL_NONE_OPTION = { id: "none", name: "None" }
+
+const CHAT_LABEL_OPTIONS = [...CHAT_LABEL_COLORS, CHAT_LABEL_NONE_OPTION]
+
+function conversationHasLabel(labelColorId) {
+  return Boolean(labelColorId && labelColorId !== "none" && labelColorId !== "neutral")
+}
+
+function getChatLabelColor(labelColorId) {
+  if (!conversationHasLabel(labelColorId)) return null
+  return CHAT_LABEL_COLORS.find(color => color.id === labelColorId) ?? null
+}
 
 function PrismLogo() {
   function scrollToHome(event) {
@@ -1663,51 +1687,137 @@ const HISTORY_SORT_OPTIONS = [
   { id: "oldest", label: "Oldest first" },
   { id: "recently-viewed", label: "Most recently viewed" },
   { id: "most-topics", label: "Most topics" },
-  { id: "starred", label: "Starred first" },
   { id: "platform", label: "By platform" },
+  { id: "color", label: "By colour" },
 ]
 
 const PLATFORM_LABELS = {
   claude: "Claude",
   chatgpt: "ChatGPT",
-  upload: "Uploaded files",
-  paste: "Pasted chats",
-  other: "Other",
+  grok: "Grok",
+  perplexity: "Perplexity",
+  kimi: "Kimi",
+  gemini: "Gemini",
+  meta: "Meta AI",
+  deepseek: "DeepSeek",
+  other: "Others",
 }
 
-const PLATFORM_ORDER = ["claude", "chatgpt", "upload", "paste", "other"]
+const PLATFORM_ORDER = [
+  "claude",
+  "chatgpt",
+  "grok",
+  "perplexity",
+  "kimi",
+  "gemini",
+  "meta",
+  "deepseek",
+  "other",
+]
 
-function getConversationPlatform(conversation) {
-  const sourceUrl = conversation.source_url || ""
+function platformFromSpeakerLabel(label) {
+  const normalized = String(label || "").trim()
+  if (/^claude$/i.test(normalized)) return "claude"
+  if (/^chatgpt$/i.test(normalized)) return "chatgpt"
+  if (/^gemini$/i.test(normalized)) return "gemini"
+  if (/^meta ai$/i.test(normalized)) return "meta"
+  if (/^perplexity$/i.test(normalized)) return "perplexity"
+  if (/^grok$/i.test(normalized)) return "grok"
+  if (/^deepseek$/i.test(normalized)) return "deepseek"
+  if (/^kimi(?: ai)?$/i.test(normalized)) return "kimi"
+  return null
+}
 
-  if (sourceUrl.trim().startsWith("[")) {
-    try {
-      const parsed = JSON.parse(sourceUrl)
-      if (Array.isArray(parsed)) {
-        for (const item of parsed) {
-          if (typeof item === "string") {
-            const platform = platformFromUrl(item)
-            if (platform) return platform
-          }
-          if (item?.type === "link" && item.url) {
-            const platform = platformFromUrl(item.url)
-            if (platform) return platform
-          }
-        }
-      }
-    } catch { /* ignore */ }
+function platformFromTranscriptText(text) {
+  const sample = String(text || "").trim().slice(0, 4000)
+  if (!sample) return null
+
+  if (/Claude responded:/m.test(sample)) return "claude"
+
+  const normalized = normalizeConversationSpeakerBoundaries(sample)
+  const speakerMatches = normalized.matchAll(
+    new RegExp(`(?:^|\\n)(${CONVERSATION_SPEAKER_PATTERN})\\s*:`, "gm")
+  )
+  for (const match of speakerMatches) {
+    const platform = platformFromSpeakerLabel(match[1])
+    if (platform) return platform
   }
 
-  const directPlatform = platformFromUrl(sourceUrl)
-  if (directPlatform) return directPlatform
+  const urls = sample.match(/https?:\/\/[^\s<>"')\]]+/gi) || []
+  for (const url of urls) {
+    const platform = platformFromUrl(url)
+    if (platform) return platform
+  }
 
-  if (conversation.source_type === "file") return "upload"
-  if (conversation.source_type === "paste") return "paste"
-  return "other"
+  return null
+}
+
+function collectConversationPlatforms(conversation) {
+  const platforms = []
+  const seen = new Set()
+
+  function addPlatform(platform) {
+    if (!platform || platform === "other" || seen.has(platform)) return
+    seen.add(platform)
+    platforms.push(platform)
+  }
+
+  const attachments = parseConversationSourceAttachments(conversation.source_url, {
+    sourceType: conversation.source_type,
+  })
+
+  for (const attachment of attachments) {
+    if (attachment.type === "link" && attachment.url) {
+      addPlatform(platformFromUrl(attachment.url))
+    }
+    if (attachment.type === "link" && attachment.transcript) {
+      addPlatform(platformFromTranscriptText(attachment.transcript))
+    }
+    if (attachment.type === "text" && attachment.text) {
+      addPlatform(platformFromTranscriptText(attachment.text))
+    }
+    if (attachment.type === "file" && attachment.transcript) {
+      addPlatform(platformFromTranscriptText(attachment.transcript))
+    }
+  }
+
+  if (conversation.transcript) {
+    addPlatform(platformFromTranscriptText(conversation.transcript))
+  }
+
+  return platforms
+}
+
+function getConversationPlatform(conversation) {
+  const platforms = collectConversationPlatforms(conversation)
+  if (platforms.length === 0) return "other"
+
+  return platforms.sort((a, b) => {
+    const aIndex = PLATFORM_ORDER.indexOf(a)
+    const bIndex = PLATFORM_ORDER.indexOf(b)
+    const safeA = aIndex === -1 ? PLATFORM_ORDER.length - 1 : aIndex
+    const safeB = bIndex === -1 ? PLATFORM_ORDER.length - 1 : bIndex
+    return safeA - safeB
+  })[0]
+}
+
+function matchesColorSortFilter(labelColor, targetColor) {
+  if (targetColor === "none") return !conversationHasLabel(labelColor)
+  return labelColor === targetColor
 }
 
 function sortConversations(conversations, sortMode) {
   const items = [...conversations]
+
+  if (typeof sortMode === "string" && sortMode.startsWith("color:")) {
+    const targetColor = sortMode.slice(6)
+    return items.sort((a, b) => {
+      const aMatches = matchesColorSortFilter(a.label_color, targetColor)
+      const bMatches = matchesColorSortFilter(b.label_color, targetColor)
+      if (aMatches !== bMatches) return aMatches ? -1 : 1
+      return new Date(b.created_at) - new Date(a.created_at)
+    })
+  }
 
   switch (sortMode) {
     case "oldest":
@@ -1723,11 +1833,6 @@ function sortConversations(conversations, sortMode) {
       return items.sort((a, b) => {
         const diff = (b.topic_count ?? 0) - (a.topic_count ?? 0)
         if (diff !== 0) return diff
-        return new Date(b.created_at) - new Date(a.created_at)
-      })
-    case "starred":
-      return items.sort((a, b) => {
-        if (Boolean(a.starred) !== Boolean(b.starred)) return a.starred ? -1 : 1
         return new Date(b.created_at) - new Date(a.created_at)
       })
     case "platform":
@@ -1750,15 +1855,26 @@ function buildHistoryListEntries(conversations, sortMode) {
   }
 
   const entries = []
-  let currentPlatform = null
+  const grouped = new Map()
 
   for (const conversation of sorted) {
     const platform = getConversationPlatform(conversation)
-    if (platform !== currentPlatform) {
-      currentPlatform = platform
-      entries.push({ type: "divider", platform, label: PLATFORM_LABELS[platform] || "Other" })
+    if (!grouped.has(platform)) grouped.set(platform, [])
+    grouped.get(platform).push(conversation)
+  }
+
+  for (const platform of PLATFORM_ORDER) {
+    const platformConversations = grouped.get(platform)
+    if (!platformConversations?.length) continue
+
+    entries.push({
+      type: "divider",
+      platform,
+      label: PLATFORM_LABELS[platform] || "Others",
+    })
+    for (const conversation of platformConversations) {
+      entries.push({ type: "item", conversation })
     }
-    entries.push({ type: "item", conversation })
   }
 
   return entries
@@ -1959,7 +2075,13 @@ const HISTORY_ITEM_MENU_OPTIONS = [
 
 function HistoryItemMenu({ conversation, onStar, onExport, onRename, onLabel, onDelete }) {
   const [open, setOpen] = useState(false)
+  const [labelSubmenuOpen, setLabelSubmenuOpen] = useState(false)
   const containerRef = useRef(null)
+
+  useEffect(() => {
+    if (open) return
+    setLabelSubmenuOpen(false)
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -1974,11 +2096,17 @@ function HistoryItemMenu({ conversation, onStar, onExport, onRename, onLabel, on
 
   function handleSelect(action) {
     setOpen(false)
+    setLabelSubmenuOpen(false)
     if (action === "star") onStar(conversation)
     else if (action === "export") onExport(conversation)
     else if (action === "rename") onRename(conversation)
-    else if (action === "label") onLabel(conversation)
     else if (action === "delete") onDelete(conversation)
+  }
+
+  function handleLabelSelect(colorId) {
+    setOpen(false)
+    setLabelSubmenuOpen(false)
+    onLabel(conversation, colorId)
   }
 
   return (
@@ -2003,45 +2131,111 @@ function HistoryItemMenu({ conversation, onStar, onExport, onRename, onLabel, on
       </button>
 
       {open && (
-        <div className="history-item-menu-dropdown" role="menu" aria-label="Chat options">
-          {HISTORY_ITEM_MENU_OPTIONS.map(option => {
-            const label = option.id === "star"
-              ? (conversation.starred ? "Unstar" : "Star")
-              : option.label
-
-            return (
+        <div
+          className="history-item-menu-dropdown"
+          role="menu"
+          aria-label={labelSubmenuOpen ? "Label colors" : "Chat options"}
+        >
+          {labelSubmenuOpen ? (
+            <>
               <button
-                key={option.id}
                 type="button"
-                role="menuitem"
-                className={`history-item-menu-option${
-                  option.id === "delete" ? " history-item-menu-option-delete" : ""
-                }${option.id === "star" && conversation.starred ? " history-item-menu-option-active" : ""}`}
+                className="history-item-menu-back"
                 onClick={(event) => {
                   event.stopPropagation()
-                  handleSelect(option.id)
+                  setLabelSubmenuOpen(false)
                 }}
               >
-                <img
-                  className="history-item-menu-option-icon"
-                  src={option.icon}
-                  alt=""
-                  aria-hidden="true"
-                />
-                <span className="history-item-menu-option-label">{label}</span>
+                <span className="history-item-menu-back-chevron" aria-hidden>‹</span>
+                <span className="history-item-menu-back-label">Back</span>
               </button>
-            )
-          })}
+
+              {CHAT_LABEL_OPTIONS.map(option => {
+                const isActive = option.id === "none"
+                  ? !conversationHasLabel(conversation.label_color)
+                  : conversation.label_color === option.id
+
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="menuitem"
+                    className={`history-item-menu-option history-item-menu-label-option${
+                      isActive ? " history-item-menu-option-active" : ""
+                    }`}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      handleLabelSelect(option.id)
+                    }}
+                  >
+                    {option.id === "none" ? (
+                      <span
+                        className="history-item-menu-label-dot history-item-menu-label-dot-none"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <span
+                        className="history-item-menu-label-dot"
+                        style={{ background: option.dot }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="history-item-menu-option-label">{option.name}</span>
+                  </button>
+                )
+              })}
+            </>
+          ) : (
+            HISTORY_ITEM_MENU_OPTIONS.map(option => {
+              const label = option.id === "star"
+                ? (conversation.starred ? "Unstar" : "Star")
+                : option.label
+
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="menuitem"
+                  className={`history-item-menu-option${
+                    option.id === "delete" ? " history-item-menu-option-delete" : ""
+                  }${option.id === "star" && conversation.starred ? " history-item-menu-option-active" : ""}${
+                    option.id === "label" && conversationHasLabel(conversation.label_color) ? " history-item-menu-option-active" : ""
+                  }`}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    if (option.id === "label") {
+                      setLabelSubmenuOpen(true)
+                      return
+                    }
+                    handleSelect(option.id)
+                  }}
+                >
+                  <img
+                    className="history-item-menu-option-icon"
+                    src={option.icon}
+                    alt=""
+                    aria-hidden="true"
+                  />
+                  <span className="history-item-menu-option-label">{label}</span>
+                </button>
+              )
+            })
+          )}
         </div>
       )}
     </div>
   )
 }
 
-function HistorySortMenu({ options, value, onChange, ariaLabel = "Sort options" }) {
+function HistorySortMenu({ options, value, onChange, ariaLabel = "Sort options", colorOptions = null }) {
   const [open, setOpen] = useState(false)
+  const [colorViewOpen, setColorViewOpen] = useState(false)
   const containerRef = useRef(null)
-  const activeOption = options.find(option => option.id === value)
+
+  useEffect(() => {
+    if (open) return
+    setColorViewOpen(false)
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -2054,10 +2248,32 @@ function HistorySortMenu({ options, value, onChange, ariaLabel = "Sort options" 
     return () => document.removeEventListener("mousedown", handleClick)
   }, [open])
 
+  function resolveSortLabel() {
+    if (typeof value === "string" && value.startsWith("color:")) {
+      const colorId = value.slice(6)
+      const colorOption = colorOptions?.find(option => option.id === colorId)
+      return colorOption ? `By colour: ${colorOption.name}` : "By colour"
+    }
+    return options.find(option => option.id === value)?.label ?? ariaLabel
+  }
+
   function handleSelect(optionId) {
+    if (optionId === "color" && colorOptions) {
+      setColorViewOpen(true)
+      return
+    }
     setOpen(false)
+    setColorViewOpen(false)
     onChange(optionId)
   }
+
+  function handleColorSelect(colorId) {
+    setOpen(false)
+    setColorViewOpen(false)
+    onChange(`color:${colorId}`)
+  }
+
+  const activeSortLabel = resolveSortLabel()
 
   return (
     <div className="history-sort-menu" ref={containerRef}>
@@ -2068,25 +2284,79 @@ function HistorySortMenu({ options, value, onChange, ariaLabel = "Sort options" 
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={ariaLabel}
-        title={activeOption ? `Sort: ${activeOption.label}` : ariaLabel}
+        title={activeSortLabel ? `Sort: ${activeSortLabel}` : ariaLabel}
       >
         <SortIcon />
       </button>
 
       {open && (
-        <div className="history-sort-dropdown" role="menu" aria-label={ariaLabel}>
-          {options.map(option => (
-            <button
-              key={option.id}
-              type="button"
-              role="menuitemradio"
-              aria-checked={option.id === value}
-              className={`history-sort-option${option.id === value ? " history-sort-option-active" : ""}`}
-              onClick={() => handleSelect(option.id)}
-            >
-              {option.label}
-            </button>
-          ))}
+        <div
+          className="history-sort-dropdown"
+          role="menu"
+          aria-label={colorViewOpen ? "Sort by colour" : ariaLabel}
+        >
+          {colorViewOpen && colorOptions ? (
+            <>
+              <button
+                type="button"
+                className="history-item-menu-back"
+                onClick={() => setColorViewOpen(false)}
+              >
+                <span className="history-item-menu-back-chevron" aria-hidden>‹</span>
+                <span className="history-item-menu-back-label">Back</span>
+              </button>
+
+              {colorOptions.map(option => {
+                const isActive = value === `color:${option.id}`
+
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={isActive}
+                    className={`history-sort-option history-sort-color-option${
+                      isActive ? " history-sort-option-active" : ""
+                    }`}
+                    onClick={() => handleColorSelect(option.id)}
+                  >
+                    {option.id === "none" ? (
+                      <span
+                        className="history-item-menu-label-dot history-item-menu-label-dot-none"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <span
+                        className="history-item-menu-label-dot"
+                        style={{ background: option.dot }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{option.name}</span>
+                  </button>
+                )
+              })}
+            </>
+          ) : (
+            options.map(option => {
+              const isActive = option.id === "color"
+                ? typeof value === "string" && value.startsWith("color:")
+                : option.id === value
+
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={isActive}
+                  className={`history-sort-option${isActive ? " history-sort-option-active" : ""}`}
+                  onClick={() => handleSelect(option.id)}
+                >
+                  {option.label}
+                </button>
+              )
+            })
+          )}
         </div>
       )}
     </div>
@@ -2230,29 +2500,109 @@ function HistoryConversationRow({
   onSelectConversation,
   onStar,
   onExport,
-  onRename,
+  onRenameConversation,
   onLabel,
   onDelete,
 }) {
+  const [isRenaming, setIsRenaming] = useState(false)
+  const [draftTitle, setDraftTitle] = useState("")
+  const inputRef = useRef(null)
+  const skipBlurCommitRef = useRef(false)
+
+  useEffect(() => {
+    if (!isRenaming) return
+    const input = inputRef.current
+    if (!input) return
+    input.focus()
+    input.select()
+  }, [isRenaming])
+
+  function startRename() {
+    setDraftTitle(conversation.title)
+    setIsRenaming(true)
+  }
+
+  function cancelRename() {
+    skipBlurCommitRef.current = true
+    setIsRenaming(false)
+    setDraftTitle("")
+  }
+
+  async function commitRename() {
+    if (skipBlurCommitRef.current) {
+      skipBlurCommitRef.current = false
+      return
+    }
+
+    const trimmed = draftTitle.trim()
+    setIsRenaming(false)
+    setDraftTitle("")
+
+    if (!trimmed || trimmed === conversation.title) return
+
+    await onRenameConversation(conversation, trimmed)
+  }
+
+  const labelColor = getChatLabelColor(conversation.label_color)
+  const labelStyle = labelColor
+    ? {
+        "--history-item-label-bg": labelColor.bg,
+        "--history-item-label-bg-hover": labelColor.bgHover,
+        "--history-item-label-border": labelColor.border,
+      }
+    : undefined
+
+  function handleTitleKeyDown(event) {
+    event.stopPropagation()
+    if (event.key === "Enter") {
+      event.preventDefault()
+      void commitRename()
+    } else if (event.key === "Escape") {
+      event.preventDefault()
+      cancelRename()
+    }
+  }
+
   return (
     <div
-      className={`history-item ${conversation.id === activeId ? "history-item-active" : ""}`}
-      onClick={() => onSelectConversation(conversation.id)}
+      className={`history-item ${conversation.id === activeId ? "history-item-active" : ""}${
+        isRenaming ? " history-item-renaming" : ""
+      }${labelColor ? " history-item-labeled" : ""}`}
+      style={labelStyle}
+      onClick={() => {
+        if (!isRenaming) onSelectConversation(conversation.id)
+      }}
       onKeyDown={(event) => {
+        if (isRenaming) return
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault()
           onSelectConversation(conversation.id)
         }
       }}
       role="button"
-      tabIndex={0}
+      tabIndex={isRenaming ? -1 : 0}
     >
-      <span className="history-item-title">{conversation.title}</span>
+      {isRenaming ? (
+        <input
+          ref={inputRef}
+          type="text"
+          className="history-item-title-input"
+          value={draftTitle}
+          onChange={(event) => setDraftTitle(event.target.value)}
+          onKeyDown={handleTitleKeyDown}
+          onBlur={() => { void commitRename() }}
+          onClick={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+          aria-label="Rename chat"
+        />
+      ) : (
+        <span className="history-item-title">{conversation.title}</span>
+      )}
       <HistoryItemMenu
         conversation={conversation}
         onStar={onStar}
         onExport={onExport}
-        onRename={onRename}
+        onRename={startRename}
         onLabel={onLabel}
         onDelete={onDelete}
       />
@@ -2638,7 +2988,7 @@ function HistoryPanel({
                         onSelectConversation={onSelectConversation}
                         onStar={onToggleStar}
                         onExport={onExportConversation}
-                        onRename={onRenameConversation}
+                        onRenameConversation={onRenameConversation}
                         onLabel={onLabelConversation}
                         onDelete={onDeleteConversation}
                       />
@@ -2660,6 +3010,7 @@ function HistoryPanel({
                 value={activeTab === "chats" ? sortMode : clusterSortMode}
                 onChange={activeTab === "chats" ? setSortMode : setClusterSortMode}
                 ariaLabel={activeTab === "chats" ? "Sort chats" : "Sort clusters"}
+                colorOptions={activeTab === "chats" ? CHAT_LABEL_OPTIONS : null}
               />
             </div>
           </div>
@@ -2691,7 +3042,7 @@ function HistoryPanel({
                       onSelectConversation={onSelectConversation}
                       onStar={onToggleStar}
                       onExport={onExportConversation}
-                      onRename={onRenameConversation}
+                      onRenameConversation={onRenameConversation}
                       onLabel={onLabelConversation}
                       onDelete={onDeleteConversation}
                     />
@@ -4130,11 +4481,8 @@ export default function App() {
     }
   }
 
-  async function handleRenameConversation(conversation) {
-    const nextTitle = window.prompt("Rename chat", conversation.title)
-    if (nextTitle === null) return
-
-    const trimmed = nextTitle.trim()
+  async function handleRenameConversation(conversation, nextTitle) {
+    const trimmed = String(nextTitle || "").trim()
     if (!trimmed || trimmed === conversation.title) return
 
     setHistoryError("")
@@ -4149,14 +4497,22 @@ export default function App() {
     }
   }
 
-  function handleLabelConversation(conversation) {
-    const label = window.prompt(`Add a label for "${conversation.title}"`, "")
-    if (label === null) return
+  async function handleLabelConversation(conversation, colorId) {
+    const isValidOption = colorId === "none" || CHAT_LABEL_COLORS.some(color => color.id === colorId)
+    if (!isValidOption) return
 
-    const trimmed = label.trim()
-    if (!trimmed) return
+    const storedColor = colorId === "none" ? null : colorId
 
-    setHistoryError(`Label "${trimmed}" saved locally. Synced labels are coming soon.`)
+    setHistoryError("")
+    try {
+      await updateConversationLabelColor(conversation.id, storedColor)
+      conversationCacheRef.current.delete(conversation.id)
+      setConversations(prev => prev.map(item =>
+        item.id === conversation.id ? { ...item, label_color: storedColor } : item
+      ))
+    } catch (error) {
+      setHistoryError(error.message)
+    }
   }
 
   async function handleDeleteConversation(conversation) {

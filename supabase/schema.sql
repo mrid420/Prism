@@ -18,6 +18,7 @@ create table if not exists public.conversations (
   transcript text not null,
   starred boolean not null default false,
   last_viewed_at timestamptz,
+  label_color text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -27,6 +28,9 @@ alter table if exists public.conversations
 
 alter table if exists public.conversations
   add column if not exists last_viewed_at timestamptz;
+
+alter table if exists public.conversations
+  add column if not exists label_color text;
 
 create table if not exists public.topic_cards (
   id uuid primary key default gen_random_uuid(),

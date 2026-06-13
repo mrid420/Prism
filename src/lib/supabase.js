@@ -309,6 +309,9 @@ function isMissingClusterSnapshotsTableError(error) {
 }
 
 function normalizeConversationRow(row) {
+  const labelColor = row.label_color ?? null
+  const normalizedLabelColor = labelColor === "none" || labelColor === "neutral" ? null : labelColor
+
   return {
     id: row.id,
     title: row.title,
@@ -318,6 +321,8 @@ function normalizeConversationRow(row) {
     updated_at: row.updated_at,
     starred: row.starred ?? false,
     last_viewed_at: row.last_viewed_at ?? null,
+    label_color: normalizedLabelColor,
+    transcript: row.transcript ?? "",
     topic_count: row.topic_count ?? row.topic_cards?.[0]?.count ?? 0,
   }
 }
@@ -354,10 +359,12 @@ export async function loadConversations() {
       title,
       source_type,
       source_url,
+      transcript,
       created_at,
       updated_at,
       starred,
       last_viewed_at,
+      label_color,
       topic_cards (count)
     `)
     .order("created_at", { ascending: false })
@@ -366,19 +373,33 @@ export async function loadConversations() {
     return (data ?? []).map(normalizeConversationRow)
   }
 
-  if (isMissingColumnError(error, "starred") || isMissingColumnError(error, "last_viewed_at")) {
+  if (isMissingColumnError(error, "starred") || isMissingColumnError(error, "last_viewed_at") || isMissingColumnError(error, "label_color")) {
     const { data: basicData, error: basicError } = await supabase
       .from("conversations")
-      .select("id, title, source_type, source_url, created_at, updated_at")
+      .select("id, title, source_type, source_url, created_at, updated_at, starred, last_viewed_at")
       .order("created_at", { ascending: false })
 
-    if (basicError) throw basicError
+    if (basicError) {
+      const { data: legacyData, error: legacyError } = await supabase
+        .from("conversations")
+        .select("id, title, source_type, source_url, created_at, updated_at")
+        .order("created_at", { ascending: false })
+
+      if (legacyError) throw legacyError
+
+      const withCounts = await attachTopicCounts(legacyData ?? [])
+      return withCounts.map(row => normalizeConversationRow({
+        ...row,
+        starred: false,
+        last_viewed_at: null,
+        label_color: null,
+      }))
+    }
 
     const withCounts = await attachTopicCounts(basicData ?? [])
     return withCounts.map(row => normalizeConversationRow({
       ...row,
-      starred: false,
-      last_viewed_at: null,
+      label_color: isMissingColumnError(error, "label_color") ? null : (row.label_color ?? null),
     }))
   }
 
@@ -461,6 +482,31 @@ export async function updateConversationTitle(id, title) {
     .single()
 
   if (error) throw error
+  return data
+}
+
+export async function updateConversationLabelColor(id, labelColor) {
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const storedColor = labelColor == null || labelColor === "none" || labelColor === "neutral"
+    ? null
+    : labelColor
+
+  const { data, error } = await supabase
+    .from("conversations")
+    .update({ label_color: storedColor })
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select("id, label_color")
+    .single()
+
+  if (error) {
+    if (isMissingColumnError(error, "label_color")) {
+      throw new Error("Labels require a database update. Run supabase/migration-chat-labels.sql in the Supabase SQL editor.")
+    }
+    throw error
+  }
   return data
 }
 
