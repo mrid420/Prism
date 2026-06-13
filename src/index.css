@@ -806,13 +806,48 @@ body.modal-open {
   min-width: 0;
   height: 100vh;
   box-sizing: border-box;
-  overflow-x: hidden;
-  overflow-y: auto;
-  padding: 0 18px 24px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0 18px 0;
   border-right: 1px solid rgba(255,255,255,0.06);
   background: rgba(255,255,255,0.015);
+}
+
+.history-panel-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-bottom: 0;
   scrollbar-width: thin;
   scrollbar-color: rgba(255,255,255,0.14) #0d0d0d;
+}
+
+.history-panel-main-above-deleted {
+  padding-bottom: var(--history-panel-fade-size, 40px);
+}
+
+.history-panel-fixed {
+  flex-shrink: 0;
+}
+
+.history-panel-main::-webkit-scrollbar {
+  width: 6px;
+}
+
+.history-panel-main::-webkit-scrollbar-track {
+  background: #0d0d0d;
+}
+
+.history-panel-main::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.12);
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.04);
+}
+
+.history-panel-main::-webkit-scrollbar-thumb:hover {
+  background: rgba(255,255,255,0.2);
 }
 
 .history-panel-top {
@@ -1002,17 +1037,86 @@ body.history-panel-resizing {
   justify-content: flex-start;
 }
 
+.history-list-toolbar-pinned {
+  flex-shrink: 0;
+  padding-bottom: 4px;
+}
+
+.history-list-toolbar-pinned-collapsed {
+  padding-bottom: 0;
+}
+
+.history-list-toolbar-pinned-spaced {
+  padding-top: 13px;
+}
+
 .history-starred-section {
   display: flex;
   flex-direction: column;
   gap: 13px;
 }
 
+.history-starred-section-pinned {
+  flex-shrink: 0;
+  padding-top: 13px;
+  padding-bottom: 13px;
+}
+
+.history-starred-section-pinned .history-starred-list {
+  max-height: min(240px, 35vh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.14) #0d0d0d;
+}
+
+.history-starred-section-pinned .history-starred-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.history-starred-section-pinned .history-starred-list::-webkit-scrollbar-track {
+  background: #0d0d0d;
+}
+
+.history-starred-section-pinned .history-starred-list::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.12);
+  border-radius: 999px;
+}
+
 .history-deleted-section {
   display: flex;
   flex-direction: column;
   gap: 13px;
-  margin-top: 13px;
+}
+
+.history-deleted-section-pinned {
+  flex-shrink: 0;
+  padding-top: 13px;
+  padding-bottom: 24px;
+}
+
+.history-deleted-section-inline {
+  flex-shrink: 0;
+  padding-top: 13px;
+}
+
+.history-deleted-section-pinned .history-deleted-list {
+  max-height: min(240px, 35vh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.14) #0d0d0d;
+}
+
+.history-deleted-section-pinned .history-deleted-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.history-deleted-section-pinned .history-deleted-list::-webkit-scrollbar-track {
+  background: #0d0d0d;
+}
+
+.history-deleted-section-pinned .history-deleted-list::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.12);
+  border-radius: 999px;
 }
 
 .history-starred-list {
@@ -1365,6 +1469,10 @@ body.history-panel-resizing {
   margin-left: 0;
   scrollbar-width: thin;
   scrollbar-color: rgba(255,255,255,0.14) #0d0d0d;
+}
+
+.history-panel-main .history-list {
+  margin-top: 0;
 }
 
 .history-list::-webkit-scrollbar {

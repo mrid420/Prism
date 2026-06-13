@@ -612,6 +612,27 @@ export async function softDeleteConversation(id) {
   return data
 }
 
+export async function restoreConversation(id) {
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const { data, error } = await supabase
+    .from("conversations")
+    .update({ deleted_at: null })
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select("id, deleted_at")
+    .single()
+
+  if (error) {
+    if (isMissingColumnError(error, "deleted_at")) {
+      throw new Error("Trash requires a database update. Run supabase/migration-deleted-chats.sql in the Supabase SQL editor.")
+    }
+    throw error
+  }
+  return data
+}
+
 export async function deleteConversation(id) {
   const { data: { user } } = await supabase.auth.getUser()
   requireUser(user)
