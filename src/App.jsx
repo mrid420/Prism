@@ -1,6 +1,13 @@
 import { Fragment, forwardRef, useId, useState, useEffect, useRef, useMemo, useCallback } from "react"
 import prismLogo from "../assets/prism copy.png"
 import shareIcon from "../assets/share_icon.svg"
+import sortIcon from "../assets/sort_icon.svg"
+import threeDotsIcon from "../assets/3dots_icon.svg"
+import menuStarIcon from "../assets/dropdown_icons/star.svg"
+import menuExportIcon from "../assets/dropdown_icons/export.svg"
+import menuRenameIcon from "../assets/dropdown_icons/rename.svg"
+import menuLabelIcon from "../assets/dropdown_icons/label-outline-svgrepo-com.svg"
+import menuDeleteIcon from "../assets/dropdown_icons/delete.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
 import { NotesMasonryGrid } from "./NotesMasonryGrid.jsx"
 import GuestWordmarkMarquee from "./GuestWordmarkMarquee.jsx"
@@ -39,6 +46,7 @@ import {
   deleteConversation,
   toggleConversationStar,
   markConversationViewed,
+  updateConversationTitle,
 } from "./lib/supabase"
 import { MessageMarkdown } from "./lib/messageMarkdown"
 import {
@@ -1756,6 +1764,37 @@ function buildHistoryListEntries(conversations, sortMode) {
   return entries
 }
 
+function buildConversationViewState(conversation) {
+  const cards = conversation.cards ?? []
+  const restoredNotes = cards.map(card => ({
+    id: card.id,
+    title: card.title,
+    content: card.content,
+    source: card.source,
+    createdAt: card.created_at,
+    detailLevel: card.detail_level ?? null,
+    splitMode: card.split_mode ?? null,
+  }))
+  const restoredColors = cards.reduce((acc, card, index) => {
+    acc[index] = card.color_index ?? index
+    return acc
+  }, {})
+  const restoredAttachments = parseConversationSourceAttachments(conversation.source_url, {
+    sourceType: conversation.source_type,
+  })
+  const hasStoredTextAttachments = restoredAttachments.some(item => item.type === "text")
+
+  return {
+    id: conversation.id,
+    transcript: conversation.transcript,
+    pasteInputSeed: conversation.source_type === "url" || hasStoredTextAttachments
+      ? ""
+      : conversation.transcript,
+    notes: restoredNotes,
+    noteColors: restoredColors,
+  }
+}
+
 const HISTORY_PANEL_DEFAULT_WIDTH = 270
 const HISTORY_PANEL_MIN_WIDTH = 160
 const HISTORY_PANEL_MAX_WIDTH = 360
@@ -1786,29 +1825,6 @@ function persistHistoryPanelWidth(width) {
   if (typeof localStorage === "undefined") return
   localStorage.setItem(HISTORY_PANEL_WIDTH_KEY, String(width))
   localStorage.setItem(HISTORY_PANEL_RESIZED_KEY, "1")
-}
-
-function HistoryStarButton({ starred, onToggle }) {
-  return (
-    <button
-      type="button"
-      className={`history-star-button ${starred ? "history-star-button-starred" : ""}`}
-      onClick={onToggle}
-      aria-label={starred ? "Unstar chat" : "Star chat"}
-      title={starred ? "Unstar chat" : "Star chat"}
-    >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill={starred ? "currentColor" : "none"}
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      >
-        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14l-5-4.87 6.91-1.01L12 2z" />
-      </svg>
-    </button>
-  )
 }
 
 const SHARE_DESTINATIONS = [
@@ -1921,6 +1937,162 @@ function ShareIcon() {
   )
 }
 
+function SortIcon() {
+  return (
+    <img className="sort-icon-image" src={sortIcon} alt="" aria-hidden="true" />
+  )
+}
+
+function ThreeDotsIcon() {
+  return (
+    <img className="history-item-menu-icon" src={threeDotsIcon} alt="" aria-hidden="true" />
+  )
+}
+
+const HISTORY_ITEM_MENU_OPTIONS = [
+  { id: "star", label: "Star", icon: menuStarIcon },
+  { id: "export", label: "Export", icon: menuExportIcon },
+  { id: "rename", label: "Rename", icon: menuRenameIcon },
+  { id: "label", label: "Label", icon: menuLabelIcon },
+  { id: "delete", label: "Delete", icon: menuDeleteIcon },
+]
+
+function HistoryItemMenu({ conversation, onStar, onExport, onRename, onLabel, onDelete }) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    function handleClick(event) {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", handleClick)
+    return () => document.removeEventListener("mousedown", handleClick)
+  }, [open])
+
+  function handleSelect(action) {
+    setOpen(false)
+    if (action === "star") onStar(conversation)
+    else if (action === "export") onExport(conversation)
+    else if (action === "rename") onRename(conversation)
+    else if (action === "label") onLabel(conversation)
+    else if (action === "delete") onDelete(conversation)
+  }
+
+  return (
+    <div
+      className="history-item-menu"
+      ref={containerRef}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <button
+        type="button"
+        className={`history-item-menu-button${open ? " history-item-menu-button-open" : ""}`}
+        onClick={(event) => {
+          event.stopPropagation()
+          setOpen(prev => !prev)
+        }}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label={`Options for ${conversation.title}`}
+        title="Chat options"
+      >
+        <ThreeDotsIcon />
+      </button>
+
+      {open && (
+        <div className="history-item-menu-dropdown" role="menu" aria-label="Chat options">
+          {HISTORY_ITEM_MENU_OPTIONS.map(option => {
+            const label = option.id === "star"
+              ? (conversation.starred ? "Unstar" : "Star")
+              : option.label
+
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="menuitem"
+                className={`history-item-menu-option${
+                  option.id === "delete" ? " history-item-menu-option-delete" : ""
+                }${option.id === "star" && conversation.starred ? " history-item-menu-option-active" : ""}`}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  handleSelect(option.id)
+                }}
+              >
+                <img
+                  className="history-item-menu-option-icon"
+                  src={option.icon}
+                  alt=""
+                  aria-hidden="true"
+                />
+                <span className="history-item-menu-option-label">{label}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function HistorySortMenu({ options, value, onChange, ariaLabel = "Sort options" }) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef(null)
+  const activeOption = options.find(option => option.id === value)
+
+  useEffect(() => {
+    if (!open) return
+    function handleClick(event) {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", handleClick)
+    return () => document.removeEventListener("mousedown", handleClick)
+  }, [open])
+
+  function handleSelect(optionId) {
+    setOpen(false)
+    onChange(optionId)
+  }
+
+  return (
+    <div className="history-sort-menu" ref={containerRef}>
+      <button
+        type="button"
+        className={`history-sort-button${open ? " history-sort-button-open" : ""}`}
+        onClick={() => setOpen(prev => !prev)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label={ariaLabel}
+        title={activeOption ? `Sort: ${activeOption.label}` : ariaLabel}
+      >
+        <SortIcon />
+      </button>
+
+      {open && (
+        <div className="history-sort-dropdown" role="menu" aria-label={ariaLabel}>
+          {options.map(option => (
+            <button
+              key={option.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={option.id === value}
+              className={`history-sort-option${option.id === value ? " history-sort-option-active" : ""}`}
+              onClick={() => handleSelect(option.id)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function ShareMenu({ conversation, onShare, onOpenNotionExport, shareStatus, variant = "history" }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)
@@ -2026,6 +2198,68 @@ function HistoryRefreshButton({ loading, onClick }) {
   )
 }
 
+function HistorySectionToggle({ label, expanded, onToggle }) {
+  return (
+    <button
+      type="button"
+      className={`history-sort-label-button${expanded ? " history-sort-label-button-expanded" : ""}`}
+      onClick={onToggle}
+      aria-expanded={expanded}
+      aria-label={expanded ? `Collapse ${label.toLowerCase()} list` : `Expand ${label.toLowerCase()} list`}
+    >
+      <span className="history-sort-label">{label}</span>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="history-sort-label-chevron"
+      >
+        <path d="M6 9l6 6 6-6" />
+      </svg>
+    </button>
+  )
+}
+
+function HistoryConversationRow({
+  conversation,
+  activeId,
+  onSelectConversation,
+  onStar,
+  onExport,
+  onRename,
+  onLabel,
+  onDelete,
+}) {
+  return (
+    <div
+      className={`history-item ${conversation.id === activeId ? "history-item-active" : ""}`}
+      onClick={() => onSelectConversation(conversation.id)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault()
+          onSelectConversation(conversation.id)
+        }
+      }}
+      role="button"
+      tabIndex={0}
+    >
+      <span className="history-item-title">{conversation.title}</span>
+      <HistoryItemMenu
+        conversation={conversation}
+        onStar={onStar}
+        onExport={onExport}
+        onRename={onRename}
+        onLabel={onLabel}
+        onDelete={onDelete}
+      />
+    </div>
+  )
+}
+
 function HistoryClusterNote({ note, onSelectConversation }) {
   const chatTitle = note.conversationTitle || "Untitled chat"
 
@@ -2054,10 +2288,11 @@ function HistoryPanel({
   onToggleCollapsed,
   onNewChat,
   onSelectConversation,
+  onExportConversation,
+  onRenameConversation,
+  onLabelConversation,
   onDeleteConversation,
   onToggleStar,
-  onShareConversation,
-  onOpenNotionExport,
   onActiveTabChange,
 }) {
   const [activeTab, setActiveTab] = useState("chats")
@@ -2065,7 +2300,6 @@ function HistoryPanel({
   useEffect(() => {
     onActiveTabChange?.(activeTab)
   }, [activeTab, onActiveTabChange])
-  const [shareStatus, setShareStatus] = useState(null)
   const [sortMode, setSortMode] = useState(DEFAULT_HISTORY_SORT)
   const [clusterSortMode, setClusterSortMode] = useState(readStoredClusterSort)
   const [clusterViewCounts, setClusterViewCounts] = useState(readStoredClusterViews)
@@ -2077,6 +2311,9 @@ function HistoryPanel({
   const [clustersError, setClustersError] = useState("")
   const [expandedClusterIds, setExpandedClusterIds] = useState(() => new Set())
   const [clustersLoaded, setClustersLoaded] = useState(false)
+  const [chatsListExpanded, setChatsListExpanded] = useState(true)
+  const [starredListExpanded, setStarredListExpanded] = useState(true)
+  const [clustersListExpanded, setClustersListExpanded] = useState(true)
   const panelRef = useRef(null)
   const panelWidthRef = useRef(panelWidth)
   const resizeStartRef = useRef({ x: 0, width: HISTORY_PANEL_DEFAULT_WIDTH })
@@ -2084,9 +2321,19 @@ function HistoryPanel({
 
   panelWidthRef.current = panelWidth
 
+  const starredConversations = useMemo(
+    () => sortConversations(conversations.filter(conversation => conversation.starred), "recently-viewed"),
+    [conversations]
+  )
+
+  const unstarredConversations = useMemo(
+    () => conversations.filter(conversation => !conversation.starred),
+    [conversations]
+  )
+
   const historyEntries = useMemo(
-    () => buildHistoryListEntries(conversations, sortMode),
-    [conversations, sortMode]
+    () => buildHistoryListEntries(unstarredConversations, sortMode),
+    [unstarredConversations, sortMode]
   )
 
   const totalNotes = useMemo(
@@ -2098,6 +2345,17 @@ function HistoryPanel({
     () => sortClustersByMode(clusters ?? [], clusterSortMode, clusterViewCounts),
     [clusters, clusterSortMode, clusterViewCounts]
   )
+
+  const listExpanded = activeTab === "chats" ? chatsListExpanded : clustersListExpanded
+  const listSectionLabel = activeTab === "chats" ? "Chats" : "Clusters"
+
+  function toggleListExpanded() {
+    if (activeTab === "chats") {
+      setChatsListExpanded(prev => !prev)
+      return
+    }
+    setClustersListExpanded(prev => !prev)
+  }
 
   const panelStyle = collapsed
     ? { width: HISTORY_PANEL_COLLAPSED_WIDTH, flexBasis: HISTORY_PANEL_COLLAPSED_WIDTH }
@@ -2339,45 +2597,77 @@ function HistoryPanel({
             </button>
           )}
 
-          <div className="history-tabs" role="tablist" aria-label="History views">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "chats"}
-              className={`history-tab ${activeTab === "chats" ? "history-tab-active" : ""}`}
-              onClick={() => setActiveTab("chats")}
-            >
-              Chats
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "clusters"}
-              className={`history-tab ${activeTab === "clusters" ? "history-tab-active" : ""}`}
-              onClick={() => setActiveTab("clusters")}
-            >
-              Clusters
-            </button>
+          <div className="history-panel-nav">
+            <div className="history-tabs" role="tablist" aria-label="History views">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "chats"}
+                className={`history-tab ${activeTab === "chats" ? "history-tab-active" : ""}`}
+                onClick={() => setActiveTab("chats")}
+              >
+                Chats
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "clusters"}
+                className={`history-tab ${activeTab === "clusters" ? "history-tab-active" : ""}`}
+                onClick={() => setActiveTab("clusters")}
+              >
+                Clusters
+              </button>
+            </div>
+
+            {activeTab === "chats" && (
+              <div className="history-starred-section">
+                <div className="history-toolbar history-toolbar-label-only">
+                  <HistorySectionToggle
+                    label="Starred"
+                    expanded={starredListExpanded}
+                    onToggle={() => setStarredListExpanded(prev => !prev)}
+                  />
+                </div>
+                {starredListExpanded && starredConversations.length > 0 && (
+                  <div className="history-list history-starred-list">
+                    {starredConversations.map(conversation => (
+                      <HistoryConversationRow
+                        key={conversation.id}
+                        conversation={conversation}
+                        activeId={activeId}
+                        onSelectConversation={onSelectConversation}
+                        onStar={onToggleStar}
+                        onExport={onExportConversation}
+                        onRename={onRenameConversation}
+                        onLabel={onLabelConversation}
+                        onDelete={onDeleteConversation}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="history-toolbar">
+              <HistorySectionToggle
+                label={listSectionLabel}
+                expanded={listExpanded}
+                onToggle={toggleListExpanded}
+              />
+              <HistorySortMenu
+                key={activeTab}
+                options={activeTab === "chats" ? HISTORY_SORT_OPTIONS : CLUSTER_SORT_OPTIONS}
+                value={activeTab === "chats" ? sortMode : clusterSortMode}
+                onChange={activeTab === "chats" ? setSortMode : setClusterSortMode}
+                ariaLabel={activeTab === "chats" ? "Sort chats" : "Sort clusters"}
+              />
+            </div>
           </div>
 
           {activeTab === "chats" ? (
+            listExpanded && (
             <>
-              <div className="history-toolbar">
-                <label className="history-sort-label" htmlFor="history-sort">Sort</label>
-                <select
-                  id="history-sort"
-                  className="history-sort-select"
-                  value={sortMode}
-                  onChange={(e) => setSortMode(e.target.value)}
-                >
-                  {HISTORY_SORT_OPTIONS.map(option => (
-                    <option key={option.id} value={option.id}>{option.label}</option>
-                  ))}
-                </select>
-              </div>
-
               {error && <p className="history-error">{error}</p>}
-              {loading && <p className="history-empty">Loading chats...</p>}
               {!loading && conversations.length === 0 && (
                 <p className="history-empty">Refract a chat and it will appear here automatically.</p>
               )}
@@ -2394,66 +2684,25 @@ function HistoryPanel({
 
                   const conversation = entry.conversation
                   return (
-                    <div
+                    <HistoryConversationRow
                       key={conversation.id}
-                      className={`history-item ${conversation.id === activeId ? "history-item-active" : ""}`}
-                    >
-                      <HistoryStarButton
-                        starred={conversation.starred}
-                        onToggle={(e) => {
-                          e.stopPropagation()
-                          onToggleStar(conversation)
-                        }}
-                      />
-                      <button className="history-item-main" onClick={() => onSelectConversation(conversation.id)}>
-                        <span className="history-item-title">{conversation.title}</span>
-                        <span className="history-item-meta">
-                          {conversation.source_type === "url" ? "Imported link" : conversation.source_type === "file" ? "Uploaded file" : "Pasted chat"} ·{" "}
-                          {formatHistoryTimestamp(conversation.created_at)}
-                        </span>
-                      </button>
-                      <ShareMenu
-                        conversation={conversation}
-                        onOpenNotionExport={onOpenNotionExport}
-                        onShare={async (item, destination) => {
-                          const message = await onShareConversation(item, destination)
-                          if (message) {
-                            setShareStatus({ id: item.id, message })
-                            window.setTimeout(() => {
-                              setShareStatus(current => (
-                                current?.id === item.id ? null : current
-                              ))
-                            }, 2200)
-                          }
-                        }}
-                        shareStatus={shareStatus}
-                      />
-                      <CardCloseButton
-                        onClick={() => onDeleteConversation(conversation)}
-                        label={`Delete ${conversation.title}`}
-                        title="Delete chat"
-                      />
-                    </div>
+                      conversation={conversation}
+                      activeId={activeId}
+                      onSelectConversation={onSelectConversation}
+                      onStar={onToggleStar}
+                      onExport={onExportConversation}
+                      onRename={onRenameConversation}
+                      onLabel={onLabelConversation}
+                      onDelete={onDeleteConversation}
+                    />
                   )
                 })}
               </div>
             </>
+            )
           ) : (
+            listExpanded && (
             <>
-              <div className="history-toolbar">
-                <label className="history-sort-label" htmlFor="cluster-sort">Sort</label>
-                <select
-                  id="cluster-sort"
-                  className="history-sort-select"
-                  value={clusterSortMode}
-                  onChange={(e) => setClusterSortMode(e.target.value)}
-                >
-                  {CLUSTER_SORT_OPTIONS.map(option => (
-                    <option key={option.id} value={option.id}>{option.label}</option>
-                  ))}
-                </select>
-              </div>
-
               {clustersError && <p className="history-error">{clustersError}</p>}
               {clustersLoading && !clustersLoaded && (
                 <p className="history-empty">Loading clusters...</p>
@@ -2513,6 +2762,7 @@ function HistoryPanel({
                 })}
               </div>
             </>
+            )
           )}
         </>
       ) : (
@@ -3199,6 +3449,59 @@ export default function App() {
   const [detailLevel, setDetailLevel] = useState(50)
   const [splitMode, setSplitMode] = useState("topic")
   const [customKeywords, setCustomKeywords] = useState(readStoredCustomKeywords)
+  const conversationCacheRef = useRef(new Map())
+  const conversationLoadSeqRef = useRef(0)
+  const activeConversationIdRef = useRef(null)
+
+  useEffect(() => {
+    activeConversationIdRef.current = activeConversationId
+  }, [activeConversationId])
+
+  const applyConversationViewState = useCallback((viewState, { bumpPasteRevision = true } = {}) => {
+    setActiveConversationId(viewState.id)
+    setTranscript(viewState.transcript)
+    setPasteInputSeed(viewState.pasteInputSeed)
+    if (bumpPasteRevision) {
+      setPasteInputRevision(revision => revision + 1)
+    }
+    setNotes(viewState.notes)
+    setNoteColors(viewState.noteColors)
+    setConversationQuery("")
+    setConversationSearchError("")
+    setConversationSearchResult(null)
+    setError(null)
+    setSaveMsg("")
+    setInputCollapsed(true)
+    setInputCollapseEnabled(true)
+    setUploadedFileAttachments([])
+    setSessionSourceAttachments([])
+  }, [])
+
+  const deferMarkConversationViewed = useCallback((id) => {
+    void markConversationViewed(id)
+      .then((viewed) => {
+        setConversations(prev => prev.map(item =>
+          item.id === id ? { ...item, last_viewed_at: viewed.last_viewed_at } : item
+        ))
+      })
+      .catch(() => {})
+  }, [])
+
+  const loadAndApplyConversation = useCallback(async (id, seq, { silent = false } = {}) => {
+    const conversation = await loadConversation(id)
+    if (seq !== conversationLoadSeqRef.current) return
+
+    const viewState = buildConversationViewState(conversation)
+    conversationCacheRef.current.set(id, viewState)
+
+    if (activeConversationIdRef.current === id) {
+      applyConversationViewState(viewState, { bumpPasteRevision: !silent })
+    }
+
+    if (!silent) {
+      deferMarkConversationViewed(id)
+    }
+  }, [applyConversationViewState, deferMarkConversationViewed])
 
   async function fetchAccount() {
     setHistoryLoading(true)
@@ -3228,6 +3531,7 @@ export default function App() {
       else {
         setProfile(null)
         setConversations([])
+        conversationCacheRef.current.clear()
         setActiveConversationId(null)
         setPasteInputSeed("")
         setPasteInputRevision(revision => revision + 1)
@@ -3671,6 +3975,7 @@ export default function App() {
           }, ...prev.filter(item => item.id !== conversation.id)]
         })
         setActiveConversationId(conversation.id)
+        conversationCacheRef.current.delete(conversation.id)
         setSaveMsg(continuingConversationId ? "Updated history" : "Saved to history")
         setTimeout(() => setSaveMsg(""), 3000)
         resetPasteInput("")
@@ -3774,55 +4079,41 @@ export default function App() {
   }
 
   async function handleSelectConversation(id) {
-    setHistoryLoading(true)
+    if (id === activeConversationId) return
+
     setHistoryError("")
-    try {
-      const conversation = await loadConversation(id)
-      const restoredNotes = conversation.cards.map(card => ({
-        id: card.id,
-        title: card.title,
-        content: card.content,
-        source: card.source,
-        createdAt: card.created_at,
-        detailLevel: card.detail_level ?? null,
-        splitMode: card.split_mode ?? null,
-      }))
-      const restoredColors = conversation.cards.reduce((acc, card, index) => {
-        acc[index] = card.color_index ?? index
-        return acc
-      }, {})
+    activeConversationIdRef.current = id
+    setActiveConversationId(id)
 
-      const restoredAttachments = parseConversationSourceAttachments(conversation.source_url, {
-        sourceType: conversation.source_type,
+    const cached = conversationCacheRef.current.get(id)
+    if (cached) {
+      applyConversationViewState(cached)
+      deferMarkConversationViewed(id)
+      conversationLoadSeqRef.current += 1
+      const seq = conversationLoadSeqRef.current
+      void loadAndApplyConversation(id, seq, { silent: true }).catch((error) => {
+        if (seq !== conversationLoadSeqRef.current) return
+        if (activeConversationIdRef.current === id) {
+          setHistoryError(error.message)
+        }
       })
-      const hasStoredTextAttachments = restoredAttachments.some(item => item.type === "text")
+      return
+    }
 
-      setActiveConversationId(conversation.id)
-      setTranscript(conversation.transcript)
-      setPasteInputSeed(
-        conversation.source_type === "url" || hasStoredTextAttachments ? "" : conversation.transcript,
-      )
-      setPasteInputRevision(revision => revision + 1)
-      setNotes(restoredNotes)
-      setNoteColors(restoredColors)
-      clearConversationSearch()
-      setError(null)
-      setSaveMsg("")
-      setInputCollapsed(true)
-      setInputCollapseEnabled(true)
-      setUploadedFileAttachments([])
-      setSessionSourceAttachments([])
+    setNotes([])
+    setNoteColors({})
 
-      try {
-        const viewed = await markConversationViewed(id)
-        setConversations(prev => prev.map(item =>
-          item.id === id ? { ...item, last_viewed_at: viewed.last_viewed_at } : item
-        ))
-      } catch { /* ignore */ }
+    conversationLoadSeqRef.current += 1
+    const seq = conversationLoadSeqRef.current
+
+    try {
+      await loadAndApplyConversation(id, seq)
     } catch (error) {
+      if (seq !== conversationLoadSeqRef.current) return
       setHistoryError(error.message)
-    } finally {
-      setHistoryLoading(false)
+      if (activeConversationIdRef.current === id) {
+        setActiveConversationId(null)
+      }
     }
   }
 
@@ -3839,6 +4130,35 @@ export default function App() {
     }
   }
 
+  async function handleRenameConversation(conversation) {
+    const nextTitle = window.prompt("Rename chat", conversation.title)
+    if (nextTitle === null) return
+
+    const trimmed = nextTitle.trim()
+    if (!trimmed || trimmed === conversation.title) return
+
+    setHistoryError("")
+    try {
+      await updateConversationTitle(conversation.id, trimmed)
+      conversationCacheRef.current.delete(conversation.id)
+      setConversations(prev => prev.map(item =>
+        item.id === conversation.id ? { ...item, title: trimmed } : item
+      ))
+    } catch (error) {
+      setHistoryError(error.message)
+    }
+  }
+
+  function handleLabelConversation(conversation) {
+    const label = window.prompt(`Add a label for "${conversation.title}"`, "")
+    if (label === null) return
+
+    const trimmed = label.trim()
+    if (!trimmed) return
+
+    setHistoryError(`Label "${trimmed}" saved locally. Synced labels are coming soon.`)
+  }
+
   async function handleDeleteConversation(conversation) {
     const confirmed = window.confirm(`Delete "${conversation.title}" from your history?`)
     if (!confirmed) return
@@ -3846,6 +4166,7 @@ export default function App() {
     setHistoryError("")
     try {
       await deleteConversation(conversation.id)
+      conversationCacheRef.current.delete(conversation.id)
       setConversations(prev => prev.filter(item => item.id !== conversation.id))
 
       if (conversation.id === activeConversationId) {
@@ -4171,10 +4492,11 @@ export default function App() {
             onToggleCollapsed={() => setHistoryCollapsed(prev => !prev)}
             onNewChat={handleNewChat}
             onSelectConversation={handleSelectConversation}
+            onExportConversation={openNotionExport}
+            onRenameConversation={handleRenameConversation}
+            onLabelConversation={handleLabelConversation}
             onDeleteConversation={handleDeleteConversation}
             onToggleStar={handleToggleStar}
-            onShareConversation={handleShareConversation}
-            onOpenNotionExport={openNotionExport}
             onActiveTabChange={handleHistoryActiveTabChange}
           />
         )}

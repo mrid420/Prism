@@ -429,23 +429,39 @@ export async function markConversationViewed(id) {
 }
 
 export async function loadConversation(id) {
-  const { data: conversation, error: conversationError } = await supabase
+  const { data, error } = await supabase
     .from("conversations")
-    .select("*")
+    .select(`
+      *,
+      topic_cards (*)
+    `)
     .eq("id", id)
     .single()
 
-  if (conversationError) throw conversationError
+  if (error) throw error
 
-  const { data: cards, error: cardsError } = await supabase
-    .from("topic_cards")
+  const cards = [...(data.topic_cards ?? [])].sort((a, b) => a.position - b.position)
+  const { topic_cards: _topicCards, ...conversation } = data
+  return { ...conversation, cards }
+}
+
+export async function updateConversationTitle(id, title) {
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const trimmed = String(title || "").trim()
+  if (!trimmed) throw new Error("Title cannot be empty.")
+
+  const { data, error } = await supabase
+    .from("conversations")
+    .update({ title: trimmed })
+    .eq("id", id)
+    .eq("user_id", user.id)
     .select("*")
-    .eq("conversation_id", id)
-    .order("position", { ascending: true })
+    .single()
 
-  if (cardsError) throw cardsError
-
-  return { ...conversation, cards: cards ?? [] }
+  if (error) throw error
+  return data
 }
 
 export async function deleteConversation(id) {
