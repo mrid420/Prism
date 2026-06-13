@@ -38,12 +38,15 @@ import {
   appendConversationWithCards,
   updateConversationWithCards,
   loadConversations,
+  loadDeletedConversations,
   loadConversation,
   loadSavedCards,
   loadSavedCardsWithConversations,
   loadNoteClusterSnapshot,
   saveNoteClusterSnapshot,
+  softDeleteConversation,
   deleteConversation,
+  purgeExpiredDeletedConversations,
   toggleConversationStar,
   markConversationViewed,
   updateConversationTitle,
@@ -2073,7 +2076,7 @@ const HISTORY_ITEM_MENU_OPTIONS = [
   { id: "delete", label: "Delete", icon: menuDeleteIcon },
 ]
 
-function HistoryItemMenu({ conversation, onStar, onExport, onRename, onLabel, onDelete }) {
+function HistoryItemMenu({ conversation, onStar, onExport, onRename, onLabel, onDelete, deleteLabel = "Delete" }) {
   const [open, setOpen] = useState(false)
   const [labelSubmenuOpen, setLabelSubmenuOpen] = useState(false)
   const containerRef = useRef(null)
@@ -2189,7 +2192,9 @@ function HistoryItemMenu({ conversation, onStar, onExport, onRename, onLabel, on
             HISTORY_ITEM_MENU_OPTIONS.map(option => {
               const label = option.id === "star"
                 ? (conversation.starred ? "Unstar" : "Star")
-                : option.label
+                : option.id === "delete"
+                  ? deleteLabel
+                  : option.label
 
               return (
                 <button
@@ -2503,6 +2508,7 @@ function HistoryConversationRow({
   onRenameConversation,
   onLabel,
   onDelete,
+  deleteLabel = "Delete",
 }) {
   const [isRenaming, setIsRenaming] = useState(false)
   const [draftTitle, setDraftTitle] = useState("")
@@ -2605,6 +2611,7 @@ function HistoryConversationRow({
         onRename={startRename}
         onLabel={onLabel}
         onDelete={onDelete}
+        deleteLabel={deleteLabel}
       />
     </div>
   )
@@ -2631,6 +2638,7 @@ function HistoryPanel({
   user,
   profile,
   conversations,
+  deletedConversations,
   activeId,
   loading,
   error,
@@ -2642,6 +2650,7 @@ function HistoryPanel({
   onRenameConversation,
   onLabelConversation,
   onDeleteConversation,
+  onPermanentDeleteConversation,
   onToggleStar,
   onActiveTabChange,
 }) {
@@ -2663,6 +2672,7 @@ function HistoryPanel({
   const [clustersLoaded, setClustersLoaded] = useState(false)
   const [chatsListExpanded, setChatsListExpanded] = useState(true)
   const [starredListExpanded, setStarredListExpanded] = useState(true)
+  const [deletedListExpanded, setDeletedListExpanded] = useState(true)
   const [clustersListExpanded, setClustersListExpanded] = useState(true)
   const panelRef = useRef(null)
   const panelWidthRef = useRef(panelWidth)
@@ -3016,41 +3026,71 @@ function HistoryPanel({
           </div>
 
           {activeTab === "chats" ? (
-            listExpanded && (
             <>
-              {error && <p className="history-error">{error}</p>}
-              {!loading && conversations.length === 0 && (
-                <p className="history-empty">Refract a chat and it will appear here automatically.</p>
+              {listExpanded && (
+              <>
+                {error && <p className="history-error">{error}</p>}
+                {!loading && conversations.length === 0 && (
+                  <p className="history-empty">Refract a chat and it will appear here automatically.</p>
+                )}
+
+                <div className="history-list">
+                  {historyEntries.map(entry => {
+                    if (entry.type === "divider") {
+                      return (
+                        <div key={`divider-${entry.platform}`} className="history-platform-divider">
+                          {entry.label}
+                        </div>
+                      )
+                    }
+
+                    const conversation = entry.conversation
+                    return (
+                      <HistoryConversationRow
+                        key={conversation.id}
+                        conversation={conversation}
+                        activeId={activeId}
+                        onSelectConversation={onSelectConversation}
+                        onStar={onToggleStar}
+                        onExport={onExportConversation}
+                        onRenameConversation={onRenameConversation}
+                        onLabel={onLabelConversation}
+                        onDelete={onDeleteConversation}
+                      />
+                    )
+                  })}
+                </div>
+              </>
               )}
 
-              <div className="history-list">
-                {historyEntries.map(entry => {
-                  if (entry.type === "divider") {
-                    return (
-                      <div key={`divider-${entry.platform}`} className="history-platform-divider">
-                        {entry.label}
-                      </div>
-                    )
-                  }
-
-                  const conversation = entry.conversation
-                  return (
-                    <HistoryConversationRow
-                      key={conversation.id}
-                      conversation={conversation}
-                      activeId={activeId}
-                      onSelectConversation={onSelectConversation}
-                      onStar={onToggleStar}
-                      onExport={onExportConversation}
-                      onRenameConversation={onRenameConversation}
-                      onLabel={onLabelConversation}
-                      onDelete={onDeleteConversation}
-                    />
-                  )
-                })}
+              <div className="history-deleted-section">
+                <div className="history-toolbar history-toolbar-label-only">
+                  <HistorySectionToggle
+                    label="Deleted"
+                    expanded={deletedListExpanded}
+                    onToggle={() => setDeletedListExpanded(prev => !prev)}
+                  />
+                </div>
+                {deletedListExpanded && deletedConversations.length > 0 && (
+                  <div className="history-list history-deleted-list">
+                    {deletedConversations.map(conversation => (
+                      <HistoryConversationRow
+                        key={conversation.id}
+                        conversation={conversation}
+                        activeId={activeId}
+                        onSelectConversation={onSelectConversation}
+                        onStar={onToggleStar}
+                        onExport={onExportConversation}
+                        onRenameConversation={onRenameConversation}
+                        onLabel={onLabelConversation}
+                        onDelete={onPermanentDeleteConversation}
+                        deleteLabel="Delete permanently"
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
             </>
-            )
           ) : (
             listExpanded && (
             <>
@@ -3787,6 +3827,7 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false)
   const [saveMsg, setSaveMsg] = useState("")
   const [conversations, setConversations] = useState([])
+  const [deletedConversations, setDeletedConversations] = useState([])
   const [activeConversationId, setActiveConversationId] = useState(null)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState("")
@@ -3858,12 +3899,15 @@ export default function App() {
     setHistoryLoading(true)
     setHistoryError("")
     try {
-      const [profileData, conversationData] = await Promise.all([
+      await purgeExpiredDeletedConversations()
+      const [profileData, conversationData, deletedData] = await Promise.all([
         loadProfile(),
         loadConversations(),
+        loadDeletedConversations(),
       ])
       setProfile(profileData)
       setConversations(conversationData)
+      setDeletedConversations(deletedData)
     } catch (error) {
       setHistoryError(error.message)
     } finally {
@@ -3882,6 +3926,7 @@ export default function App() {
       else {
         setProfile(null)
         setConversations([])
+        setDeletedConversations([])
         conversationCacheRef.current.clear()
         setActiveConversationId(null)
         setPasteInputSeed("")
@@ -4476,6 +4521,9 @@ export default function App() {
       setConversations(prev => prev.map(item =>
         item.id === conversation.id ? { ...item, starred: nextStarred } : item
       ))
+      setDeletedConversations(prev => prev.map(item =>
+        item.id === conversation.id ? { ...item, starred: nextStarred } : item
+      ))
     } catch (error) {
       setHistoryError(error.message)
     }
@@ -4490,6 +4538,9 @@ export default function App() {
       await updateConversationTitle(conversation.id, trimmed)
       conversationCacheRef.current.delete(conversation.id)
       setConversations(prev => prev.map(item =>
+        item.id === conversation.id ? { ...item, title: trimmed } : item
+      ))
+      setDeletedConversations(prev => prev.map(item =>
         item.id === conversation.id ? { ...item, title: trimmed } : item
       ))
     } catch (error) {
@@ -4510,20 +4561,47 @@ export default function App() {
       setConversations(prev => prev.map(item =>
         item.id === conversation.id ? { ...item, label_color: storedColor } : item
       ))
+      setDeletedConversations(prev => prev.map(item =>
+        item.id === conversation.id ? { ...item, label_color: storedColor } : item
+      ))
     } catch (error) {
       setHistoryError(error.message)
     }
   }
 
   async function handleDeleteConversation(conversation) {
-    const confirmed = window.confirm(`Delete "${conversation.title}" from your history?`)
+    const confirmed = window.confirm(
+      `Move "${conversation.title}" to Deleted? It will be permanently removed after 10 days.`
+    )
+    if (!confirmed) return
+
+    setHistoryError("")
+    try {
+      const { deleted_at: deletedAt } = await softDeleteConversation(conversation.id)
+      conversationCacheRef.current.delete(conversation.id)
+      const deletedConversation = { ...conversation, deleted_at: deletedAt }
+      setConversations(prev => prev.filter(item => item.id !== conversation.id))
+      setDeletedConversations(prev => [deletedConversation, ...prev.filter(item => item.id !== conversation.id)])
+
+      if (conversation.id === activeConversationId) {
+        handleNewChat()
+      }
+    } catch (error) {
+      setHistoryError(error.message)
+    }
+  }
+
+  async function handlePermanentDeleteConversation(conversation) {
+    const confirmed = window.confirm(
+      `Permanently delete "${conversation.title}"? This cannot be undone.`
+    )
     if (!confirmed) return
 
     setHistoryError("")
     try {
       await deleteConversation(conversation.id)
       conversationCacheRef.current.delete(conversation.id)
-      setConversations(prev => prev.filter(item => item.id !== conversation.id))
+      setDeletedConversations(prev => prev.filter(item => item.id !== conversation.id))
 
       if (conversation.id === activeConversationId) {
         handleNewChat()
@@ -4841,6 +4919,7 @@ export default function App() {
             user={user}
             profile={profile}
             conversations={conversations}
+            deletedConversations={deletedConversations}
             activeId={activeConversationId}
             loading={historyLoading}
             error={historyError}
@@ -4852,6 +4931,7 @@ export default function App() {
             onRenameConversation={handleRenameConversation}
             onLabelConversation={handleLabelConversation}
             onDeleteConversation={handleDeleteConversation}
+            onPermanentDeleteConversation={handlePermanentDeleteConversation}
             onToggleStar={handleToggleStar}
             onActiveTabChange={handleHistoryActiveTabChange}
           />

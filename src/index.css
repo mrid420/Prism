@@ -1008,7 +1008,18 @@ body.history-panel-resizing {
   gap: 13px;
 }
 
+.history-deleted-section {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  margin-top: 13px;
+}
+
 .history-starred-list {
+  margin-top: 0;
+}
+
+.history-deleted-list {
   margin-top: 0;
 }
 

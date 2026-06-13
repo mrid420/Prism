@@ -322,6 +322,7 @@ function normalizeConversationRow(row) {
     starred: row.starred ?? false,
     last_viewed_at: row.last_viewed_at ?? null,
     label_color: normalizedLabelColor,
+    deleted_at: row.deleted_at ?? null,
     transcript: row.transcript ?? "",
     topic_count: row.topic_count ?? row.topic_cards?.[0]?.count ?? 0,
   }
@@ -352,6 +353,96 @@ async function attachTopicCounts(conversations) {
 }
 
 export async function loadConversations() {
+  let query = supabase
+    .from("conversations")
+    .select(`
+      id,
+      title,
+      source_type,
+      source_url,
+      transcript,
+      created_at,
+      updated_at,
+      starred,
+      last_viewed_at,
+      label_color,
+      deleted_at,
+      topic_cards (count)
+    `)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+
+  const { data, error } = await query
+
+  if (!error) {
+    return (data ?? []).map(normalizeConversationRow)
+  }
+
+  if (isMissingColumnError(error, "deleted_at")) {
+    const { data: legacyData, error: legacyError } = await supabase
+      .from("conversations")
+      .select(`
+        id,
+        title,
+        source_type,
+        source_url,
+        transcript,
+        created_at,
+        updated_at,
+        starred,
+        last_viewed_at,
+        label_color,
+        topic_cards (count)
+      `)
+      .order("created_at", { ascending: false })
+
+    if (legacyError) {
+      return loadConversationsLegacyFallback(error)
+    }
+
+    return (legacyData ?? []).map(normalizeConversationRow)
+  }
+
+  if (isMissingColumnError(error, "starred") || isMissingColumnError(error, "last_viewed_at") || isMissingColumnError(error, "label_color")) {
+    return loadConversationsLegacyFallback(error)
+  }
+
+  throw error
+}
+
+async function loadConversationsLegacyFallback(originalError) {
+  const { data: basicData, error: basicError } = await supabase
+    .from("conversations")
+    .select("id, title, source_type, source_url, created_at, updated_at, starred, last_viewed_at")
+    .order("created_at", { ascending: false })
+
+  if (basicError) {
+    const { data: legacyData, error: legacyError } = await supabase
+      .from("conversations")
+      .select("id, title, source_type, source_url, created_at, updated_at")
+      .order("created_at", { ascending: false })
+
+    if (legacyError) throw legacyError
+
+    const withCounts = await attachTopicCounts(legacyData ?? [])
+    return withCounts.map(row => normalizeConversationRow({
+      ...row,
+      starred: false,
+      last_viewed_at: null,
+      label_color: null,
+      deleted_at: null,
+    }))
+  }
+
+  const withCounts = await attachTopicCounts(basicData ?? [])
+  return withCounts.map(row => normalizeConversationRow({
+    ...row,
+    label_color: isMissingColumnError(originalError, "label_color") ? null : (row.label_color ?? null),
+    deleted_at: null,
+  }))
+}
+
+export async function loadDeletedConversations() {
   const { data, error } = await supabase
     .from("conversations")
     .select(`
@@ -365,42 +456,31 @@ export async function loadConversations() {
       starred,
       last_viewed_at,
       label_color,
+      deleted_at,
       topic_cards (count)
     `)
-    .order("created_at", { ascending: false })
+    .not("deleted_at", "is", null)
+    .order("deleted_at", { ascending: false })
 
   if (!error) {
     return (data ?? []).map(normalizeConversationRow)
   }
 
-  if (isMissingColumnError(error, "starred") || isMissingColumnError(error, "last_viewed_at") || isMissingColumnError(error, "label_color")) {
-    const { data: basicData, error: basicError } = await supabase
-      .from("conversations")
-      .select("id, title, source_type, source_url, created_at, updated_at, starred, last_viewed_at")
-      .order("created_at", { ascending: false })
+  if (isMissingColumnError(error, "deleted_at")) {
+    return []
+  }
 
-    if (basicError) {
-      const { data: legacyData, error: legacyError } = await supabase
-        .from("conversations")
-        .select("id, title, source_type, source_url, created_at, updated_at")
-        .order("created_at", { ascending: false })
+  throw error
+}
 
-      if (legacyError) throw legacyError
+export async function purgeExpiredDeletedConversations() {
+  const { error } = await supabase.rpc("purge_expired_deleted_conversations")
+  if (!error) return
 
-      const withCounts = await attachTopicCounts(legacyData ?? [])
-      return withCounts.map(row => normalizeConversationRow({
-        ...row,
-        starred: false,
-        last_viewed_at: null,
-        label_color: null,
-      }))
-    }
-
-    const withCounts = await attachTopicCounts(basicData ?? [])
-    return withCounts.map(row => normalizeConversationRow({
-      ...row,
-      label_color: isMissingColumnError(error, "label_color") ? null : (row.label_color ?? null),
-    }))
+  const message = supabaseErrorText(error).toLowerCase()
+  if (message.includes("purge_expired_deleted_conversations") &&
+    (message.includes("does not exist") || message.includes("could not find"))) {
+    return
   }
 
   throw error
@@ -510,8 +590,38 @@ export async function updateConversationLabelColor(id, labelColor) {
   return data
 }
 
+export async function softDeleteConversation(id) {
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const deletedAt = new Date().toISOString()
+  const { data, error } = await supabase
+    .from("conversations")
+    .update({ deleted_at: deletedAt })
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select("id, deleted_at")
+    .single()
+
+  if (error) {
+    if (isMissingColumnError(error, "deleted_at")) {
+      throw new Error("Trash requires a database update. Run supabase/migration-deleted-chats.sql in the Supabase SQL editor.")
+    }
+    throw error
+  }
+  return data
+}
+
 export async function deleteConversation(id) {
-  const { error } = await supabase.from("conversations").delete().eq("id", id)
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const { error } = await supabase
+    .from("conversations")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", user.id)
+
   if (error) throw error
 }
 

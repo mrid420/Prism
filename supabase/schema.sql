@@ -19,6 +19,7 @@ create table if not exists public.conversations (
   starred boolean not null default false,
   last_viewed_at timestamptz,
   label_color text,
+  deleted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -31,6 +32,13 @@ alter table if exists public.conversations
 
 alter table if exists public.conversations
   add column if not exists label_color text;
+
+alter table if exists public.conversations
+  add column if not exists deleted_at timestamptz;
+
+create index if not exists conversations_user_deleted_at_idx
+  on public.conversations (user_id, deleted_at desc)
+  where deleted_at is not null;
 
 create table if not exists public.topic_cards (
   id uuid primary key default gen_random_uuid(),
@@ -194,3 +202,24 @@ drop policy if exists "Cluster snapshots are deletable by their owners" on publi
 create policy "Cluster snapshots are deletable by their owners"
   on public.note_cluster_snapshots for delete
   using (user_id = auth.uid());
+
+create or replace function public.purge_expired_deleted_conversations()
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  removed_count integer;
+begin
+  delete from public.conversations
+  where deleted_at is not null
+    and deleted_at < now() - interval '10 days';
+
+  get diagnostics removed_count = row_count;
+  return removed_count;
+end;
+$$;
+
+revoke all on function public.purge_expired_deleted_conversations() from public;
+grant execute on function public.purge_expired_deleted_conversations() to authenticated;
