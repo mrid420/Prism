@@ -49,6 +49,8 @@ function buildClusterView(cluster, clusterNotes, index) {
     chatCount: countDistinctChats(clusterNotes),
     createdAt: timestamps.createdAt,
     updatedAt: timestamps.updatedAt,
+    starred: cluster.starred ?? false,
+    deleted_at: cluster.deleted_at ?? null,
   }
 }
 
@@ -69,6 +71,8 @@ function cloneStoredClusters(storedClusters) {
     noteIds: [...(cluster.noteIds ?? [])],
     createdAt: cluster.createdAt ?? null,
     updatedAt: cluster.updatedAt ?? null,
+    starred: cluster.starred ?? false,
+    deleted_at: cluster.deleted_at ?? null,
   }))
 }
 
@@ -228,7 +232,23 @@ export function serializeClustersForStorage(clusters) {
     noteIds: cluster.notes.map(note => String(note.id)),
     createdAt: cluster.createdAt ?? timestamp,
     updatedAt: cluster.updatedAt ?? timestamp,
+    starred: cluster.starred ?? false,
+    deleted_at: cluster.deleted_at ?? null,
   }))
+}
+
+const DELETED_CLUSTER_RETENTION_MS = 10 * 24 * 60 * 60 * 1000
+
+export function purgeExpiredDeletedClusters(storedClusters) {
+  const stored = Array.isArray(storedClusters) ? storedClusters : []
+  const cutoff = Date.now() - DELETED_CLUSTER_RETENTION_MS
+
+  return stored.filter(cluster => {
+    if (!cluster.deleted_at) return true
+    const deletedAt = new Date(cluster.deleted_at).getTime()
+    if (Number.isNaN(deletedAt)) return true
+    return deletedAt >= cutoff
+  })
 }
 
 function storedSnapshotIsStale(storedClusters, notes) {
