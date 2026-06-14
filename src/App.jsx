@@ -2189,6 +2189,7 @@ function HistoryPanelCollapsedRail({
   clustersRefreshing,
   onOpenSearch,
   onSignOut,
+  conversations,
   starredConversations,
   starredClusters,
   recentChats,
@@ -2212,20 +2213,34 @@ function HistoryPanelCollapsedRail({
   }
 
   function handleStarredChatSelect(conversation) {
-    onSelectConversation(conversation)
-    onToggleCollapsed()
+    onSelectConversation(conversation.id)
     setStarredOpen(false)
   }
 
   function handleStarredClusterSelect(cluster) {
     setActiveTab("clusters")
     onToggleClusterExpanded(cluster.id)
-    onToggleCollapsed()
     setStarredOpen(false)
+
+    const conversationIds = [...new Set(
+      (cluster.notes ?? []).map(note => note.conversationId).filter(Boolean)
+    )]
+    if (conversationIds.length === 0) return
+
+    let targetId = conversationIds[0]
+    if (conversationIds.length > 1) {
+      const clusterConversations = conversationIds
+        .map(id => conversations.find(item => item.id === id))
+        .filter(Boolean)
+      const sorted = sortConversations(clusterConversations, "recently-viewed")
+      targetId = sorted[0]?.id ?? targetId
+    }
+
+    onSelectConversation(targetId)
   }
 
   function handleRecentChatSelect(conversation) {
-    onSelectConversation(conversation)
+    onSelectConversation(conversation.id)
     setRecentChatsOpen(false)
   }
 
@@ -3442,6 +3457,10 @@ function HistoryPanel({
     [clusters, clusterViewCounts]
   )
 
+  const hasExpandedStarredCluster = activeTab === "clusters"
+    && starredListExpanded
+    && starredClusters.some(cluster => expandedClusterIds.has(cluster.id))
+
   const activeClusters = useMemo(
     () => sortClustersByMode(
       (clusters ?? []).filter(cluster => !cluster.starred && !cluster.deleted_at),
@@ -3811,6 +3830,7 @@ function HistoryPanel({
             clustersRefreshing={clustersRefreshing}
             onOpenSearch={onOpenSearch}
             onSignOut={onSignOut}
+            conversations={conversations}
             starredConversations={starredConversations}
             starredClusters={starredClusters}
             recentChats={recentChats}
@@ -3842,7 +3862,7 @@ function HistoryPanel({
         aria-label="Resize history panel"
         onPointerDown={beginResize}
       />
-      <div className="history-panel-shell">
+      <div className={`history-panel-shell${hasExpandedStarredCluster ? " history-panel-shell-starred-cluster-expanded" : ""}`}>
       <div className="history-panel-fixed">
         <div className="history-panel-top">
           <div className="history-panel-logo">
@@ -3943,7 +3963,9 @@ function HistoryPanel({
       )}
 
       {user && activeTab === "clusters" && (
-        <div className="history-starred-section history-starred-section-pinned">
+        <div className={`history-starred-section history-starred-section-pinned${
+          hasExpandedStarredCluster ? " history-starred-section-cluster-expanded" : ""
+        }`}>
           <div className="history-toolbar history-toolbar-label-only">
             <HistorySectionToggle
               label="Starred"
