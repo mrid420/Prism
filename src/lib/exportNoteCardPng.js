@@ -32,7 +32,11 @@ const PNG_EXPORT_CLASS = "note-card-png-export"
 
 function shouldIncludeNodeInPng(node) {
   if (!(node instanceof Element)) return true
-  if (node.classList.contains("footer-actions") || node.classList.contains("action-btn")) {
+  if (
+    node.classList.contains("footer-actions")
+    || node.classList.contains("action-btn")
+    || node.classList.contains("note-card-footer-dropdown")
+  ) {
     return false
   }
   return true

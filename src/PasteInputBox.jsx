@@ -168,7 +168,13 @@ export default function PasteInputBox({
   }, [loading, onUploadButtonClick])
 
   return (
-    <div className={`input-box input-box-has-paste${hasAttachments ? " input-box-has-attachments" : ""}${pasteBoxCollapsed ? " input-box-collapsed" : ""}`}>
+    <div className={`input-box input-box-has-paste${!showExtractionAnimation && hasAttachments ? " input-box-has-attachments" : ""}${pasteBoxCollapsed ? " input-box-collapsed" : ""}${showExtractionAnimation ? " input-box-extracting" : ""}`}>
+      {showExtractionAnimation ? (
+        <div className="input-box-extracting-body" aria-hidden="true">
+          <P1SequenceLoader className="input-textarea-extraction-lottie" />
+        </div>
+      ) : (
+        <>
       <div
         className={`input-header ${pasteBoxCollapsed ? "input-header-expandable" : ""}`}
         onClick={pasteBoxCollapsed ? onExpand : undefined}
@@ -231,15 +237,10 @@ export default function PasteInputBox({
               formatTimestamp={formatTimestamp}
             />
 
-            <div className={`input-textarea-wrap${showPasteCopyButton ? " input-textarea-wrap-has-copy" : ""}${showExtractionAnimation ? " input-textarea-wrap-extracting" : ""}`}>
-              {!input.trim() && !showCompactAddMoreField && !showExtractionAnimation && !isTextareaFocused && (
+            <div className={`input-textarea-wrap${showPasteCopyButton ? " input-textarea-wrap-has-copy" : ""}`}>
+              {!input.trim() && !showCompactAddMoreField && !isTextareaFocused && (
                 <div className="input-textarea-hint" aria-hidden="true">
                   <span className="input-textarea-hint-text">{inputPlaceholder}</span>
-                </div>
-              )}
-              {showExtractionAnimation && (
-                <div className="input-textarea-extraction-animation" aria-hidden="true">
-                  <P1SequenceLoader className="input-textarea-extraction-lottie" />
                 </div>
               )}
               <textarea
@@ -250,8 +251,6 @@ export default function PasteInputBox({
                 onBlur={() => setIsTextareaFocused(false)}
                 placeholder={showCompactAddMoreField ? inputPlaceholder : ""}
                 aria-label={!showCompactAddMoreField ? inputPlaceholder : undefined}
-                readOnly={showExtractionAnimation}
-                tabIndex={showExtractionAnimation ? -1 : 0}
               />
               {showPasteCopyButton && (
                 <button
@@ -319,6 +318,8 @@ export default function PasteInputBox({
               />
             </div>
           </div>
+        </>
+      )}
         </>
       )}
     </div>

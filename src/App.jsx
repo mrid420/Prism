@@ -16,6 +16,8 @@ import settingsIcon from "../assets/settings.svg"
 import faviconIcon from "../assets/favicon.svg"
 import addIcon from "../assets/add.svg"
 import noteIcon from "../assets/note.svg"
+import expandIcon from "../assets/expand.svg"
+import noteShareIcon from "../assets/share.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
 import {
   NotesFeedFromDisplayed,
@@ -969,15 +971,151 @@ function CardCloseButton({ onClick, label, title = "Delete" }) {
   )
 }
 
+const NoteCardFooterToolbar = ({
+  copied,
+  color,
+  colorIndex,
+  source,
+  openMenu,
+  onMenuToggle,
+  onCopy,
+  onViewConversation,
+  onSelectColor,
+}) => (
+  <div className="card-footer">
+    <div className="footer-actions">
+      <div className="footer-action-slot">
+        <button
+          type="button"
+          className={`action-btn${openMenu === "label" ? " action-btn-open" : ""}`}
+          onClick={(event) => {
+            event.stopPropagation()
+            onMenuToggle("label")
+          }}
+          aria-label="Label color"
+          title="Label color"
+          aria-expanded={openMenu === "label"}
+          aria-haspopup="menu"
+        >
+          <img className="card-action-icon" src={menuLabelIcon} alt="" aria-hidden="true" />
+        </button>
+        {openMenu === "label" && (
+          <div className="note-card-footer-dropdown note-card-color-dropdown" role="menu" aria-label="Label colors">
+            {TOPIC_COLORS.map((topicColor, index) => (
+              <button
+                key={topicColor.name}
+                type="button"
+                role="menuitem"
+                className={`note-card-color-swatch${
+                  colorIndex % TOPIC_COLORS.length === index ? " note-card-color-swatch-active" : ""
+                }`}
+                style={{ background: topicColor.dot }}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onSelectColor(index)
+                }}
+                aria-label={topicColor.name}
+                title={topicColor.name}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="footer-action-slot">
+        <button
+          type="button"
+          className="action-btn"
+          onClick={(event) => {
+            event.stopPropagation()
+            onViewConversation?.(event)
+          }}
+          disabled={!source?.trim() || !onViewConversation}
+          aria-label="View chat"
+          title="View chat"
+        >
+          <EyeIcon />
+        </button>
+      </div>
+
+      <div className="footer-action-slot">
+        <button
+          type="button"
+          className="action-btn"
+          style={copied ? { color: color.dot, borderColor: `${color.dot}66` } : {}}
+          onClick={onCopy}
+          aria-label={copied ? "Copied" : "Copy note"}
+          title={copied ? "Copied" : "Copy note"}
+        >
+          <CopyIcon />
+        </button>
+      </div>
+
+      <div className="footer-action-slot">
+        <button
+          type="button"
+          className={`action-btn${openMenu === "export" ? " action-btn-open" : ""}`}
+          onClick={(event) => {
+            event.stopPropagation()
+            onMenuToggle("export")
+          }}
+          aria-label="Export"
+          title="Export"
+          aria-expanded={openMenu === "export"}
+          aria-haspopup="menu"
+        >
+          <img className="card-action-icon" src={noteShareIcon} alt="" aria-hidden="true" />
+        </button>
+        {openMenu === "export" && (
+          <div
+            className="note-card-footer-dropdown note-card-footer-menu"
+            role="menu"
+            aria-label="Export options"
+          />
+        )}
+      </div>
+
+      <div className="footer-action-slot">
+        <button
+          type="button"
+          className={`action-btn${openMenu === "options" ? " action-btn-open" : ""}`}
+          onClick={(event) => {
+            event.stopPropagation()
+            onMenuToggle("options")
+          }}
+          aria-label="Options"
+          title="Options"
+          aria-expanded={openMenu === "options"}
+          aria-haspopup="menu"
+        >
+          <img className="card-action-icon card-action-icon-dots" src={threeDotsIcon} alt="" aria-hidden="true" />
+        </button>
+        {openMenu === "options" && (
+          <div
+            className="note-card-footer-dropdown note-card-footer-menu"
+            role="menu"
+            aria-label="Card options"
+          />
+        )}
+      </div>
+    </div>
+  </div>
+)
+
 const NoteCardSurface = forwardRef(function NoteCardSurface({
   number,
   title,
   content,
   source,
   color,
+  colorIndex,
   copied,
   onCopy,
+  onExpand,
   onViewConversation,
+  onSelectColor,
+  openFooterMenu,
+  onFooterMenuToggle,
   className = "",
   noteId,
   highlighted = false,
@@ -996,63 +1134,69 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
     >
-      <h2 className="note-title">{title}</h2>
-      <p className="note-content">{content}</p>
-      <div className="card-footer">
-        <div className="footer-meta">
-          <span className="footer-meta-number" aria-label={`Note ${number}`}>
-            <span className="footer-meta-hash">#</span>
-            <span className="footer-meta-index">{number}</span>
+      <div className="card-header">
+        <div className="card-header-meta">
+          <span className="card-header-number" aria-label={`Note ${number}`}>
+            <span className="card-header-hash">#</span>
+            <span className="card-header-index">{number}</span>
           </span>
           <span className="footer-meta-hint footer-meta-hint-export" aria-hidden>Exported from prism</span>
         </div>
-        <div className="footer-actions">
+        {onExpand && (
           <button
             type="button"
-            className="action-btn"
-            style={copied ? { color: color.dot, borderColor: `${color.dot}66` } : {}}
-            onClick={onCopy}
-            aria-label={copied ? "Copied" : "Copy note"}
-            title={copied ? "Copied" : "Copy note"}
+            className="action-btn card-header-expand"
+            onClick={onExpand}
+            aria-label="Expand note"
+            title="Expand note"
           >
-            <CopyIcon />
+            <img className="card-expand-icon" src={expandIcon} alt="" aria-hidden="true" />
           </button>
-          {source?.trim() && onViewConversation && (
-            <button
-              type="button"
-              className="action-btn"
-              onClick={onViewConversation}
-              aria-label="View chat"
-              title="View chat"
-            >
-              <EyeIcon />
-            </button>
-          )}
-        </div>
+        )}
       </div>
+      <h2 className="note-title">{title}</h2>
+      <p className="note-content">{content}</p>
+      <NoteCardFooterToolbar
+        copied={copied}
+        color={color}
+        colorIndex={colorIndex}
+        source={source}
+        openMenu={openFooterMenu}
+        onMenuToggle={onFooterMenuToggle}
+        onCopy={onCopy}
+        onViewConversation={onViewConversation}
+        onSelectColor={onSelectColor}
+      />
     </div>
   )
 })
 
 function NoteCardModal({ onClose, children }) {
-  const scrollYRef = useRef(0)
   const pointerStartRef = useRef(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   useEffect(() => {
-    const handleKey = (event) => { if (event.key === "Escape") onClose() }
+    const handleKey = (event) => {
+      if (event.key === "Escape") onCloseRef.current()
+    }
     document.addEventListener("keydown", handleKey)
 
-    scrollYRef.current = window.scrollY
+    const scrollY = window.scrollY
     document.body.classList.add("modal-open")
-    document.body.style.top = `-${scrollYRef.current}px`
+    document.body.style.top = `-${scrollY}px`
 
     return () => {
       document.removeEventListener("keydown", handleKey)
       document.body.classList.remove("modal-open")
       document.body.style.top = ""
-      window.scrollTo(0, scrollYRef.current)
+      const html = document.documentElement
+      const previousScrollBehavior = html.style.scrollBehavior
+      html.style.scrollBehavior = "auto"
+      window.scrollTo(0, scrollY)
+      html.style.scrollBehavior = previousScrollBehavior
     }
-  }, [onClose])
+  }, [])
 
   function handlePointerDown(event) {
     if (event.target.closest("button")) return
@@ -1095,10 +1239,33 @@ function NoteCard({ number, title, content, source, colorIndex, size = "sm", not
   const [copied, setCopied] = useState(false)
   const [contextMenu, setContextMenu] = useState(null)
   const [cardModalOpen, setCardModalOpen] = useState(false)
+  const [footerMenu, setFooterMenu] = useState(null)
   const cardRef = useRef(null)
   const cardId = useId()
   const isTouchLayout = useNoteCardTouchLayout()
   const color = TOPIC_COLORS[colorIndex % TOPIC_COLORS.length]
+
+  function handleFooterMenuToggle(menu) {
+    setFooterMenu(prev => (prev === menu ? null : menu))
+  }
+
+  function handleSelectColor(index) {
+    onColorChange?.(index)
+    setFooterMenu(null)
+  }
+
+  useEffect(() => {
+    if (!footerMenu) return undefined
+
+    function handlePointerDown(event) {
+      if (cardRef.current?.contains(event.target)) return
+      setFooterMenu(null)
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown, true)
+    return () => document.removeEventListener("pointerdown", handlePointerDown, true)
+  }, [footerMenu])
+
   function handleCopy(event) {
     event?.stopPropagation?.()
     navigator.clipboard.writeText(`${title}\n\n${content}`)
@@ -1109,6 +1276,7 @@ function NoteCard({ number, title, content, source, colorIndex, size = "sm", not
   function openContextMenuAt(x, y) {
     clearNoteCardSingleTap()
     setCardModalOpen(false)
+    setFooterMenu(null)
     if (isTouchLayout) {
       setContextMenu("touch")
       return
@@ -1152,6 +1320,13 @@ function NoteCard({ number, title, content, source, colorIndex, size = "sm", not
     }
   }
 
+  function handleExpand(event) {
+    event?.stopPropagation?.()
+    setContextMenu(null)
+    setFooterMenu(null)
+    setCardModalOpen(true)
+  }
+
   return (
     <>
       <NoteCardSurface
@@ -1161,9 +1336,14 @@ function NoteCard({ number, title, content, source, colorIndex, size = "sm", not
         content={content}
         source={source}
         color={color}
+        colorIndex={colorIndex}
         copied={copied}
         onCopy={handleCopy}
+        onExpand={handleExpand}
         onViewConversation={onViewConversation}
+        onSelectColor={handleSelectColor}
+        openFooterMenu={footerMenu}
+        onFooterMenuToggle={handleFooterMenuToggle}
         noteId={noteId}
         highlighted={highlighted}
         className={getNoteCardSizeClass(size)}
@@ -1181,9 +1361,13 @@ function NoteCard({ number, title, content, source, colorIndex, size = "sm", not
             content={content}
             source={source}
             color={color}
+            colorIndex={colorIndex}
             copied={copied}
             onCopy={handleCopy}
             onViewConversation={onViewConversation}
+            onSelectColor={handleSelectColor}
+            openFooterMenu={footerMenu}
+            onFooterMenuToggle={handleFooterMenuToggle}
             className="note-card-modal-card"
           />
         </NoteCardModal>
@@ -5207,6 +5391,8 @@ export default function App() {
     setInputCollapsed(false)
     setInputCollapseEnabled(false)
 
+    let splitCompleted = false
+
     try {
       let sourceType = uploadedFileAttachments.length === 1 && !pendingLinks.length && !inputText
         ? "file"
@@ -5423,12 +5609,22 @@ export default function App() {
         resetPasteInput("")
         setUploadedFileAttachments([])
       }
+      splitCompleted = true
     } catch (err) {
       setError(err.message)
       setSaveMsg("")
     } finally {
       setLoading(false)
       setLoadingMessage("")
+      if (splitCompleted) {
+        setInputCollapsed(true)
+        setInputCollapseEnabled(true)
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            document.getElementById("notes-panel")?.scrollIntoView({ behavior: "smooth", block: "start" })
+          })
+        })
+      }
     }
   }
 
@@ -5878,6 +6074,7 @@ export default function App() {
   }, [])
   const notesPanel = visibleNotes.length > 0 ? (
     <div
+      id="notes-panel"
       className="notes-panel"
       style={{ display: "flex", flexDirection: "column", gap: "20px" }}
     >
@@ -6145,6 +6342,7 @@ export default function App() {
         </div>
 
         <div className={isGuestLanding ? "guest-paste-block" : "input-box-host"}>
+          {historyActiveTab !== "clusters" && (
           <PasteInputBox
             revision={pasteInputRevision}
             initialInput={pasteInputSeed}
@@ -6178,6 +6376,7 @@ export default function App() {
             onUploadBtnAnimationEnd={() => setUploadBtnPop(false)}
             onUploadButtonClick={handleUploadButtonClick}
           />
+          )}
 
         {isGuestLanding && notesPanel}
         {isGuestLanding && (
