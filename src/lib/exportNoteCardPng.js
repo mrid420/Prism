@@ -40,19 +40,16 @@ function shouldIncludeNodeInPng(node) {
 
 function prepareNoteCardForPngExport(element) {
   const footerActions = element.querySelector(".footer-actions")
-  const defaultHint = element.querySelector(".footer-meta-hint:not(.footer-meta-hint-export)")
   const exportHint = element.querySelector(".footer-meta-hint-export")
 
   const saved = {
     footerActionsDisplay: footerActions?.style.display ?? "",
-    defaultHintDisplay: defaultHint?.style.display ?? "",
     exportHintDisplay: exportHint?.style.display ?? "",
     exportHintAriaHidden: exportHint?.getAttribute("aria-hidden"),
   }
 
   element.classList.add(PNG_EXPORT_CLASS)
   if (footerActions) footerActions.style.display = "none"
-  if (defaultHint) defaultHint.style.display = "none"
   if (exportHint) {
     exportHint.style.display = "inline"
     exportHint.removeAttribute("aria-hidden")
@@ -61,7 +58,6 @@ function prepareNoteCardForPngExport(element) {
   return () => {
     element.classList.remove(PNG_EXPORT_CLASS)
     if (footerActions) footerActions.style.display = saved.footerActionsDisplay
-    if (defaultHint) defaultHint.style.display = saved.defaultHintDisplay
     if (exportHint) {
       exportHint.style.display = saved.exportHintDisplay
       if (saved.exportHintAriaHidden != null) {

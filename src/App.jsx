@@ -17,7 +17,18 @@ import faviconIcon from "../assets/favicon.svg"
 import addIcon from "../assets/add.svg"
 import noteIcon from "../assets/note.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
-import { NotesMasonryGrid } from "./NotesMasonryGrid.jsx"
+import {
+  NotesFeedFromDisplayed,
+  NotesFeedGrid,
+  NotesFeedRows,
+  useNoteFeedRowCapacity,
+} from "./NotesFeedGrid.jsx"
+import {
+  buildNoteSizeContext,
+  getNoteCardSize,
+  getNoteCardSizeClass,
+  prepareNotesFeed,
+} from "./lib/noteCardSize.js"
 import GuestWordmarkMarquee from "./GuestWordmarkMarquee.jsx"
 import GuestFeatures from "./GuestFeatures.jsx"
 import GuestPrivacy from "./GuestPrivacy.jsx"
@@ -837,6 +848,18 @@ function NotesSearchModal({
   onViewConversation,
 }) {
   const ref = useRef(null)
+  const rowCapacity = useNoteFeedRowCapacity()
+  const searchDisplayedNotes = useMemo(() => {
+    const relevantNotes = result?.relevantNotes ?? []
+    return relevantNotes.map((note, index) => ({
+      note,
+      index,
+      size: getNoteCardSize(note, {
+        searchRank: index,
+        totalNotes: relevantNotes.length,
+      }),
+    }))
+  }, [result])
 
   useEffect(() => {
     const handleKey = (e) => { if (e.key === "Escape") onClose() }
@@ -903,8 +926,14 @@ function NotesSearchModal({
                   <p className="notes-search-relevant-label">
                     {result.relevantNotes.length} relevant note{result.relevantNotes.length === 1 ? "" : "s"}
                   </p>
-                  <NotesMasonryGrid className="notes-grid notes-search-grid">
-                    {result.relevantNotes.map((note, index) => (
+                  <NotesFeedFromDisplayed
+                    className="notes-search-grid"
+                    displayedNotes={searchDisplayedNotes}
+                    rowCapacity={rowCapacity}
+                    includeBatchMarkers={false}
+                    renderBatchStart={() => null}
+                    renderBatchDivider={() => null}
+                    renderNote={({ note, index, size }) => (
                       <NoteCard
                         key={note.id}
                         number={index + 1}
@@ -912,11 +941,12 @@ function NotesSearchModal({
                         content={note.content}
                         source={note.source}
                         colorIndex={note.colorIndex ?? index}
+                        size={size}
                         onColorChange={() => {}}
-                        onViewConversation={() => handleViewNoteConversation(note)}
+                        onViewConversation={() => onViewConversation(note)}
                       />
-                    ))}
-                  </NotesMasonryGrid>
+                    )}
+                  />
                 </div>
               )}
             </div>
@@ -973,8 +1003,6 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
             <span className="footer-meta-hash">#</span>
             <span className="footer-meta-index">{number}</span>
           </span>
-          <span className="divider" aria-hidden />
-          <span className="footer-meta-hint">Right click for options</span>
           <span className="footer-meta-hint footer-meta-hint-export" aria-hidden>Exported from prism</span>
         </div>
         <div className="footer-actions">
@@ -1062,7 +1090,7 @@ function NoteCardModal({ onClose, children }) {
   )
 }
 
-function NoteCard({ number, title, content, source, colorIndex, onColorChange, onViewConversation }) {
+function NoteCard({ number, title, content, source, colorIndex, size = "sm", onColorChange, onViewConversation }) {
   const [copied, setCopied] = useState(false)
   const [contextMenu, setContextMenu] = useState(null)
   const [cardModalOpen, setCardModalOpen] = useState(false)
@@ -1135,6 +1163,7 @@ function NoteCard({ number, title, content, source, colorIndex, onColorChange, o
         copied={copied}
         onCopy={handleCopy}
         onViewConversation={onViewConversation}
+        className={getNoteCardSizeClass(size)}
         onContextMenu={handleRightClick}
         onPointerDown={touchHandlers.onPointerDown}
         onPointerUp={touchHandlers.onPointerUp}
@@ -1657,23 +1686,6 @@ function NoteBatchMeta({ note }) {
       )}
     </div>
   )
-}
-
-function noteBatchKey(note) {
-  return note.createdAt || ""
-}
-
-function shouldShowNoteBatchDivider(items, currentIndex) {
-  if (currentIndex === 0) return false
-
-  const currentKey = noteBatchKey(items[currentIndex].note)
-  const previousKey = noteBatchKey(items[currentIndex - 1].note)
-
-  return Boolean(currentKey && currentKey !== previousKey)
-}
-
-function shouldShowNoteBatchStart(items, currentIndex) {
-  return currentIndex === 0 && Boolean(noteBatchKey(items[currentIndex]?.note))
 }
 
 const DEFAULT_HISTORY_SORT = "newest"
@@ -3177,6 +3189,18 @@ function HistoryClusterRow({
   onRestore,
   deleteOnlyMenu = false,
 }) {
+  const rowCapacity = useNoteFeedRowCapacity()
+  const clusterFeedItems = useMemo(
+    () => cluster.notes.map((note, index) => ({
+      type: "note",
+      key: note.id,
+      note,
+      index,
+      size: "sm",
+    })),
+    [cluster.notes]
+  )
+
   return (
     <div className={`history-cluster ${expanded ? "history-cluster-expanded" : ""}`}>
       <div className="history-cluster-row">
@@ -3216,16 +3240,20 @@ function HistoryClusterRow({
       </div>
 
       {expanded && (
-        <div className="history-cluster-notes">
-          {cluster.notes.map((note, index) => (
-            <HistoryClusterNote
-              key={note.id}
-              note={note}
-              colorClass={TOPIC_COLORS[index % TOPIC_COLORS.length].colorClass}
-              onSelectConversation={onSelectConversation}
-            />
-          ))}
-        </div>
+        <NotesFeedGrid className="history-cluster-notes">
+          <NotesFeedRows
+            items={clusterFeedItems}
+            rowCapacity={rowCapacity}
+            renderNote={({ note, index }) => (
+              <HistoryClusterNote
+                key={note.id}
+                note={note}
+                colorClass={TOPIC_COLORS[index % TOPIC_COLORS.length].colorClass}
+                onSelectConversation={onSelectConversation}
+              />
+            )}
+          />
+        </NotesFeedGrid>
       )}
     </div>
   )
@@ -5037,6 +5065,24 @@ export default function App() {
     )
   }, [notesWithIndex, conversationSearchResult])
 
+  const getNoteSizeContext = useMemo(
+    () => buildNoteSizeContext({
+      searchRelevantNotes: conversationSearchResult?.relevantNotes ?? [],
+      noteColors,
+      totalNotes: notes.length,
+    }),
+    [conversationSearchResult, noteColors, notes.length]
+  )
+
+  const curatedDisplayedNotes = useMemo(
+    () => prepareNotesFeed(
+      displayedNotes,
+      (note, index) => getNoteSizeContext(note, index)
+    ),
+    [displayedNotes, getNoteSizeContext]
+  )
+  const noteFeedRowCapacity = useNoteFeedRowCapacity()
+
   async function handleAiSearch(e) {
     e.preventDefault()
     if (!aiQuery.trim() || aiSearchLoading) return
@@ -5845,31 +5891,25 @@ export default function App() {
         </div>
       )}
 
-      <NotesMasonryGrid className="notes-grid">
-        {displayedNotes.map(({ note, index }, visibleIndex) => (
-          <Fragment key={index}>
-            {shouldShowNoteBatchStart(displayedNotes, visibleIndex) && (
-              <div className="note-batch-start">
-                <NoteBatchMeta note={note} />
-              </div>
-            )}
-            {shouldShowNoteBatchDivider(displayedNotes, visibleIndex) && (
-              <div className="note-batch-divider">
-                <NoteBatchMeta note={note} />
-              </div>
-            )}
-            <NoteCard
-              number={index + 1}
-              title={note.title}
-              content={note.content}
-              source={note.source}
-              colorIndex={noteColors[index] !== undefined ? noteColors[index] : index}
-              onColorChange={(colorIndex) => setNoteColors(prev => ({ ...prev, [index]: colorIndex }))}
-              onViewConversation={() => handleViewNoteConversation(note)}
-            />
-          </Fragment>
-        ))}
-      </NotesMasonryGrid>
+      <NotesFeedFromDisplayed
+        displayedNotes={curatedDisplayedNotes}
+        rowCapacity={noteFeedRowCapacity}
+        renderBatchStart={(note) => <NoteBatchMeta note={note} />}
+        renderBatchDivider={(note) => <NoteBatchMeta note={note} />}
+        renderNote={({ note, index, size }) => (
+          <NoteCard
+            key={index}
+            number={index + 1}
+            title={note.title}
+            content={note.content}
+            source={note.source}
+            colorIndex={noteColors[index] !== undefined ? noteColors[index] : index}
+            size={size}
+            onColorChange={(colorIndex) => setNoteColors(prev => ({ ...prev, [index]: colorIndex }))}
+            onViewConversation={() => handleViewNoteConversation(note)}
+          />
+        )}
+      />
 
       {conversationSearchResult && displayedNotes.length === 0 && (
         <p className="notes-empty">No notes in this chat match your question</p>
