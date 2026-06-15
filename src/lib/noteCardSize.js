@@ -1,3 +1,5 @@
+import { balanceFeedLayoutSizes } from "./noteFeedBalance.js"
+
 export const NOTE_CARD_SIZES = ["sm", "md", "lg"]
 
 const SYNTHESIS_TITLE =
@@ -171,5 +173,6 @@ function assignBalancedSizes(items, getContextForNote) {
 }
 
 export function prepareNotesFeed(items, getContextForNote) {
-  return assignBalancedSizes(items, getContextForNote)
+  const sized = assignBalancedSizes(items, getContextForNote)
+  return balanceFeedLayoutSizes(sized)
 }

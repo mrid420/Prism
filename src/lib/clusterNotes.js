@@ -12,6 +12,22 @@ function nowIso() {
   return new Date().toISOString()
 }
 
+function noteSortTime(note) {
+  if (!note?.createdAt) return 0
+  const time = new Date(note.createdAt).getTime()
+  return Number.isNaN(time) ? 0 : time
+}
+
+function compareNotesNewestFirst(a, b) {
+  const timeDiff = noteSortTime(b) - noteSortTime(a)
+  if (timeDiff !== 0) return timeDiff
+  return String(b.id).localeCompare(String(a.id))
+}
+
+function sortClusterNotesNewestFirst(notes) {
+  return [...notes].sort(compareNotesNewestFirst)
+}
+
 function inferClusterTimestamps(cluster, clusterNotes) {
   const noteTimes = clusterNotes
     .map(note => note.createdAt)
@@ -27,26 +43,28 @@ function inferClusterTimestamps(cluster, clusterNotes) {
 
 function buildSingleCluster(notes, title) {
   const timestamp = nowIso()
+  const orderedNotes = sortClusterNotesNewestFirst(notes)
   return {
     id: 'cluster-0',
     title,
-    notes,
-    noteCount: notes.length,
-    chatCount: countDistinctChats(notes),
+    notes: orderedNotes,
+    noteCount: orderedNotes.length,
+    chatCount: countDistinctChats(orderedNotes),
     createdAt: timestamp,
     updatedAt: timestamp,
   }
 }
 
 function buildClusterView(cluster, clusterNotes, index) {
-  const timestamps = inferClusterTimestamps(cluster, clusterNotes)
+  const orderedNotes = sortClusterNotesNewestFirst(clusterNotes)
+  const timestamps = inferClusterTimestamps(cluster, orderedNotes)
 
   return {
     id: cluster.id ?? `cluster-${index}`,
     title: cluster.title?.trim() || 'Untitled cluster',
-    notes: clusterNotes,
-    noteCount: clusterNotes.length,
-    chatCount: countDistinctChats(clusterNotes),
+    notes: orderedNotes,
+    noteCount: orderedNotes.length,
+    chatCount: countDistinctChats(orderedNotes),
     createdAt: timestamps.createdAt,
     updatedAt: timestamps.updatedAt,
     starred: cluster.starred ?? false,
@@ -91,8 +109,8 @@ function appendNotesToSingleCluster(storedClusters, newNotes) {
   const cluster = stored[0]
   const timestamp = nowIso()
   cluster.noteIds = dedupeNoteIds([
-    ...cluster.noteIds,
     ...newNotes.map(note => String(note.id)),
+    ...cluster.noteIds,
   ])
   if (!cluster.createdAt) cluster.createdAt = timestamp
   cluster.updatedAt = timestamp
@@ -113,7 +131,7 @@ function mergeNewNoteAssignments(storedClusters, assignments, newClusters, newNo
     if (!cluster) continue
 
     if (!cluster.noteIds.includes(noteId)) {
-      cluster.noteIds.push(noteId)
+      cluster.noteIds.unshift(noteId)
       touchedClusterIds.add(cluster.id)
     }
     assigned.add(noteId)
@@ -149,7 +167,7 @@ function mergeNewNoteAssignments(storedClusters, assignments, newClusters, newNo
   if (unassigned.length > 0) {
     const other = clusterById.get('cluster-other')
     if (other) {
-      other.noteIds = dedupeNoteIds([...other.noteIds, ...unassigned])
+      other.noteIds = dedupeNoteIds([...unassigned, ...other.noteIds])
       touchedClusterIds.add(other.id)
     } else {
       const timestamp = nowIso()
@@ -192,13 +210,14 @@ function enrichClusters(rawClusters, notes) {
 
   const orphans = notes.filter(note => !assigned.has(String(note.id)))
   if (orphans.length > 0) {
+    const orderedOrphans = sortClusterNotesNewestFirst(orphans)
     const timestamp = nowIso()
     clusters.push({
       id: 'cluster-other',
       title: 'Other',
-      notes: orphans,
-      noteCount: orphans.length,
-      chatCount: countDistinctChats(orphans),
+      notes: orderedOrphans,
+      noteCount: orderedOrphans.length,
+      chatCount: countDistinctChats(orderedOrphans),
       createdAt: timestamp,
       updatedAt: timestamp,
     })

@@ -541,7 +541,10 @@ export async function loadConversation(id) {
 
   if (error) throw error
 
-  const cards = [...(data.topic_cards ?? [])].sort((a, b) => a.position - b.position)
+  const cards = [...(data.topic_cards ?? [])].sort((a, b) => {
+    if (b.position !== a.position) return b.position - a.position
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  })
   const { topic_cards: _topicCards, ...conversation } = data
   return { ...conversation, cards }
 }

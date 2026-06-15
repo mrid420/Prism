@@ -19,8 +19,6 @@ import noteIcon from "../assets/note.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
 import {
   NotesFeedFromDisplayed,
-  NotesFeedGrid,
-  NotesFeedRows,
   useNoteFeedRowCapacity,
 } from "./NotesFeedGrid.jsx"
 import {
@@ -981,6 +979,8 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
   onCopy,
   onViewConversation,
   className = "",
+  noteId,
+  highlighted = false,
   onContextMenu,
   onPointerDown,
   onPointerUp,
@@ -989,7 +989,8 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
   return (
     <div
       ref={ref}
-      className={`note-card ${color.colorClass}${className ? ` ${className}` : ""}`}
+      id={noteId ? `note-card-${noteId}` : undefined}
+      className={`note-card ${color.colorClass}${highlighted ? " note-card--focused" : ""}${className ? ` ${className}` : ""}`}
       onContextMenu={onContextMenu}
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
@@ -1090,7 +1091,7 @@ function NoteCardModal({ onClose, children }) {
   )
 }
 
-function NoteCard({ number, title, content, source, colorIndex, size = "sm", onColorChange, onViewConversation }) {
+function NoteCard({ number, title, content, source, colorIndex, size = "sm", noteId, highlighted = false, onColorChange, onViewConversation }) {
   const [copied, setCopied] = useState(false)
   const [contextMenu, setContextMenu] = useState(null)
   const [cardModalOpen, setCardModalOpen] = useState(false)
@@ -1163,6 +1164,8 @@ function NoteCard({ number, title, content, source, colorIndex, size = "sm", onC
         copied={copied}
         onCopy={handleCopy}
         onViewConversation={onViewConversation}
+        noteId={noteId}
+        highlighted={highlighted}
         className={getNoteCardSizeClass(size)}
         onContextMenu={handleRightClick}
         onPointerDown={touchHandlers.onPointerDown}
@@ -1972,7 +1975,10 @@ function buildHistoryListEntries(conversations, sortMode) {
 }
 
 function buildConversationViewState(conversation) {
-  const cards = conversation.cards ?? []
+  const cards = [...(conversation.cards ?? [])].sort((a, b) => {
+    if (b.position !== a.position) return b.position - a.position
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  })
   const restoredNotes = cards.map(card => ({
     id: card.id,
     title: card.title,
@@ -2000,6 +2006,13 @@ function buildConversationViewState(conversation) {
     notes: restoredNotes,
     noteColors: restoredColors,
   }
+}
+
+function shiftNoteColorMap(colors, offset) {
+  if (!offset) return colors
+  return Object.fromEntries(
+    Object.entries(colors).map(([index, value]) => [Number(index) + offset, value])
+  )
 }
 
 const HISTORY_PANEL_DEFAULT_WIDTH = 270
@@ -2206,6 +2219,7 @@ function HistoryPanelCollapsedRail({
   starredClusters,
   recentChats,
   onSelectConversation,
+  onSelectCluster,
   onToggleClusterExpanded,
 }) {
   const displayName = profile?.username || user.email?.split("@")[0] || "Account"
@@ -2233,22 +2247,7 @@ function HistoryPanelCollapsedRail({
     setActiveTab("clusters")
     onToggleClusterExpanded(cluster.id)
     setStarredOpen(false)
-
-    const conversationIds = [...new Set(
-      (cluster.notes ?? []).map(note => note.conversationId).filter(Boolean)
-    )]
-    if (conversationIds.length === 0) return
-
-    let targetId = conversationIds[0]
-    if (conversationIds.length > 1) {
-      const clusterConversations = conversationIds
-        .map(id => conversations.find(item => item.id === id))
-        .filter(Boolean)
-      const sorted = sortConversations(clusterConversations, "recently-viewed")
-      targetId = sorted[0]?.id ?? targetId
-    }
-
-    onSelectConversation(targetId)
+    onSelectCluster?.(cluster)
   }
 
   function handleRecentChatSelect(conversation) {
@@ -3182,27 +3181,18 @@ function HistoryConversationRow({
 function HistoryClusterRow({
   cluster,
   expanded,
+  activeClusterId,
+  focusedClusterNoteId,
   onToggleExpanded,
-  onSelectConversation,
+  onSelectCluster,
+  onSelectClusterNote,
   onStar,
   onDelete,
   onRestore,
   deleteOnlyMenu = false,
 }) {
-  const rowCapacity = useNoteFeedRowCapacity()
-  const clusterFeedItems = useMemo(
-    () => cluster.notes.map((note, index) => ({
-      type: "note",
-      key: note.id,
-      note,
-      index,
-      size: "sm",
-    })),
-    [cluster.notes]
-  )
-
   return (
-    <div className={`history-cluster ${expanded ? "history-cluster-expanded" : ""}`}>
+    <div className={`history-cluster ${expanded ? "history-cluster-expanded" : ""}${cluster.id === activeClusterId ? " history-cluster-active" : ""}`}>
       <div className="history-cluster-row">
         <button
           type="button"
@@ -3210,6 +3200,7 @@ function HistoryClusterRow({
           onClick={(event) => {
             event.stopPropagation()
             onToggleExpanded(cluster.id)
+            onSelectCluster?.(cluster)
           }}
           aria-expanded={expanded}
         >
@@ -3240,34 +3231,30 @@ function HistoryClusterRow({
       </div>
 
       {expanded && (
-        <NotesFeedGrid className="history-cluster-notes">
-          <NotesFeedRows
-            items={clusterFeedItems}
-            rowCapacity={rowCapacity}
-            renderNote={({ note, index }) => (
-              <HistoryClusterNote
-                key={note.id}
-                note={note}
-                colorClass={TOPIC_COLORS[index % TOPIC_COLORS.length].colorClass}
-                onSelectConversation={onSelectConversation}
-              />
-            )}
-          />
-        </NotesFeedGrid>
+        <div className="history-cluster-notes">
+          {cluster.notes.map((note, index) => (
+            <HistoryClusterNote
+              key={note.id}
+              note={note}
+              colorClass={TOPIC_COLORS[index % TOPIC_COLORS.length].colorClass}
+              selected={String(note.id) === String(focusedClusterNoteId)}
+              onSelect={() => onSelectClusterNote?.(cluster, note)}
+            />
+          ))}
+        </div>
       )}
     </div>
   )
 }
 
-function HistoryClusterNote({ note, colorClass, onSelectConversation }) {
+function HistoryClusterNote({ note, colorClass, selected = false, onSelect }) {
   const chatTitle = note.conversationTitle || "Untitled chat"
 
   return (
     <button
       type="button"
-      className={`history-cluster-note ${colorClass}`}
-      onClick={() => note.conversationId && onSelectConversation(note.conversationId)}
-      disabled={!note.conversationId}
+      className={`history-cluster-note ${colorClass}${selected ? " history-cluster-note--focused" : ""}`}
+      onClick={() => onSelect?.()}
     >
       <span className="history-cluster-note-title">{note.title}</span>
       <span className="history-cluster-note-meta">{chatTitle}</span>
@@ -3362,8 +3349,11 @@ function HistoryDeletedClusterSection({
   onToggleExpanded,
   deletedClusters,
   expandedClusterIds,
+  activeClusterId,
+  focusedClusterNoteId,
   onToggleClusterExpanded,
-  onSelectConversation,
+  onSelectCluster,
+  onSelectClusterNote,
   onToggleClusterStar,
   onDeleteCluster,
   onRestoreCluster,
@@ -3385,8 +3375,11 @@ function HistoryDeletedClusterSection({
               key={cluster.id}
               cluster={cluster}
               expanded={expandedClusterIds.has(cluster.id)}
+              activeClusterId={activeClusterId}
+              focusedClusterNoteId={focusedClusterNoteId}
               onToggleExpanded={onToggleClusterExpanded}
-              onSelectConversation={onSelectConversation}
+              onSelectCluster={onSelectCluster}
+              onSelectClusterNote={onSelectClusterNote}
               onStar={onToggleClusterStar}
               onDelete={onPermanentDeleteCluster}
               onRestore={onRestoreCluster}
@@ -3411,6 +3404,10 @@ function HistoryPanel({
   onToggleCollapsed,
   onNewChat,
   onSelectConversation,
+  onSelectCluster,
+  onSelectClusterNote,
+  activeClusterId,
+  focusedClusterNoteId,
   onExportConversation,
   onRenameConversation,
   onLabelConversation,
@@ -3835,8 +3832,11 @@ function HistoryPanel({
     onToggleExpanded: () => setDeletedListExpanded(prev => !prev),
     deletedClusters,
     expandedClusterIds,
+    activeClusterId,
+    focusedClusterNoteId,
     onToggleClusterExpanded: toggleClusterExpanded,
-    onSelectConversation,
+    onSelectCluster,
+    onSelectClusterNote,
     onToggleClusterStar: handleToggleClusterStar,
     onDeleteCluster: requestDeleteCluster,
     onRestoreCluster: handleRestoreCluster,
@@ -3863,6 +3863,7 @@ function HistoryPanel({
             starredClusters={starredClusters}
             recentChats={recentChats}
             onSelectConversation={onSelectConversation}
+            onSelectCluster={onSelectCluster}
             onToggleClusterExpanded={toggleClusterExpanded}
           />
         ) : (
@@ -4008,8 +4009,11 @@ function HistoryPanel({
                   key={cluster.id}
                   cluster={cluster}
                   expanded={expandedClusterIds.has(cluster.id)}
+                  activeClusterId={activeClusterId}
+                  focusedClusterNoteId={focusedClusterNoteId}
                   onToggleExpanded={toggleClusterExpanded}
-                  onSelectConversation={onSelectConversation}
+                  onSelectCluster={onSelectCluster}
+                  onSelectClusterNote={onSelectClusterNote}
                   onStar={handleToggleClusterStar}
                   onDelete={requestDeleteCluster}
                 />
@@ -4114,8 +4118,11 @@ function HistoryPanel({
                     key={cluster.id}
                     cluster={cluster}
                     expanded={expandedClusterIds.has(cluster.id)}
+                    activeClusterId={activeClusterId}
+                    focusedClusterNoteId={focusedClusterNoteId}
                     onToggleExpanded={toggleClusterExpanded}
-                    onSelectConversation={onSelectConversation}
+                    onSelectCluster={onSelectCluster}
+                    onSelectClusterNote={onSelectClusterNote}
                     onStar={handleToggleClusterStar}
                     onDelete={requestDeleteCluster}
                   />
@@ -4834,6 +4841,8 @@ export default function App() {
   const [conversations, setConversations] = useState([])
   const [deletedConversations, setDeletedConversations] = useState([])
   const [activeConversationId, setActiveConversationId] = useState(null)
+  const [activeCluster, setActiveCluster] = useState(null)
+  const [focusedClusterNoteId, setFocusedClusterNoteId] = useState(null)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState("")
   const [historyCollapsed, setHistoryCollapsed] = useState(false)
@@ -5028,9 +5037,14 @@ export default function App() {
     setConversationSearchResult(null)
   }
 
+  const visibleNotes = useMemo(
+    () => activeCluster?.notes ?? notes,
+    [activeCluster, notes]
+  )
+
   async function handleConversationNotesSearch(e) {
     e.preventDefault()
-    if (!conversationQuery.trim() || conversationSearchLoading || notes.length === 0) return
+    if (!conversationQuery.trim() || conversationSearchLoading || visibleNotes.length === 0) return
 
     setConversationSearchLoading(true)
     setConversationSearchError("")
@@ -5038,7 +5052,7 @@ export default function App() {
 
     try {
       const corpus = normalizeNotesForSearch(
-        notes.map((note, index) => ({ ...note, id: note.id ?? `session-${index}` }))
+        visibleNotes.map((note, index) => ({ ...note, id: note.id ?? `session-${index}` }))
       )
       const result = await searchNotes(conversationQuery, corpus)
       setConversationSearchResult(result)
@@ -5050,8 +5064,8 @@ export default function App() {
   }
 
   const notesWithIndex = useMemo(
-    () => notes.map((note, index) => ({ note, index })),
-    [notes]
+    () => visibleNotes.map((note, index) => ({ note, index })),
+    [visibleNotes]
   )
 
   const displayedNotes = useMemo(() => {
@@ -5069,9 +5083,9 @@ export default function App() {
     () => buildNoteSizeContext({
       searchRelevantNotes: conversationSearchResult?.relevantNotes ?? [],
       noteColors,
-      totalNotes: notes.length,
+      totalNotes: visibleNotes.length,
     }),
-    [conversationSearchResult, noteColors, notes.length]
+    [conversationSearchResult, noteColors, visibleNotes.length]
   )
 
   const curatedDisplayedNotes = useMemo(
@@ -5358,8 +5372,8 @@ export default function App() {
       })
       const appendedAt = batchTimestamp || new Date().toISOString()
       const displayResult = result.map(note => ({ ...note, createdAt: appendedAt, detailLevel, splitMode }))
-      setNotes(isContinuingSession ? [...existingNotes, ...displayResult] : displayResult)
-      setNoteColors(isContinuingSession ? existingNoteColors : {})
+      setNotes(isContinuingSession ? [...displayResult, ...existingNotes] : displayResult)
+      setNoteColors(isContinuingSession ? shiftNoteColorMap(existingNoteColors, displayResult.length) : {})
       clearConversationSearch()
 
       if (user) {
@@ -5491,13 +5505,45 @@ export default function App() {
     setError(null)
     setSaveMsg("")
     setActiveConversationId(null)
+    setActiveCluster(null)
+    setFocusedClusterNoteId(null)
     setInputCollapsed(false)
     setInputCollapseEnabled(false)
     setUploadedFileAttachments([])
     setSessionSourceAttachments([])
   }
 
+  const handleSelectCluster = useCallback((cluster) => {
+    setActiveCluster(cluster)
+    setFocusedClusterNoteId(null)
+    setConversationQuery("")
+    setConversationSearchError("")
+    setConversationSearchResult(null)
+  }, [])
+
+  const handleSelectClusterNote = useCallback((cluster, note) => {
+    setActiveCluster(cluster)
+    setFocusedClusterNoteId(note?.id != null ? String(note.id) : null)
+    setConversationQuery("")
+    setConversationSearchError("")
+    setConversationSearchResult(null)
+  }, [])
+
+  useEffect(() => {
+    if (!focusedClusterNoteId || !activeCluster) return undefined
+
+    const frame = requestAnimationFrame(() => {
+      document
+        .getElementById(`note-card-${focusedClusterNoteId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" })
+    })
+
+    return () => cancelAnimationFrame(frame)
+  }, [focusedClusterNoteId, activeCluster, curatedDisplayedNotes])
+
   async function handleSelectConversation(id) {
+    setActiveCluster(null)
+    setFocusedClusterNoteId(null)
     if (id === activeConversationId) return
 
     setHistoryError("")
@@ -5830,7 +5876,7 @@ export default function App() {
   const handleExpandPasteBox = useCallback(() => {
     setInputCollapsed(false)
   }, [])
-  const notesPanel = notes.length > 0 ? (
+  const notesPanel = visibleNotes.length > 0 ? (
     <div
       className="notes-panel"
       style={{ display: "flex", flexDirection: "column", gap: "20px" }}
@@ -5839,8 +5885,8 @@ export default function App() {
         <div className="notes-header-left">
           <span className="notes-count">
             {conversationSearchResult
-              ? `${displayedNotes.length} relevant · ${notes.length} topics`
-              : `${notes.length} topics`}
+              ? `${displayedNotes.length} relevant · ${visibleNotes.length} topics`
+              : `${visibleNotes.length} topics`}
           </span>
           {saveMsg && (
             <span className={`notes-save-msg${/^(Saved|Updated)/.test(saveMsg) ? " notes-save-msg-success" : ""}`}>
@@ -5898,7 +5944,9 @@ export default function App() {
         renderBatchDivider={(note) => <NoteBatchMeta note={note} />}
         renderNote={({ note, index, size }) => (
           <NoteCard
-            key={index}
+            key={note.id ?? index}
+            noteId={note.id}
+            highlighted={activeCluster && String(note.id) === focusedClusterNoteId}
             number={index + 1}
             title={note.title}
             content={note.content}
@@ -5985,6 +6033,10 @@ export default function App() {
             onToggleCollapsed={() => setHistoryCollapsed(prev => !prev)}
             onNewChat={handleNewChat}
             onSelectConversation={handleSelectConversation}
+            onSelectCluster={handleSelectCluster}
+            onSelectClusterNote={handleSelectClusterNote}
+            activeClusterId={activeCluster?.id ?? null}
+            focusedClusterNoteId={focusedClusterNoteId}
             onExportConversation={openNotionExport}
             onRenameConversation={handleRenameConversation}
             onLabelConversation={handleLabelConversation}
@@ -6049,7 +6101,7 @@ export default function App() {
         </nav>
 
         <main className="container">
-        {activeConversation && notes.length > 0 && (
+        {activeConversation && !activeCluster && visibleNotes.length > 0 && (
           <ShareMenu
             variant="canvas"
             conversation={activeConversation}
@@ -6067,7 +6119,9 @@ export default function App() {
                 : ""
             }`}
           >
-            {activeConversationId && activeConversation?.title
+            {activeCluster?.title
+              ? activeCluster.title
+              : activeConversationId && activeConversation?.title
               ? activeConversation.title
               : user
                 ? "Paste or upload a chat."
@@ -6082,7 +6136,7 @@ export default function App() {
                   </>
                 )}
           </h1>
-          {!activeConversationId && (
+          {!activeConversationId && !activeCluster && (
             <p className="hero-subtitle">
             
             Paste it.  Prism splits it.
