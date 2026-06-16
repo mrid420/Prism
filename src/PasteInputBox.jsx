@@ -99,6 +99,17 @@ export default function PasteInputBox({
     activeImportedLinkUrl ||
     activeSourceAttachments.some(attachment => attachment.type === "link"),
   )
+  const hasPastedTextContent = Boolean(
+    !pendingLinkAttachments.length &&
+    !activeImportedLinkUrl &&
+    !hasFiles &&
+    !activeSourceAttachments.some(attachment => attachment.type === "link") &&
+    (
+      input.trim() ||
+      hasActiveTextAttachments ||
+      (hasContinuingTranscript && transcript.trim())
+    )
+  )
 
   const inputHeaderLabel = pendingLinkAttachments.length > 0 && (input.trim() || hasFiles)
     ? "Chat link + transcript"
@@ -110,7 +121,9 @@ export default function PasteInputBox({
           ? totalFileCount === 1
             ? "Uploaded file"
             : "Uploaded files"
-          : null
+          : hasPastedTextContent
+            ? "Pasted text"
+            : null
 
   const inputPlaceholder = activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasFiles
     ? "Add more text or paste another chat link..."
@@ -192,19 +205,6 @@ export default function PasteInputBox({
           </button>
         ) : null}
         <div className="input-header-actions">
-          {activeImportedLinkUrl && (
-            <span className="input-link-badge">Original link attached</span>
-          )}
-          {pendingLinkAttachments.length > 0 && (
-            <span className="input-link-badge" />
-          )}
-          {hasFiles && (
-            <span className="input-file-badge">
-              {totalFileCount === 1
-                ? (uploadedFileAttachments[0]?.fileName || activeFileAttachments[0]?.fileName)
-                : `${totalFileCount} files`}
-            </span>
-          )}
           {inputCollapseEnabled && (
             <button
               className="input-collapse-button"

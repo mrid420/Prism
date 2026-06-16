@@ -6,7 +6,7 @@ function normalizeSavedNote(card) {
     title: card.title,
     content: card.content,
     source: card.source ?? '',
-    colorIndex: card.color_index ?? 0,
+    colorIndex: card.color_index ?? null,
     createdAt: card.created_at,
     conversationId: card.conversation_id,
   }
@@ -18,7 +18,7 @@ export function normalizeNotesForSearch(notes) {
     title: note.title,
     content: note.content,
     source: note.source ?? '',
-    colorIndex: note.colorIndex ?? note.color_index ?? 0,
+    colorIndex: note.colorIndex ?? note.color_index ?? null,
     createdAt: note.createdAt ?? note.created_at ?? null,
     conversationId: note.conversationId ?? note.conversation_id ?? null,
   }))

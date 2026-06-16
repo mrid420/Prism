@@ -160,7 +160,7 @@ export async function saveTopicCards(notes, noteColors) {
     title: note.title,
     content: note.content,
     source: note.source ?? "",
-    color_index: noteColors[i] ?? i,
+    color_index: noteColors[i] ?? null,
     position: i,
   }))
 
@@ -193,7 +193,7 @@ export async function saveConversationWithCards({ transcript, notes, noteColors,
       title: note.title,
       content: note.content,
       source: note.source ?? "",
-      color_index: noteColors[i] ?? i,
+      color_index: noteColors[i] ?? null,
       position: i,
       detail_level: note.detailLevel ?? null,
       split_mode: note.splitMode ?? null,
@@ -239,7 +239,7 @@ export async function updateConversationWithCards({ id, transcript, notes, noteC
       title: note.title,
       content: note.content,
       source: note.source ?? "",
-      color_index: noteColors[i] ?? i,
+      color_index: noteColors[i] ?? null,
       position: i,
       detail_level: note.detailLevel ?? null,
       split_mode: note.splitMode ?? null,
@@ -288,7 +288,7 @@ export async function appendConversationWithCards({ id, transcript, notes, noteC
       title: note.title,
       content: note.content,
       source: note.source ?? "",
-      color_index: noteColors[i] ?? startPosition + i,
+      color_index: noteColors[i] ?? null,
       position: startPosition + i,
       detail_level: note.detailLevel ?? null,
       split_mode: note.splitMode ?? null,
@@ -674,8 +674,36 @@ export async function loadSavedCardsWithConversations() {
   return data ?? []
 }
 
+export async function updateCard(id, { title, content }) {
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const trimmedTitle = String(title || "").trim()
+  const trimmedContent = String(content || "").trim()
+  if (!trimmedTitle) throw new Error("Title cannot be empty.")
+
+  const { data, error } = await supabase
+    .from("topic_cards")
+    .update({ title: trimmedTitle, content: trimmedContent })
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select("*")
+    .single()
+
+  if (error) throw error
+  return data
+}
+
 export async function deleteCard(id) {
-  const { error } = await supabase.from("topic_cards").delete().eq("id", id)
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const { error } = await supabase
+    .from("topic_cards")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", user.id)
+
   if (error) throw error
 }
 

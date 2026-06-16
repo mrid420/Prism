@@ -44,6 +44,11 @@ import { DetailSlider, getSplitModeLabel, CopyIcon, EyeIcon } from "./pasteInput
 import { NOTE_CARD_TOUCH_LAYOUT_MQ } from "./noteCardUi.js"
 import { exportNoteCardAsPng } from "./lib/exportNoteCardPng.js"
 import { clearNoteCardSingleTap, createNoteCardTouchHandlers } from "./lib/noteCardTouch.js"
+import {
+  getNoteColorKey,
+  readStoredNoteColors,
+  writeStoredNoteColor,
+} from "./lib/noteCardColors.js"
 import { platformFromUrl } from "./lib/platformFromUrl.js"
 import { refract } from "./lib/refract"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
@@ -63,6 +68,8 @@ import {
   loadSavedCardsWithConversations,
   loadNoteClusterSnapshot,
   saveNoteClusterSnapshot,
+  updateCard,
+  deleteCard,
   softDeleteConversation,
   restoreConversation,
   deleteConversation,
@@ -90,6 +97,17 @@ const TOPIC_COLORS = [
   { name: "Orange", colorClass: "color-orange", dot: "#d08048" },
   { name: "Red",    colorClass: "color-red",    dot: "#d45a5a" },
 ]
+
+const NOTE_CARD_DEFAULT_COLOR = {
+  name: "Default",
+  colorClass: "color-default",
+  dot: "rgba(255, 255, 255, 0.55)",
+}
+
+function getNoteCardColor(colorIndex) {
+  if (colorIndex == null) return NOTE_CARD_DEFAULT_COLOR
+  return TOPIC_COLORS[colorIndex % TOPIC_COLORS.length]
+}
 
 const CHAT_LABEL_COLORS = [
   { id: "red", name: "Red", dot: "#d45a5a", bg: "rgba(212, 90, 90, 0.1)", bgHover: "rgba(212, 90, 90, 0.16)", border: "rgba(212, 90, 90, 0.28)" },
@@ -940,7 +958,7 @@ function NotesSearchModal({
                         title={note.title}
                         content={note.content}
                         source={note.source}
-                        colorIndex={note.colorIndex ?? index}
+                        colorIndex={note.colorIndex ?? undefined}
                         size={size}
                         onColorChange={() => {}}
                         onViewConversation={() => onViewConversation(note)}
@@ -981,6 +999,9 @@ const NoteCardFooterToolbar = ({
   onCopy,
   onViewConversation,
   onSelectColor,
+  onRename,
+  onDelete,
+  isEditing = false,
 }) => (
   <div className="card-footer">
     <div className="footer-actions">
@@ -1007,7 +1028,7 @@ const NoteCardFooterToolbar = ({
                 type="button"
                 role="menuitem"
                 className={`note-card-color-swatch${
-                  colorIndex % TOPIC_COLORS.length === index ? " note-card-color-swatch-active" : ""
+                  colorIndex != null && colorIndex % TOPIC_COLORS.length === index ? " note-card-color-swatch-active" : ""
                 }`}
                 style={{ background: topicColor.dot }}
                 onClick={(event) => {
@@ -1018,6 +1039,17 @@ const NoteCardFooterToolbar = ({
                 title={topicColor.name}
               />
             ))}
+            <button
+              type="button"
+              role="menuitem"
+              className="note-card-color-swatch note-card-color-swatch-none"
+              onClick={(event) => {
+                event.stopPropagation()
+                onSelectColor(null)
+              }}
+              aria-label="None"
+              title="None"
+            />
           </div>
         )}
       </div>
@@ -1025,7 +1057,7 @@ const NoteCardFooterToolbar = ({
       <div className="footer-action-slot">
         <button
           type="button"
-          className="action-btn"
+          className="action-btn action-btn-view-chat"
           onClick={(event) => {
             event.stopPropagation()
             onViewConversation?.(event)
@@ -1054,7 +1086,7 @@ const NoteCardFooterToolbar = ({
       <div className="footer-action-slot">
         <button
           type="button"
-          className={`action-btn${openMenu === "export" ? " action-btn-open" : ""}`}
+          className={`action-btn action-btn-export${openMenu === "export" ? " action-btn-open" : ""}`}
           onClick={(event) => {
             event.stopPropagation()
             onMenuToggle("export")
@@ -1078,25 +1110,35 @@ const NoteCardFooterToolbar = ({
       <div className="footer-action-slot">
         <button
           type="button"
-          className={`action-btn${openMenu === "options" ? " action-btn-open" : ""}`}
+          className={`action-btn${isEditing ? " action-btn-open" : ""}`}
+          onMouseDown={(event) => {
+            if (!isEditing) return
+            event.preventDefault()
+          }}
           onClick={(event) => {
             event.stopPropagation()
-            onMenuToggle("options")
+            onRename?.(event)
           }}
-          aria-label="Options"
-          title="Options"
-          aria-expanded={openMenu === "options"}
-          aria-haspopup="menu"
+          aria-label={isEditing ? "Save note" : "Rename note"}
+          title={isEditing ? "Save note" : "Rename note"}
         >
-          <img className="card-action-icon card-action-icon-dots" src={threeDotsIcon} alt="" aria-hidden="true" />
+          <img className="card-action-icon" src={menuRenameIcon} alt="" aria-hidden="true" />
         </button>
-        {openMenu === "options" && (
-          <div
-            className="note-card-footer-dropdown note-card-footer-menu"
-            role="menu"
-            aria-label="Card options"
-          />
-        )}
+      </div>
+
+      <div className="footer-action-slot">
+        <button
+          type="button"
+          className="action-btn action-btn-delete"
+          onClick={(event) => {
+            event.stopPropagation()
+            onDelete?.(event)
+          }}
+          aria-label="Delete note"
+          title="Delete note"
+        >
+          <img className="card-action-icon" src={menuDeleteIcon} alt="" aria-hidden="true" />
+        </button>
       </div>
     </div>
   </div>
@@ -1114,8 +1156,20 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
   onExpand,
   onViewConversation,
   onSelectColor,
+  onRename,
+  onDelete,
   openFooterMenu,
   onFooterMenuToggle,
+  isEditing = false,
+  draftTitle = "",
+  draftContent = "",
+  onDraftTitleChange,
+  onDraftContentChange,
+  onCommitEdit,
+  onCancelEdit,
+  onEditFieldsBlur,
+  titleInputRef,
+  contentInputRef,
   className = "",
   noteId,
   highlighted = false,
@@ -1124,11 +1178,35 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
   onPointerUp,
   onPointerCancel,
 }, ref) {
+  function handleTitleKeyDown(event) {
+    if (!isEditing) return
+    if (event.key === "Enter") {
+      event.preventDefault()
+      event.stopPropagation()
+      contentInputRef?.current?.focus()
+      return
+    }
+    if (event.key === "Escape") {
+      event.preventDefault()
+      event.stopPropagation()
+      onCancelEdit?.()
+    }
+  }
+
+  function handleContentKeyDown(event) {
+    if (!isEditing) return
+    if (event.key === "Escape") {
+      event.preventDefault()
+      event.stopPropagation()
+      onCancelEdit?.()
+    }
+  }
+
   return (
     <div
       ref={ref}
       id={noteId ? `note-card-${noteId}` : undefined}
-      className={`note-card ${color.colorClass}${highlighted ? " note-card--focused" : ""}${className ? ` ${className}` : ""}`}
+      className={`note-card ${color.colorClass}${highlighted ? " note-card--focused" : ""}${isEditing ? " note-card--editing" : ""}${className ? ` ${className}` : ""}`}
       onContextMenu={onContextMenu}
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
@@ -1154,8 +1232,31 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
           </button>
         )}
       </div>
-      <h2 className="note-title">{title}</h2>
-      <p className="note-content">{content}</p>
+      {isEditing ? (
+        <div className="note-card-edit-fields" onBlur={onEditFieldsBlur}>
+          <textarea
+            ref={titleInputRef}
+            className="note-title note-title-field"
+            value={draftTitle}
+            onChange={(event) => onDraftTitleChange?.(event.target.value)}
+            onKeyDown={handleTitleKeyDown}
+            aria-label="Note title"
+          />
+          <textarea
+            ref={contentInputRef}
+            className="note-content note-content-field"
+            value={draftContent}
+            onChange={(event) => onDraftContentChange?.(event.target.value)}
+            onKeyDown={handleContentKeyDown}
+            aria-label="Note content"
+          />
+        </div>
+      ) : (
+        <>
+          <h2 className="note-title">{title}</h2>
+          <p className="note-content">{content}</p>
+        </>
+      )}
       <NoteCardFooterToolbar
         copied={copied}
         color={color}
@@ -1166,6 +1267,9 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
         onCopy={onCopy}
         onViewConversation={onViewConversation}
         onSelectColor={onSelectColor}
+        onRename={onRename}
+        onDelete={onDelete}
+        isEditing={isEditing}
       />
     </div>
   )
@@ -1235,15 +1339,50 @@ function NoteCardModal({ onClose, children }) {
   )
 }
 
-function NoteCard({ number, title, content, source, colorIndex, size = "sm", noteId, highlighted = false, onColorChange, onViewConversation }) {
+function NoteCard({
+  number,
+  title,
+  content,
+  source,
+  colorIndex,
+  size = "sm",
+  noteId,
+  highlighted = false,
+  onColorChange,
+  onViewConversation,
+  onRename,
+  onDelete,
+}) {
   const [copied, setCopied] = useState(false)
   const [contextMenu, setContextMenu] = useState(null)
   const [cardModalOpen, setCardModalOpen] = useState(false)
   const [footerMenu, setFooterMenu] = useState(null)
+  const [isEditing, setIsEditing] = useState(false)
+  const [draftTitle, setDraftTitle] = useState(title)
+  const [draftContent, setDraftContent] = useState(content)
   const cardRef = useRef(null)
+  const titleInputRef = useRef(null)
+  const contentInputRef = useRef(null)
+  const skipEditBlurCommitRef = useRef(false)
   const cardId = useId()
   const isTouchLayout = useNoteCardTouchLayout()
-  const color = TOPIC_COLORS[colorIndex % TOPIC_COLORS.length]
+  const color = getNoteCardColor(colorIndex)
+
+  useEffect(() => {
+    if (!isEditing) {
+      setDraftTitle(title)
+      setDraftContent(content)
+    }
+  }, [title, content, isEditing])
+
+  useLayoutEffect(() => {
+    if (!isEditing) return
+    const input = titleInputRef.current
+    if (!input) return
+    input.focus({ preventScroll: true })
+    const end = input.value.length
+    input.setSelectionRange(end, end)
+  }, [isEditing])
 
   function handleFooterMenuToggle(menu) {
     setFooterMenu(prev => (prev === menu ? null : menu))
@@ -1296,7 +1435,7 @@ function NoteCard({ number, title, content, source, colorIndex, size = "sm", not
   }
 
   const touchHandlers = useMemo(() => {
-    if (!isTouchLayout) return {}
+    if (!isTouchLayout || isEditing) return {}
 
     return createNoteCardTouchHandlers({
       cardId,
@@ -1308,7 +1447,7 @@ function NoteCard({ number, title, content, source, colorIndex, size = "sm", not
         openContextMenuAt(x, y)
       },
     })
-  }, [isTouchLayout, cardId])
+  }, [isTouchLayout, isEditing, cardId])
 
   useEffect(() => () => clearNoteCardSingleTap(), [])
 
@@ -1325,6 +1464,83 @@ function NoteCard({ number, title, content, source, colorIndex, size = "sm", not
     setContextMenu(null)
     setFooterMenu(null)
     setCardModalOpen(true)
+  }
+
+  function handleCancelEdit() {
+    skipEditBlurCommitRef.current = true
+    setDraftTitle(title)
+    setDraftContent(content)
+    setIsEditing(false)
+  }
+
+  async function handleCommitEdit() {
+    if (skipEditBlurCommitRef.current) {
+      skipEditBlurCommitRef.current = false
+      return
+    }
+
+    const trimmedTitle = draftTitle.trim()
+    const trimmedContent = draftContent.trim()
+    setIsEditing(false)
+
+    if (!trimmedTitle) {
+      setDraftTitle(title)
+      setDraftContent(content)
+      return
+    }
+
+    if (trimmedTitle === title && trimmedContent === content) return
+
+    await onRename?.({ title: trimmedTitle, content: trimmedContent })
+  }
+
+  function handleEditFieldsBlur(event) {
+    if (!isEditing) return
+    const container = event.currentTarget
+    requestAnimationFrame(() => {
+      if (!container.contains(document.activeElement)) {
+        void handleCommitEdit()
+      }
+    })
+  }
+
+  function handleRenameClick(event) {
+    event?.stopPropagation?.()
+    setFooterMenu(null)
+    setContextMenu(null)
+    setCardModalOpen(false)
+
+    if (isEditing) {
+      skipEditBlurCommitRef.current = true
+      void handleCommitEdit()
+      return
+    }
+
+    setDraftTitle(title)
+    setDraftContent(content)
+    setIsEditing(true)
+  }
+
+  function handleDeleteClick(event) {
+    event?.stopPropagation?.()
+    setFooterMenu(null)
+    setContextMenu(null)
+    onDelete?.()
+  }
+
+  const editingProps = {
+    isEditing,
+    draftTitle,
+    draftContent,
+    onDraftTitleChange: setDraftTitle,
+    onDraftContentChange: setDraftContent,
+    onCommitEdit: handleCommitEdit,
+    onCancelEdit: handleCancelEdit,
+    onEditFieldsBlur: handleEditFieldsBlur,
+    titleInputRef,
+    contentInputRef,
+    onRename: handleRenameClick,
+    onDelete: handleDeleteClick,
   }
 
   return (
@@ -1351,6 +1567,7 @@ function NoteCard({ number, title, content, source, colorIndex, size = "sm", not
         onPointerDown={touchHandlers.onPointerDown}
         onPointerUp={touchHandlers.onPointerUp}
         onPointerCancel={touchHandlers.onPointerCancel}
+        {...editingProps}
       />
 
       {cardModalOpen && (
@@ -1788,8 +2005,12 @@ function HistoryDeleteConfirmModal({
 }) {
   const ref = useRef(null)
   const isPermanent = mode === "permanent"
-  const itemLabel = itemType === "cluster" ? "cluster" : "chat"
-  const modalTitle = isPermanent ? `Delete ${itemLabel} permanently` : `Delete ${itemLabel}`
+  const itemLabel = itemType === "cluster" ? "cluster" : itemType === "note" ? "note" : "chat"
+  const modalTitle = itemType === "note"
+    ? "Delete note"
+    : isPermanent
+      ? `Delete ${itemLabel} permanently`
+      : `Delete ${itemLabel}`
 
   useEffect(() => {
     function handleKey(event) {
@@ -1815,7 +2036,11 @@ function HistoryDeleteConfirmModal({
         </div>
         <div className="modal-body history-delete-body">
           <p className="history-delete-message">
-            {isPermanent ? (
+            {itemType === "note" ? (
+              <>
+                Permanently delete note <span className="history-delete-item-title">{itemTitle}</span>? This cannot be undone.
+              </>
+            ) : isPermanent ? (
               <>
                 Permanently delete <span className="history-delete-item-title">{itemTitle}</span>? This cannot be undone.
               </>
@@ -2172,10 +2397,6 @@ function buildConversationViewState(conversation) {
     detailLevel: card.detail_level ?? null,
     splitMode: card.split_mode ?? null,
   }))
-  const restoredColors = cards.reduce((acc, card, index) => {
-    acc[index] = card.color_index ?? index
-    return acc
-  }, {})
   const restoredAttachments = parseConversationSourceAttachments(conversation.source_url, {
     sourceType: conversation.source_type,
   })
@@ -2188,15 +2409,8 @@ function buildConversationViewState(conversation) {
       ? ""
       : conversation.transcript,
     notes: restoredNotes,
-    noteColors: restoredColors,
+    noteColors: readStoredNoteColors(conversation.id),
   }
-}
-
-function shiftNoteColorMap(colors, offset) {
-  if (!offset) return colors
-  return Object.fromEntries(
-    Object.entries(colors).map(([index, value]) => [Number(index) + offset, value])
-  )
 }
 
 const HISTORY_PANEL_DEFAULT_WIDTH = 270
@@ -5266,10 +5480,9 @@ export default function App() {
   const getNoteSizeContext = useMemo(
     () => buildNoteSizeContext({
       searchRelevantNotes: conversationSearchResult?.relevantNotes ?? [],
-      noteColors,
       totalNotes: visibleNotes.length,
     }),
-    [conversationSearchResult, noteColors, visibleNotes.length]
+    [conversationSearchResult, visibleNotes.length]
   )
 
   const curatedDisplayedNotes = useMemo(
@@ -5559,7 +5772,7 @@ export default function App() {
       const appendedAt = batchTimestamp || new Date().toISOString()
       const displayResult = result.map(note => ({ ...note, createdAt: appendedAt, detailLevel, splitMode }))
       setNotes(isContinuingSession ? [...displayResult, ...existingNotes] : displayResult)
-      setNoteColors(isContinuingSession ? shiftNoteColorMap(existingNoteColors, displayResult.length) : {})
+      setNoteColors(isContinuingSession ? existingNoteColors : {})
       clearConversationSearch()
 
       if (user) {
@@ -5894,7 +6107,9 @@ export default function App() {
 
     setDeleteConfirming(true)
     try {
-      if (deleteConfirm.mode === "permanent") {
+      if (deleteConfirm.itemType === "note") {
+        await handleDeleteNote(deleteConfirm.item, deleteConfirm.index)
+      } else if (deleteConfirm.mode === "permanent") {
         await handlePermanentDeleteConversation(deleteConfirm.item)
       } else {
         await handleDeleteConversation(deleteConfirm.item)
@@ -5903,6 +6118,104 @@ export default function App() {
     } finally {
       setDeleteConfirming(false)
     }
+  }
+
+  function isSameNote(item, itemIndex, note, index) {
+    if (note.id != null && item.id != null) return item.id === note.id
+    return itemIndex === index
+  }
+
+  function patchNoteList(items, note, index, patch) {
+    return items.map((item, itemIndex) => (
+      isSameNote(item, itemIndex, note, index) ? { ...item, ...patch } : item
+    ))
+  }
+
+  function removeNoteFromList(items, note, index) {
+    return items.filter((item, itemIndex) => !isSameNote(item, itemIndex, note, index))
+  }
+
+  async function handleRenameNote(note, index, { title, content }) {
+    if (activeCluster) {
+      setActiveCluster(prev => (
+        prev ? { ...prev, notes: patchNoteList(prev.notes, note, index, { title, content }) } : prev
+      ))
+    } else {
+      setNotes(prev => patchNoteList(prev, note, index, { title, content }))
+    }
+
+    if (note.id && user) {
+      setError(null)
+      try {
+        await updateCard(note.id, { title, content })
+        if (activeConversationId) {
+          conversationCacheRef.current.delete(activeConversationId)
+        }
+      } catch (renameError) {
+        const revert = { title: note.title, content: note.content }
+        if (activeCluster) {
+          setActiveCluster(prev => (
+            prev ? { ...prev, notes: patchNoteList(prev.notes, note, index, revert) } : prev
+          ))
+        } else {
+          setNotes(prev => patchNoteList(prev, note, index, revert))
+        }
+        setError(renameError.message)
+      }
+    }
+  }
+
+  async function handleDeleteNote(note, index) {
+    const colorKey = getNoteColorKey(note, index)
+    const previousColor = noteColors[colorKey]
+
+    if (activeCluster) {
+      setActiveCluster(prev => (
+        prev ? { ...prev, notes: removeNoteFromList(prev.notes, note, index) } : prev
+      ))
+    } else {
+      setNotes(prev => removeNoteFromList(prev, note, index))
+    }
+
+    setNoteColors(prev => {
+      const next = { ...prev }
+      delete next[colorKey]
+      return next
+    })
+    clearConversationSearch()
+
+    if (note.id && user) {
+      setError(null)
+      try {
+        await deleteCard(note.id)
+        if (activeConversationId) {
+          conversationCacheRef.current.delete(activeConversationId)
+        }
+      } catch (deleteError) {
+        if (activeCluster) {
+          setActiveCluster(prev => {
+            if (!prev) return prev
+            const nextNotes = [...prev.notes]
+            nextNotes.splice(index, 0, note)
+            return { ...prev, notes: nextNotes }
+          })
+        } else {
+          setNotes(prev => {
+            const nextNotes = [...prev]
+            nextNotes.splice(index, 0, note)
+            return nextNotes
+          })
+        }
+        if (previousColor !== undefined) {
+          setNoteColors(prev => ({ ...prev, [colorKey]: previousColor }))
+        }
+        setError(deleteError.message)
+      }
+    }
+  }
+
+  function requestDeleteNote(note, index) {
+    setDeleteConfirm({ itemType: "note", mode: "permanent", item: note, index })
   }
 
   async function handleShareConversation(conversation, destination) {
@@ -6139,7 +6452,10 @@ export default function App() {
         rowCapacity={noteFeedRowCapacity}
         renderBatchStart={(note) => <NoteBatchMeta note={note} />}
         renderBatchDivider={(note) => <NoteBatchMeta note={note} />}
-        renderNote={({ note, index, size }) => (
+        renderNote={({ note, index, size }) => {
+          const noteColorKey = getNoteColorKey(note, index)
+
+          return (
           <NoteCard
             key={note.id ?? index}
             noteId={note.id}
@@ -6148,12 +6464,28 @@ export default function App() {
             title={note.title}
             content={note.content}
             source={note.source}
-            colorIndex={noteColors[index] !== undefined ? noteColors[index] : index}
+            colorIndex={noteColors[noteColorKey]}
             size={size}
-            onColorChange={(colorIndex) => setNoteColors(prev => ({ ...prev, [index]: colorIndex }))}
+            onColorChange={(nextColorIndex) => {
+              setNoteColors(prev => {
+                const next = { ...prev }
+                if (nextColorIndex == null) {
+                  delete next[noteColorKey]
+                } else {
+                  next[noteColorKey] = nextColorIndex
+                }
+                return next
+              })
+              if (activeConversationId) {
+                writeStoredNoteColor(activeConversationId, noteColorKey, nextColorIndex)
+              }
+            }}
             onViewConversation={() => handleViewNoteConversation(note)}
+            onRename={(nextValues) => handleRenameNote(note, index, nextValues)}
+            onDelete={() => requestDeleteNote(note, index)}
           />
-        )}
+          )
+        }}
       />
 
       {conversationSearchResult && displayedNotes.length === 0 && (

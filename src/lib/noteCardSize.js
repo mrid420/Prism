@@ -81,7 +81,6 @@ export function scoreNoteImportance(note, context = {}) {
   else if (context.searchRank === 2) score += 14
   else if (context.searchRank != null) score += 6
 
-  if (context.userRecolored) score += 10
   if (context.pinned) score += 42
 
   return score
@@ -102,7 +101,6 @@ export function getNoteCardSizeClass(size) {
 
 export function buildNoteSizeContext({
   searchRelevantNotes = [],
-  noteColors = {},
   totalNotes = 0,
 } = {}) {
   const searchRankById = new Map(
@@ -112,7 +110,6 @@ export function buildNoteSizeContext({
   return function getContextForNote(note, index) {
     return {
       searchRank: searchRankById.get(String(note.id ?? index)),
-      userRecolored: noteColors[index] !== undefined,
       pinned: Boolean(note.pinned),
       totalNotes,
     }
