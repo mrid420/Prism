@@ -2793,7 +2793,7 @@ body.history-panel-resizing {
 
 .hero-title:not(.hero-title-guest) {
   white-space: nowrap;
-  overflow: hidden;
+  line-height: 1.25;
   max-width: 100%;
   overflow-wrap: normal;
   word-wrap: normal;
@@ -5058,6 +5058,39 @@ body.history-panel-resizing {
   border: none;
   box-shadow: inset 0 0 0 1px var(--note-stroke-color);
   transition: box-shadow 0.25s;
+}
+
+.note-card--enter {
+  opacity: 0;
+  pointer-events: none;
+  animation: note-card-enter 0.34s cubic-bezier(0.34, 1.35, 0.64, 1) forwards;
+  animation-delay: var(--note-card-enter-delay, 0ms);
+}
+
+.note-card--awaiting-reveal {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes note-card-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.88) translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    pointer-events: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-card--enter {
+    opacity: 1;
+    pointer-events: auto;
+    animation: none;
+  }
 }
 
 .note-card--focused {

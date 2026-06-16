@@ -49,6 +49,11 @@ import {
   readStoredNoteColors,
   writeStoredNoteColor,
 } from "./lib/noteCardColors.js"
+import {
+  buildNoteEnterDelays,
+  getNoteAnimationKey,
+  waitForScrollSettled,
+} from "./lib/noteCardEnterAnimation.js"
 import { platformFromUrl } from "./lib/platformFromUrl.js"
 import { refract } from "./lib/refract"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
@@ -1192,6 +1197,9 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
   className = "",
   noteId,
   highlighted = false,
+  enterDelay,
+  awaitingReveal = false,
+  onEnterAnimationEnd,
   onContextMenu,
   onPointerDown,
   onPointerUp,
@@ -1225,7 +1233,13 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
     <div
       ref={ref}
       id={noteId ? `note-card-${noteId}` : undefined}
-      className={`note-card ${color.colorClass}${highlighted ? " note-card--focused" : ""}${isEditing ? " note-card--editing" : ""}${className ? ` ${className}` : ""}`}
+      className={`note-card ${color.colorClass}${highlighted ? " note-card--focused" : ""}${isEditing ? " note-card--editing" : ""}${awaitingReveal ? " note-card--awaiting-reveal" : ""}${!awaitingReveal && enterDelay != null ? " note-card--enter" : ""}${className ? ` ${className}` : ""}`}
+      style={!awaitingReveal && enterDelay != null ? { "--note-card-enter-delay": `${enterDelay}ms` } : undefined}
+      onAnimationEnd={(event) => {
+        if (event.target !== event.currentTarget) return
+        if (event.animationName !== "note-card-enter") return
+        onEnterAnimationEnd?.()
+      }}
       onContextMenu={onContextMenu}
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
@@ -1368,6 +1382,9 @@ function NoteCard({
   size = "sm",
   noteId,
   highlighted = false,
+  enterDelay,
+  awaitingReveal = false,
+  onEnterAnimationEnd,
   onColorChange,
   onViewConversation,
   onExportDestination,
@@ -1388,6 +1405,13 @@ function NoteCard({
   const cardId = useId()
   const isTouchLayout = useNoteCardTouchLayout()
   const color = getNoteCardColor(colorIndex)
+
+  useLayoutEffect(() => {
+    if (enterDelay == null) return
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    if (!prefersReducedMotion) return
+    onEnterAnimationEnd?.()
+  }, [enterDelay, onEnterAnimationEnd])
 
   useEffect(() => {
     if (!isEditing) {
@@ -1593,6 +1617,9 @@ function NoteCard({
         onFooterMenuToggle={handleFooterMenuToggle}
         noteId={noteId}
         highlighted={highlighted}
+        enterDelay={enterDelay}
+        awaitingReveal={awaitingReveal}
+        onEnterAnimationEnd={onEnterAnimationEnd}
         className={getNoteCardSizeClass(size)}
         onContextMenu={handleRightClick}
         onPointerDown={touchHandlers.onPointerDown}
@@ -5316,6 +5343,66 @@ export default function App() {
   const conversationCacheRef = useRef(new Map())
   const conversationLoadSeqRef = useRef(0)
   const activeConversationIdRef = useRef(null)
+  const animatedNoteKeysRef = useRef(new Set())
+  const noteEnterDelaysRef = useRef({})
+  const awaitingRevealNoteKeysRef = useRef(new Set())
+  const [, setEnterAnimationTick] = useState(0)
+
+  const markNotesAsSeen = useCallback((noteList) => {
+    if (!noteList?.length) return
+    noteList.forEach(note => {
+      animatedNoteKeysRef.current.add(getNoteAnimationKey(note))
+    })
+  }, [])
+
+  const scheduleNotesEnterAnimation = useCallback((noteList) => {
+    if (!noteList?.length) return
+
+    const { delays, scheduledKeys } = buildNoteEnterDelays(noteList, animatedNoteKeysRef.current)
+    if (scheduledKeys.length === 0) return
+
+    scheduledKeys.forEach(key => animatedNoteKeysRef.current.add(key))
+    noteEnterDelaysRef.current = { ...noteEnterDelaysRef.current, ...delays }
+    setEnterAnimationTick(tick => tick + 1)
+  }, [])
+
+  const clearNoteEnterAnimation = useCallback((animationKey) => {
+    if (!(animationKey in noteEnterDelaysRef.current)) return
+    const next = { ...noteEnterDelaysRef.current }
+    delete next[animationKey]
+    noteEnterDelaysRef.current = next
+    setEnterAnimationTick(tick => tick + 1)
+  }, [])
+
+  const resetNoteEnterAnimations = useCallback(() => {
+    animatedNoteKeysRef.current.clear()
+    noteEnterDelaysRef.current = {}
+    awaitingRevealNoteKeysRef.current = new Set()
+    setEnterAnimationTick(tick => tick + 1)
+  }, [])
+
+  const revealNotesAfterScroll = useCallback((noteList) => {
+    if (!noteList?.length) return
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const panel = document.getElementById("notes-panel")
+
+        const startReveal = () => {
+          awaitingRevealNoteKeysRef.current = new Set()
+          scheduleNotesEnterAnimation(noteList)
+        }
+
+        if (!panel) {
+          startReveal()
+          return
+        }
+
+        panel.scrollIntoView({ behavior: "smooth", block: "start" })
+        waitForScrollSettled(startReveal)
+      })
+    })
+  }, [scheduleNotesEnterAnimation])
 
   useEffect(() => {
     activeConversationIdRef.current = activeConversationId
@@ -5329,6 +5416,7 @@ export default function App() {
       setPasteInputRevision(revision => revision + 1)
     }
     setNotes(viewState.notes)
+    markNotesAsSeen(viewState.notes)
     setNoteColors(viewState.noteColors)
     setConversationQuery("")
     setConversationSearchError("")
@@ -5339,7 +5427,7 @@ export default function App() {
     setInputCollapseEnabled(true)
     setUploadedFileAttachments([])
     setSessionSourceAttachments([])
-  }, [])
+  }, [markNotesAsSeen])
 
   const deferMarkConversationViewed = useCallback((id) => {
     void markConversationViewed(id)
@@ -5419,6 +5507,7 @@ export default function App() {
         setModalSegments([])
         setLoading(false)
         setLoadingMessage("")
+        resetNoteEnterAnimations()
       }
     })
     return () => subscription.unsubscribe()
@@ -5665,6 +5754,7 @@ export default function App() {
     setInputCollapseEnabled(false)
 
     let splitCompleted = false
+    let completedDisplayResult = null
 
     try {
       let sourceType = uploadedFileAttachments.length === 1 && !pendingLinks.length && !inputText
@@ -5831,6 +5921,9 @@ export default function App() {
       })
       const appendedAt = batchTimestamp || new Date().toISOString()
       const displayResult = result.map(note => ({ ...note, createdAt: appendedAt, detailLevel, splitMode }))
+      completedDisplayResult = displayResult
+      awaitingRevealNoteKeysRef.current = new Set(displayResult.map(getNoteAnimationKey))
+      setEnterAnimationTick(tick => tick + 1)
       setNotes(isContinuingSession ? [...displayResult, ...existingNotes] : displayResult)
       setNoteColors(isContinuingSession ? existingNoteColors : {})
       clearConversationSearch()
@@ -5892,11 +5985,9 @@ export default function App() {
       if (splitCompleted) {
         setInputCollapsed(true)
         setInputCollapseEnabled(true)
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            document.getElementById("notes-panel")?.scrollIntoView({ behavior: "smooth", block: "start" })
-          })
-        })
+        if (completedDisplayResult?.length) {
+          revealNotesAfterScroll(completedDisplayResult)
+        }
       }
     }
   }
@@ -5976,6 +6067,7 @@ export default function App() {
     setActiveConversationId(null)
     setActiveCluster(null)
     setFocusedClusterNoteId(null)
+    resetNoteEnterAnimations()
     setInputCollapsed(false)
     setInputCollapseEnabled(false)
     setUploadedFileAttachments([])
@@ -5983,20 +6075,22 @@ export default function App() {
   }
 
   const handleSelectCluster = useCallback((cluster) => {
+    scheduleNotesEnterAnimation(cluster?.notes ?? [])
     setActiveCluster(cluster)
     setFocusedClusterNoteId(null)
     setConversationQuery("")
     setConversationSearchError("")
     setConversationSearchResult(null)
-  }, [])
+  }, [scheduleNotesEnterAnimation])
 
   const handleSelectClusterNote = useCallback((cluster, note) => {
+    scheduleNotesEnterAnimation(cluster?.notes ?? [])
     setActiveCluster(cluster)
     setFocusedClusterNoteId(note?.id != null ? String(note.id) : null)
     setConversationQuery("")
     setConversationSearchError("")
     setConversationSearchResult(null)
-  }, [])
+  }, [scheduleNotesEnterAnimation])
 
   useEffect(() => {
     if (!focusedClusterNoteId || !activeCluster) return undefined
@@ -6563,6 +6657,9 @@ export default function App() {
         renderBatchDivider={(note) => <NoteBatchMeta note={note} />}
         renderNote={({ note, index, size }) => {
           const noteColorKey = getNoteColorKey(note, index)
+          const animationKey = getNoteAnimationKey(note)
+          const enterDelay = noteEnterDelaysRef.current[animationKey]
+          const awaitingReveal = awaitingRevealNoteKeysRef.current.has(animationKey)
 
           return (
           <NoteCard
@@ -6575,6 +6672,9 @@ export default function App() {
             source={note.source}
             colorIndex={noteColors[noteColorKey]}
             size={size}
+            enterDelay={enterDelay}
+            awaitingReveal={awaitingReveal}
+            onEnterAnimationEnd={() => clearNoteEnterAnimation(animationKey)}
             onColorChange={(nextColorIndex) => {
               setNoteColors(prev => {
                 const next = { ...prev }
