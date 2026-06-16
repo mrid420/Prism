@@ -11,12 +11,12 @@ import menuLabelIcon from "../assets/dropdown_icons/label-outline-svgrepo-com.sv
 import menuDeleteIcon from "../assets/dropdown_icons/delete.svg"
 import menuRestoreIcon from "../assets/dropdown_icons/restore.svg"
 import sidebarIcon from "../assets/sidebar.svg"
-import searchIcon from "../assets/search.svg"
 import settingsIcon from "../assets/settings.svg"
 import faviconIcon from "../assets/favicon.svg"
 import addIcon from "../assets/add.svg"
 import noteIcon from "../assets/note.svg"
 import expandIcon from "../assets/expand.svg"
+import eyeIcon from "../assets/eye.svg"
 import noteShareIcon from "../assets/share.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
 import {
@@ -864,6 +864,7 @@ function NotesSearchModal({
   signedIn,
   onSignIn,
   onViewConversation,
+  onExportDestination,
 }) {
   const ref = useRef(null)
   const rowCapacity = useNoteFeedRowCapacity()
@@ -962,6 +963,7 @@ function NotesSearchModal({
                         size={size}
                         onColorChange={() => {}}
                         onViewConversation={() => onViewConversation(note)}
+                        onExportDestination={(destination) => onExportDestination?.(note, destination)}
                       />
                     )}
                   />
@@ -999,6 +1001,7 @@ const NoteCardFooterToolbar = ({
   onCopy,
   onViewConversation,
   onSelectColor,
+  onExportSelect,
   onRename,
   onDelete,
   isEditing = false,
@@ -1103,7 +1106,22 @@ const NoteCardFooterToolbar = ({
             className="note-card-footer-dropdown note-card-footer-menu"
             role="menu"
             aria-label="Export options"
-          />
+          >
+            {NOTE_CARD_EXPORT_DESTINATIONS.map(option => (
+              <button
+                key={option.id}
+                type="button"
+                role="menuitem"
+                className="nav-share-option"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onExportSelect?.(option.id)
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
@@ -1156,6 +1174,7 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
   onExpand,
   onViewConversation,
   onSelectColor,
+  onExportSelect,
   onRename,
   onDelete,
   openFooterMenu,
@@ -1267,6 +1286,7 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
         onCopy={onCopy}
         onViewConversation={onViewConversation}
         onSelectColor={onSelectColor}
+        onExportSelect={onExportSelect}
         onRename={onRename}
         onDelete={onDelete}
         isEditing={isEditing}
@@ -1350,6 +1370,7 @@ function NoteCard({
   highlighted = false,
   onColorChange,
   onViewConversation,
+  onExportDestination,
   onRename,
   onDelete,
 }) {
@@ -1459,6 +1480,15 @@ function NoteCard({
     }
   }
 
+  async function handleExportSelect(destination) {
+    setFooterMenu(null)
+    if (destination === "png") {
+      await handleExportPng()
+      return
+    }
+    await onExportDestination?.(destination)
+  }
+
   function handleExpand(event) {
     event?.stopPropagation?.()
     setContextMenu(null)
@@ -1558,6 +1588,7 @@ function NoteCard({
         onExpand={handleExpand}
         onViewConversation={onViewConversation}
         onSelectColor={handleSelectColor}
+        onExportSelect={handleExportSelect}
         openFooterMenu={footerMenu}
         onFooterMenuToggle={handleFooterMenuToggle}
         noteId={noteId}
@@ -1583,6 +1614,7 @@ function NoteCard({
             onCopy={handleCopy}
             onViewConversation={onViewConversation}
             onSelectColor={handleSelectColor}
+            onExportSelect={handleExportSelect}
             openFooterMenu={footerMenu}
             onFooterMenuToggle={handleFooterMenuToggle}
             className="note-card-modal-card"
@@ -2453,6 +2485,14 @@ const SHARE_DESTINATIONS = [
   { id: "markdown", label: "Markdown file" },
 ]
 
+const NOTE_CARD_EXPORT_DESTINATIONS = [
+  { id: "notion", label: "Notion" },
+  { id: "obsidian", label: "Obsidian" },
+  { id: "google-docs", label: "Google Docs" },
+  { id: "logseq", label: "Logseq" },
+  { id: "png", label: "PNG" },
+]
+
 function sanitizeShareFilename(title) {
   return String(title || "prism-chat")
     .replace(/[^\w\s-]/g, "")
@@ -2578,12 +2618,6 @@ function SidebarIcon({ expand = false }) {
   )
 }
 
-function HistorySearchIcon() {
-  return (
-    <img className="history-search-button-icon" src={searchIcon} alt="" aria-hidden="true" />
-  )
-}
-
 function HistorySettingsIcon() {
   return (
     <img className="history-panel-account-settings-icon" src={settingsIcon} alt="" aria-hidden="true" />
@@ -2610,7 +2644,6 @@ function HistoryPanelCollapsedRail({
   onNewChat,
   onRefreshClusters,
   clustersRefreshing,
-  onOpenSearch,
   onSignOut,
   conversations,
   starredConversations,
@@ -2676,15 +2709,6 @@ function HistoryPanelCollapsedRail({
           title={activeTab === "chats" ? "New chat" : "Add clusters"}
         >
           <CollapsedRailIcon src={addIcon} />
-        </button>
-        <button
-          type="button"
-          className="history-panel-collapsed-action"
-          onClick={onOpenSearch}
-          aria-label="Search notes"
-          title="Search notes"
-        >
-          <CollapsedRailIcon src={searchIcon} />
         </button>
         <button
           ref={starButtonRef}
@@ -3355,6 +3379,7 @@ function ShareMenu({ conversation, onShare, onOpenNotionExport, shareStatus, var
   const containerRef = useRef(null)
   const isActive = shareStatus?.id === conversation.id
   const isCanvas = variant === "canvas"
+  const isNav = variant === "nav"
 
   useEffect(() => {
     if (!open) return
@@ -3376,29 +3401,40 @@ function ShareMenu({ conversation, onShare, onOpenNotionExport, shareStatus, var
     await onShare(conversation, destination)
   }
 
+  const menuClass = isNav ? "nav-share-menu" : isCanvas ? "canvas-share-menu" : "history-share-menu"
+  const buttonClass = isNav ? "nav-export-button" : isCanvas ? "canvas-share-button" : "history-share-button"
+  const buttonOpenClass = isNav ? "nav-export-button-open" : isCanvas ? "canvas-share-button-open" : "history-share-button-open"
+  const dropdownClass = isNav ? "nav-share-dropdown" : isCanvas ? "canvas-share-dropdown" : "history-share-dropdown"
+  const optionClass = isNav ? "nav-share-option" : isCanvas ? "canvas-share-option" : "history-share-option"
+  const statusClass = isNav ? "nav-share-status" : isCanvas ? "canvas-share-status" : "history-share-status"
+
   return (
     <div
-      className={isCanvas ? "canvas-share-menu" : "history-share-menu"}
+      className={menuClass}
       ref={containerRef}
     >
       <button
         type="button"
-        className={`${isCanvas ? "canvas-share-button" : "history-share-button"}${open ? ` ${isCanvas ? "canvas-share-button-open" : "history-share-button-open"}` : ""}`}
+        className={`${buttonClass}${open ? ` ${buttonOpenClass}` : ""}`}
         onClick={(event) => {
           event.stopPropagation()
           setOpen(prev => !prev)
         }}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`Share ${conversation.title}`}
-        title="Share chat"
+        aria-label={isNav ? "Export notes" : `Share ${conversation.title}`}
+        title={isNav ? "Export notes" : "Share chat"}
       >
-        <ShareIcon />
+        {isNav ? (
+          <img className="nav-export-icon" src={noteShareIcon} alt="" aria-hidden="true" />
+        ) : (
+          <ShareIcon />
+        )}
       </button>
 
       {open && (
         <div
-          className={isCanvas ? "canvas-share-dropdown" : "history-share-dropdown"}
+          className={dropdownClass}
           role="menu"
           aria-label="Share destination"
         >
@@ -3407,7 +3443,7 @@ function ShareMenu({ conversation, onShare, onOpenNotionExport, shareStatus, var
               key={option.id}
               type="button"
               role="menuitem"
-              className={isCanvas ? "canvas-share-option" : "history-share-option"}
+              className={optionClass}
               onClick={(event) => {
                 event.stopPropagation()
                 handleSelect(option.id)
@@ -3420,7 +3456,7 @@ function ShareMenu({ conversation, onShare, onOpenNotionExport, shareStatus, var
       )}
 
       {isActive && shareStatus.message && (
-        <span className={isCanvas ? "canvas-share-status" : "history-share-status"}>
+        <span className={statusClass}>
           {shareStatus.message}
         </span>
       )}
@@ -3815,7 +3851,6 @@ function HistoryPanel({
   onToggleStar,
   onSignOut,
   onActiveTabChange,
-  onOpenSearch,
 }) {
   const [activeTab, setActiveTab] = useState("chats")
 
@@ -4254,7 +4289,6 @@ function HistoryPanel({
             onNewChat={onNewChat}
             onRefreshClusters={refreshClusters}
             clustersRefreshing={clustersRefreshing}
-            onOpenSearch={onOpenSearch}
             onSignOut={onSignOut}
             conversations={conversations}
             starredConversations={starredConversations}
@@ -4296,15 +4330,6 @@ function HistoryPanel({
             <PrismLogo />
           </div>
           <div className="history-header-actions">
-            <button
-              className="history-arrow-button"
-              type="button"
-              onClick={onOpenSearch}
-              aria-label="Search notes"
-              title="Search notes"
-            >
-              <HistorySearchIcon />
-            </button>
             <button
               className="history-arrow-button"
               onClick={onToggleCollapsed}
@@ -5200,6 +5225,40 @@ function readStoredCustomKeywords() {
   return ""
 }
 
+function useFitSingleLineText(ref, enabled, text) {
+  useLayoutEffect(() => {
+    if (!enabled) return undefined
+
+    const element = ref.current
+    if (!element) return undefined
+
+    function fit() {
+      element.style.fontSize = ""
+      let size = parseFloat(window.getComputedStyle(element).fontSize)
+      const minSize = 18
+      const maxWidth = element.parentElement?.clientWidth ?? element.clientWidth
+
+      while (size > minSize && element.scrollWidth > maxWidth + 1) {
+        size -= 0.5
+        element.style.fontSize = `${size}px`
+      }
+    }
+
+    fit()
+
+    const resizeTarget = element.parentElement ?? element
+    const resizeObserver = new ResizeObserver(fit)
+    resizeObserver.observe(resizeTarget)
+    window.addEventListener("resize", fit)
+
+    return () => {
+      resizeObserver.disconnect()
+      window.removeEventListener("resize", fit)
+      element.style.fontSize = ""
+    }
+  }, [enabled, ref, text])
+}
+
 export default function App() {
   const [pasteInputRevision, setPasteInputRevision] = useState(0)
   const [pasteInputSeed, setPasteInputSeed] = useState("")
@@ -5208,6 +5267,7 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [conversationQuery, setConversationQuery] = useState("")
+  const [conversationSearchFocused, setConversationSearchFocused] = useState(false)
   const [conversationSearchLoading, setConversationSearchLoading] = useState(false)
   const [conversationSearchError, setConversationSearchError] = useState("")
   const [conversationSearchResult, setConversationSearchResult] = useState(null)
@@ -6311,6 +6371,34 @@ export default function App() {
     }
   }
 
+  async function handleExportSingleNote(note, destination) {
+    if (destination === "notion") {
+      if (!user) {
+        setAuthOpen(true)
+        return
+      }
+
+      setNotionExportContext({
+        conversation: activeConversation || { id: note.id, title: note.title },
+        title: note.title,
+        notes: [{ title: note.title, content: note.content }],
+      })
+      return
+    }
+
+    setHistoryError("")
+    try {
+      await exportConversationShare({
+        title: note.title,
+        notes: [{ title: note.title, content: note.content }],
+        createdAt: note.createdAt || note.created_at || activeConversation?.created_at,
+        destination,
+      })
+    } catch (error) {
+      setHistoryError(error.message)
+    }
+  }
+
   useEffect(() => {
     if (!user) return
 
@@ -6351,6 +6439,12 @@ export default function App() {
   const activeConversation = activeConversationId
     ? conversations.find(conversation => conversation.id === activeConversationId)
     : null
+  const heroTitleRef = useRef(null)
+  const isGuestHeroTitle = !user && !(activeConversationId && activeConversation?.title)
+  const fittedHeroTitleText = activeCluster?.title
+    ?? (activeConversationId && activeConversation?.title)
+    ?? (user ? "Paste or upload a chat." : "")
+  useFitSingleLineText(heroTitleRef, !isGuestHeroTitle, fittedHeroTitleText)
   const activeSourceAttachments = activeConversation
     ? parseConversationSourceAttachments(activeConversation.source_url, {
       sourceType: activeConversation.source_type,
@@ -6404,10 +6498,22 @@ export default function App() {
             </span>
           )}
         </div>
-        <form
-          className={`input-box notes-search-form notes-search-form-inline${conversationQuery.trim() ? " notes-search-form-inline--expanded" : ""}`}
-          onSubmit={handleConversationNotesSearch}
-        >
+        <div className="notes-header-actions">
+          {transcript && (
+            <button
+              type="button"
+              className="input-box notes-view-chats-button"
+              onClick={openFullConversationModal}
+              aria-label="View Chats"
+            >
+              <span className="notes-view-chats-label">View Chats</span>
+              <img className="notes-view-chats-icon" src={eyeIcon} alt="" aria-hidden="true" />
+            </button>
+          )}
+          <form
+            className={`input-box notes-search-form notes-search-form-inline${conversationQuery.trim() || conversationSearchFocused ? " notes-search-form-inline--expanded" : ""}`}
+            onSubmit={handleConversationNotesSearch}
+          >
           <input
             className="notes-search-input"
             value={conversationQuery}
@@ -6419,6 +6525,8 @@ export default function App() {
                 setConversationSearchResult(null)
               }
             }}
+            onFocus={() => setConversationSearchFocused(true)}
+            onBlur={() => setConversationSearchFocused(false)}
             placeholder="Ask your notes"
             aria-label="Ask your notes"
             disabled={conversationSearchLoading}
@@ -6432,6 +6540,7 @@ export default function App() {
             {conversationSearchLoading ? "Searching..." : "Ask"}
           </button>
         </form>
+        </div>
       </div>
 
       {conversationSearchError && (
@@ -6481,6 +6590,7 @@ export default function App() {
               }
             }}
             onViewConversation={() => handleViewNoteConversation(note)}
+            onExportDestination={(destination) => handleExportSingleNote(note, destination)}
             onRename={(nextValues) => handleRenameNote(note, index, nextValues)}
             onDelete={() => requestDeleteNote(note, index)}
           />
@@ -6545,6 +6655,7 @@ export default function App() {
             setAuthOpen(true)
           }}
           onViewConversation={handleViewNoteConversation}
+          onExportDestination={handleExportSingleNote}
         />
       )}
 
@@ -6575,7 +6686,6 @@ export default function App() {
             onToggleStar={handleToggleStar}
             onSignOut={handleSignOut}
             onActiveTabChange={handleHistoryActiveTabChange}
-            onOpenSearch={openSearchModal}
           />
         )}
 
@@ -6603,18 +6713,19 @@ export default function App() {
             </div>
           )}
           <div className="nav-actions">
-            {transcript && (
-              <button
-                className="btn-ghost"
-                onClick={openFullConversationModal}
-              >
-                View conversation
-              </button>
-            )}
             {!user && (
               <button className="nav-sign-in-btn" onClick={() => setAuthOpen(true)}>
                 Sign in
               </button>
+            )}
+            {user && activeConversation && visibleNotes.length > 0 && (
+              <ShareMenu
+                variant="nav"
+                conversation={activeConversation}
+                onShare={handleCanvasShare}
+                onOpenNotionExport={openNotionExport}
+                shareStatus={canvasShareStatus}
+              />
             )}
             {user && (
               <button
@@ -6630,22 +6741,11 @@ export default function App() {
         </nav>
 
         <main className="container">
-        {activeConversation && !activeCluster && visibleNotes.length > 0 && (
-          <ShareMenu
-            variant="canvas"
-            conversation={activeConversation}
-            onShare={handleCanvasShare}
-            onOpenNotionExport={openNotionExport}
-            shareStatus={canvasShareStatus}
-          />
-        )}
-
         <div className="hero">
           <h1
+            ref={heroTitleRef}
             className={`hero-title${
-              !user && !(activeConversationId && activeConversation?.title)
-                ? " hero-title-guest"
-                : ""
+              isGuestHeroTitle ? " hero-title-guest" : ""
             }`}
           >
             {activeCluster?.title
