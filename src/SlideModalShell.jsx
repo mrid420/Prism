@@ -1,0 +1,115 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+
+const EXIT_FALLBACK_MS = 450
+
+function prefersReducedMotion() {
+  return typeof window !== "undefined"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+}
+
+export default function SlideModalShell({
+  open,
+  onClose,
+  overlayClassName = "",
+  panelClassName = "",
+  children,
+}) {
+  const [mounted, setMounted] = useState(open)
+  const [exiting, setExiting] = useState(false)
+  const onCloseRef = useRef(onClose)
+  const prevOpenRef = useRef(open)
+  const finishedExitRef = useRef(false)
+
+  onCloseRef.current = onClose
+
+  const finishExit = useCallback(() => {
+    if (finishedExitRef.current) return
+    finishedExitRef.current = true
+    setMounted(false)
+    setExiting(false)
+    onCloseRef.current?.()
+  }, [])
+
+  useEffect(() => {
+    const wasOpen = prevOpenRef.current
+
+    if (open && !wasOpen) {
+      finishedExitRef.current = false
+      setMounted(true)
+      setExiting(false)
+    }
+
+    if (!open && wasOpen && mounted) {
+      setExiting(true)
+    }
+
+    prevOpenRef.current = open
+  }, [open, mounted])
+
+  const beginClose = useCallback(() => {
+    if (exiting) return
+    setExiting(true)
+  }, [exiting])
+
+  useEffect(() => {
+    if (!exiting) return
+
+    if (prefersReducedMotion()) {
+      finishExit()
+      return
+    }
+
+    const timeout = window.setTimeout(finishExit, EXIT_FALLBACK_MS)
+    return () => window.clearTimeout(timeout)
+  }, [exiting, finishExit])
+
+  useEffect(() => {
+    if (!mounted || exiting) return
+
+    function handleKey(event) {
+      if (event.key === "Escape") beginClose()
+    }
+
+    document.addEventListener("keydown", handleKey)
+    return () => document.removeEventListener("keydown", handleKey)
+  }, [mounted, exiting, beginClose])
+
+  function handlePanelAnimationEnd(event) {
+    if (event.target !== event.currentTarget) return
+    if (!exiting) return
+    if (event.animationName !== "modal-slide-up-out") return
+    finishExit()
+  }
+
+  if (!mounted) return null
+
+  const overlayClass = [
+    "modal-overlay",
+    "modal-overlay--slide",
+    exiting ? "modal-overlay--slide-exit" : "modal-overlay--slide-enter",
+    overlayClassName,
+  ].filter(Boolean).join(" ")
+
+  const panelClass = [
+    "modal",
+    "modal--slide",
+    exiting ? "modal--slide-exit" : "modal--slide-enter",
+    panelClassName,
+  ].filter(Boolean).join(" ")
+
+  return (
+    <div
+      className={overlayClass}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) beginClose()
+      }}
+    >
+      <div
+        className={panelClass}
+        onAnimationEnd={handlePanelAnimationEnd}
+      >
+        {typeof children === "function" ? children({ requestClose: beginClose }) : children}
+      </div>
+    </div>
+  )
+}

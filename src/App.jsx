@@ -11,14 +11,17 @@ import menuLabelIcon from "../assets/dropdown_icons/label-outline-svgrepo-com.sv
 import menuDeleteIcon from "../assets/dropdown_icons/delete.svg"
 import menuRestoreIcon from "../assets/dropdown_icons/restore.svg"
 import sidebarIcon from "../assets/sidebar.svg"
+import searchIcon from "../assets/search.svg"
 import settingsIcon from "../assets/settings.svg"
 import faviconIcon from "../assets/favicon.svg"
 import addIcon from "../assets/add.svg"
 import noteIcon from "../assets/note.svg"
 import expandIcon from "../assets/expand.svg"
 import eyeIcon from "../assets/eye.svg"
+import triDropdownIcon from "../assets/tri_dropdown.svg"
 import noteShareIcon from "../assets/share.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
+import SlideModalShell from "./SlideModalShell.jsx"
 import {
   NotesFeedFromDisplayed,
   useNoteFeedRowCapacity,
@@ -750,58 +753,57 @@ function parseTranscriptToMessages(transcript) {
   return rebalanceAllAiConversation(dedupeConversationMessages(repairPerplexityDisplayMessages(messages)))
 }
 
-function ConversationModal({ segments = [], onClose }) {
-  useEffect(() => {
-    const handleKey = (e) => { if (e.key === "Escape") onClose() }
-    document.addEventListener("keydown", handleKey)
-    return () => document.removeEventListener("keydown", handleKey)
-  }, [onClose])
-
+function ConversationModal({ open, segments = [], onClose }) {
   const visibleSegments = segments.filter(segment => segment?.transcript?.trim())
-  if (visibleSegments.length === 0) return null
 
   return (
-    <div className="modal-overlay modal-overlay-front" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="modal">
-        <div className="modal-header">
-          <span className="modal-title">Original Conversation</span>
-          <button className="modal-close" onClick={onClose}>×</button>
-        </div>
+    <SlideModalShell
+      open={open && visibleSegments.length > 0}
+      onClose={onClose}
+      overlayClassName="modal-overlay-front"
+    >
+      {({ requestClose }) => (
+        <>
+          <div className="modal-header">
+            <span className="modal-title">Original Conversation</span>
+            <button className="modal-close" onClick={requestClose}>×</button>
+          </div>
 
-        <div className="modal-body">
-          {visibleSegments.map((segment, segmentIndex) => {
-            const displayMessages = parseTranscriptToMessages(segment.transcript)
+          <div className="modal-body">
+            {visibleSegments.map((segment, segmentIndex) => {
+              const displayMessages = parseTranscriptToMessages(segment.transcript)
 
-            return (
-              <Fragment key={segmentIndex}>
-                {segmentIndex > 0 && <div className="conversation-segment-divider" />}
-                {segment.timestamp && (
-                  <div className="conversation-segment-header">
-                    <span className="conversation-time-stamp">{formatHistoryTimestamp(segment.timestamp)}</span>
-                  </div>
-                )}
-                {displayMessages.length > 0 ? displayMessages.map((msg, i) => (
-                  <div key={i} className={msg.role === "human" ? "msg-row-human" : "msg-row-ai"}>
-                    <div className={`msg-bubble ${msg.role === "human" ? "msg-bubble-human" : "msg-bubble-ai"}`}>
-                      <span className={`msg-role ${msg.role === "human" ? "msg-role-human" : "msg-role-ai"}`}>
-                        {msg.role === "human" ? "You" : "AI"}
-                      </span>
-                      <MessageMarkdown text={msg.text} />
+              return (
+                <Fragment key={segmentIndex}>
+                  {segmentIndex > 0 && <div className="conversation-segment-divider" />}
+                  {segment.timestamp && (
+                    <div className="conversation-segment-header">
+                      <span className="conversation-time-stamp">{formatHistoryTimestamp(segment.timestamp)}</span>
                     </div>
-                  </div>
-                )) : (
-                  <MessageMarkdown text={segment.transcript} className="modal-plain-text" />
-                )}
-              </Fragment>
-            )
-          })}
-        </div>
+                  )}
+                  {displayMessages.length > 0 ? displayMessages.map((msg, i) => (
+                    <div key={i} className={msg.role === "human" ? "msg-row-human" : "msg-row-ai"}>
+                      <div className={`msg-bubble ${msg.role === "human" ? "msg-bubble-human" : "msg-bubble-ai"}`}>
+                        <span className={`msg-role ${msg.role === "human" ? "msg-role-human" : "msg-role-ai"}`}>
+                          {msg.role === "human" ? "You" : "AI"}
+                        </span>
+                        <MessageMarkdown text={msg.text} />
+                      </div>
+                    </div>
+                  )) : (
+                    <MessageMarkdown text={segment.transcript} className="modal-plain-text" />
+                  )}
+                </Fragment>
+              )
+            })}
+          </div>
 
-        <div className="modal-footer">
-          <button className="btn-ghost" onClick={onClose}>Close</button>
-        </div>
-      </div>
-    </div>
+          <div className="modal-footer">
+            <button className="btn-ghost" onClick={requestClose}>Close</button>
+          </div>
+        </>
+      )}
+    </SlideModalShell>
   )
 }
 
@@ -814,51 +816,13 @@ function SearchIcon() {
   )
 }
 
-function SearchMenuModal({ onClose, previousSearch, onSelectPrevious, onSelectNew }) {
-  const ref = useRef(null)
-
-  useEffect(() => {
-    const handleKey = (e) => { if (e.key === "Escape") onClose() }
-    document.addEventListener("keydown", handleKey)
-    return () => document.removeEventListener("keydown", handleKey)
-  }, [onClose])
-
-  return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="modal modal-search-menu" ref={ref}>
-        <div className="modal-header">
-          <span className="modal-title">Search notes</span>
-          <button className="modal-close" onClick={onClose} aria-label="Close search">×</button>
-        </div>
-        <div className="modal-body search-menu-body">
-          <p className="notes-search-subtitle">Continue a previous search or start a new one.</p>
-          <div className="search-menu-options">
-            <button
-              className="search-menu-option"
-              type="button"
-              disabled={!previousSearch}
-              onClick={onSelectPrevious}
-            >
-              <span className="search-menu-option-label">Previous search</span>
-              {previousSearch ? (
-                <span className="search-menu-option-preview">{previousSearch.query}</span>
-              ) : (
-                <span className="search-menu-option-preview search-menu-option-preview-muted">No previous search yet</span>
-              )}
-            </button>
-            <button className="search-menu-option search-menu-option-accent" type="button" onClick={onSelectNew}>
-              <span className="search-menu-option-label">New search</span>
-              <span className="search-menu-option-preview">Ask a new question about your notes</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function NotesSearchModal({
+function SearchModalFlow({
+  open,
+  view,
   onClose,
+  previousSearch,
+  onSelectPrevious,
+  onSelectNew,
   onBack,
   query,
   onQueryChange,
@@ -871,7 +835,6 @@ function NotesSearchModal({
   onViewConversation,
   onExportDestination,
 }) {
-  const ref = useRef(null)
   const rowCapacity = useNoteFeedRowCapacity()
   const searchDisplayedNotes = useMemo(() => {
     const relevantNotes = result?.relevantNotes ?? []
@@ -885,100 +848,132 @@ function NotesSearchModal({
     }))
   }, [result])
 
-  useEffect(() => {
-    const handleKey = (e) => { if (e.key === "Escape") onClose() }
-    document.addEventListener("keydown", handleKey)
-    return () => document.removeEventListener("keydown", handleKey)
-  }, [onClose])
-
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="modal modal-search" ref={ref}>
-        <div className="modal-header">
-          <div className="modal-header-start">
-            {onBack && (
-              <button className="modal-back" type="button" onClick={onBack} aria-label="Back to search options">
-                ‹
-              </button>
-            )}
-            <span className="modal-title">Ask your notes</span>
+    <SlideModalShell
+      open={open}
+      onClose={onClose}
+      panelClassName={view === "menu" ? "modal-search-menu" : "modal-search"}
+    >
+      {({ requestClose }) => view === "menu" ? (
+        <>
+          <div className="modal-header">
+            <span className="modal-title">Search notes</span>
+            <button className="modal-close" onClick={requestClose} aria-label="Close search">×</button>
           </div>
-          <button className="modal-close" onClick={onClose} aria-label="Close search">×</button>
-        </div>
-        <div className="modal-body notes-search-modal-body">
-          <p className="notes-search-subtitle">
-            {signedIn
-              ? "Search across everything you have saved in Prism."
-              : "Sign in to search all saved notes, or ask about the notes in your current chat."}
-          </p>
-
-          <form className="notes-search-form" onSubmit={onSubmit}>
-            <input
-              className="notes-search-input"
-              value={query}
-              onChange={(e) => onQueryChange(e.target.value)}
-              placeholder="What did I learn about deployment strategies?"
-              disabled={loading}
-              autoFocus
-            />
-            <button className="btn-accent notes-search-button" type="submit" disabled={loading || !query.trim()}>
-              {loading && <span className="spinner" />}
-              {loading ? "Searching..." : "Ask"}
-            </button>
-          </form>
-
-          {!signedIn && (
-            <p className="notes-search-hint">
-              <button className="notes-search-link" type="button" onClick={onSignIn}>
-                Sign in
+          <div className="modal-body search-menu-body">
+            <p className="notes-search-subtitle">Continue a previous search or start a new one.</p>
+            <div className="search-menu-options">
+              <button
+                className="search-menu-option"
+                type="button"
+                disabled={!previousSearch}
+                onClick={onSelectPrevious}
+              >
+                <span className="search-menu-option-label">Previous search</span>
+                {previousSearch ? (
+                  <span className="search-menu-option-preview">{previousSearch.query}</span>
+                ) : (
+                  <span className="search-menu-option-preview search-menu-option-preview-muted">No previous search yet</span>
+                )}
               </button>
-              {" "}to search notes saved across all your chats.
-            </p>
-          )}
-
-          {error && <div className="error-box notes-search-error">{error}</div>}
-
-          {result && (
-            <div className="notes-search-results">
-              <div className="notes-search-answer">
-                <p className="notes-search-answer-label">Answer</p>
-                <p className="notes-search-answer-text">{result.answer}</p>
-              </div>
-
-              {result.relevantNotes.length > 0 && (
-                <div className="notes-search-relevant">
-                  <p className="notes-search-relevant-label">
-                    {result.relevantNotes.length} relevant note{result.relevantNotes.length === 1 ? "" : "s"}
-                  </p>
-                  <NotesFeedFromDisplayed
-                    className="notes-search-grid"
-                    displayedNotes={searchDisplayedNotes}
-                    rowCapacity={rowCapacity}
-                    includeBatchMarkers={false}
-                    renderBatchStart={() => null}
-                    renderBatchDivider={() => null}
-                    renderNote={({ note, index, size }) => (
-                      <NoteCard
-                        key={note.id}
-                        number={index + 1}
-                        title={note.title}
-                        content={note.content}
-                        source={note.source}
-                        colorIndex={note.colorIndex ?? undefined}
-                        size={size}
-                        onColorChange={() => {}}
-                        onViewConversation={() => onViewConversation(note)}
-                        onExportDestination={(destination) => onExportDestination?.(note, destination)}
-                      />
-                    )}
-                  />
-                </div>
-              )}
+              <button className="search-menu-option search-menu-option-accent" type="button" onClick={onSelectNew}>
+                <span className="search-menu-option-label">New search</span>
+                <span className="search-menu-option-preview">Ask a new question about your notes</span>
+              </button>
             </div>
-          )}
-        </div>
-      </div>
-    </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="modal-header">
+            <div className="modal-header-start">
+              {onBack && (
+                <button className="modal-back" type="button" onClick={onBack} aria-label="Back to search options">
+                  ‹
+                </button>
+              )}
+              <span className="modal-title">Ask your notes</span>
+            </div>
+            <button className="modal-close" onClick={requestClose} aria-label="Close search">×</button>
+          </div>
+          <div className="modal-body notes-search-modal-body">
+            <p className="notes-search-subtitle">
+              {signedIn
+                ? "Search across everything you have saved in Prism."
+                : "Sign in to search all saved notes, or ask about the notes in your current chat."}
+            </p>
+
+            <form className="notes-search-form" onSubmit={onSubmit}>
+              <input
+                className="notes-search-input"
+                value={query}
+                onChange={(e) => onQueryChange(e.target.value)}
+                placeholder="What did I learn about deployment strategies?"
+                disabled={loading}
+                autoFocus
+              />
+              <button className="btn-accent notes-search-button" type="submit" disabled={loading || !query.trim()}>
+                {loading && <span className="spinner" />}
+                {loading ? "Searching..." : "Ask"}
+              </button>
+            </form>
+
+            {!signedIn && (
+              <p className="notes-search-hint">
+                <button className="notes-search-link" type="button" onClick={() => {
+                  requestClose()
+                  onSignIn?.()
+                }}>
+                  Sign in
+                </button>
+                {" "}to search notes saved across all your chats.
+              </p>
+            )}
+
+            {error && <div className="error-box notes-search-error">{error}</div>}
+
+            {result && (
+              <div className="notes-search-results">
+                <div className="notes-search-answer">
+                  <p className="notes-search-answer-label">Answer</p>
+                  <p className="notes-search-answer-text">{result.answer}</p>
+                </div>
+
+                {result.relevantNotes.length > 0 && (
+                  <div className="notes-search-relevant">
+                    <p className="notes-search-relevant-label">
+                      {result.relevantNotes.length} relevant note{result.relevantNotes.length === 1 ? "" : "s"}
+                    </p>
+                    <NotesFeedFromDisplayed
+                      className="notes-search-grid"
+                      displayedNotes={searchDisplayedNotes}
+                      rowCapacity={rowCapacity}
+                      includeBatchMarkers={false}
+                      renderBatchStart={() => null}
+                      renderBatchDivider={() => null}
+                      renderNote={({ note, index, size }) => (
+                        <NoteCard
+                          key={note.id}
+                          number={index + 1}
+                          title={note.title}
+                          content={note.content}
+                          source={note.source}
+                          colorIndex={note.colorIndex ?? undefined}
+                          size={size}
+                          onColorChange={() => {}}
+                          onViewConversation={() => onViewConversation(note)}
+                          onExportDestination={(destination) => onExportDestination?.(note, destination)}
+                        />
+                      )}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </SlideModalShell>
   )
 }
 
@@ -2645,6 +2640,12 @@ function SidebarIcon({ expand = false }) {
   )
 }
 
+function HistorySearchIcon() {
+  return (
+    <img className="history-search-button-icon" src={searchIcon} alt="" aria-hidden="true" />
+  )
+}
+
 function HistorySettingsIcon() {
   return (
     <img className="history-panel-account-settings-icon" src={settingsIcon} alt="" aria-hidden="true" />
@@ -2671,6 +2672,7 @@ function HistoryPanelCollapsedRail({
   onNewChat,
   onRefreshClusters,
   clustersRefreshing,
+  onOpenSearch,
   onSignOut,
   conversations,
   starredConversations,
@@ -2736,6 +2738,15 @@ function HistoryPanelCollapsedRail({
           title={activeTab === "chats" ? "New chat" : "Add clusters"}
         >
           <CollapsedRailIcon src={addIcon} />
+        </button>
+        <button
+          type="button"
+          className="history-panel-collapsed-action"
+          onClick={onOpenSearch}
+          aria-label="Search notes"
+          title="Search notes"
+        >
+          <CollapsedRailIcon src={searchIcon} />
         </button>
         <button
           ref={starButtonRef}
@@ -3501,18 +3512,12 @@ function HistorySectionToggle({ label, expanded, onToggle }) {
       aria-label={expanded ? `Collapse ${label.toLowerCase()} list` : `Expand ${label.toLowerCase()} list`}
     >
       <span className="history-sort-label">{label}</span>
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+      <img
         className="history-sort-label-chevron"
-      >
-        <path d="M6 9l6 6 6-6" />
-      </svg>
+        src={triDropdownIcon}
+        alt=""
+        aria-hidden="true"
+      />
     </button>
   )
 }
@@ -3878,6 +3883,7 @@ function HistoryPanel({
   onToggleStar,
   onSignOut,
   onActiveTabChange,
+  onOpenSearch,
 }) {
   const [activeTab, setActiveTab] = useState("chats")
 
@@ -4316,6 +4322,7 @@ function HistoryPanel({
             onNewChat={onNewChat}
             onRefreshClusters={refreshClusters}
             clustersRefreshing={clustersRefreshing}
+            onOpenSearch={onOpenSearch}
             onSignOut={onSignOut}
             conversations={conversations}
             starredConversations={starredConversations}
@@ -4357,6 +4364,15 @@ function HistoryPanel({
             <PrismLogo />
           </div>
           <div className="history-header-actions">
+            <button
+              className="history-arrow-button"
+              type="button"
+              onClick={onOpenSearch}
+              aria-label="Search notes"
+              title="Search notes"
+            >
+              <HistorySearchIcon />
+            </button>
             <button
               className="history-arrow-button"
               onClick={onToggleCollapsed}
@@ -5298,6 +5314,7 @@ export default function App() {
   const [conversationSearchLoading, setConversationSearchLoading] = useState(false)
   const [conversationSearchError, setConversationSearchError] = useState("")
   const [conversationSearchResult, setConversationSearchResult] = useState(null)
+  const [conversationShowRelevantNotesOnly, setConversationShowRelevantNotesOnly] = useState(false)
   const [aiQuery, setAiQuery] = useState("")
   const [aiSearchLoading, setAiSearchLoading] = useState(false)
   const [aiSearchError, setAiSearchError] = useState("")
@@ -5582,6 +5599,7 @@ export default function App() {
     setConversationQuery("")
     setConversationSearchError("")
     setConversationSearchResult(null)
+    setConversationShowRelevantNotesOnly(false)
   }
 
   const visibleNotes = useMemo(
@@ -5596,6 +5614,7 @@ export default function App() {
     setConversationSearchLoading(true)
     setConversationSearchError("")
     setConversationSearchResult(null)
+    setConversationShowRelevantNotesOnly(false)
 
     try {
       const corpus = normalizeNotesForSearch(
@@ -5616,7 +5635,7 @@ export default function App() {
   )
 
   const displayedNotes = useMemo(() => {
-    if (!conversationSearchResult) return notesWithIndex
+    if (!conversationSearchResult || !conversationShowRelevantNotesOnly) return notesWithIndex
 
     const relevantIds = new Set(
       conversationSearchResult.relevantNotes.map(note => String(note.id))
@@ -5624,7 +5643,7 @@ export default function App() {
     return notesWithIndex.filter(({ note, index }) =>
       relevantIds.has(String(note.id ?? `session-${index}`))
     )
-  }, [notesWithIndex, conversationSearchResult])
+  }, [notesWithIndex, conversationSearchResult, conversationShowRelevantNotesOnly])
 
   const getNoteSizeContext = useMemo(
     () => buildNoteSizeContext({
@@ -6582,7 +6601,7 @@ export default function App() {
       <div className="notes-header">
         <div className="notes-header-left">
           <span className="notes-count">
-            {conversationSearchResult
+            {conversationSearchResult && conversationShowRelevantNotesOnly
               ? `${displayedNotes.length} relevant · ${visibleNotes.length} topics`
               : `${visibleNotes.length} topics`}
           </span>
@@ -6617,6 +6636,7 @@ export default function App() {
               if (!value.trim()) {
                 setConversationSearchError("")
                 setConversationSearchResult(null)
+                setConversationShowRelevantNotesOnly(false)
               }
             }}
             onFocus={() => setConversationSearchFocused(true)}
@@ -6646,6 +6666,21 @@ export default function App() {
           <div className="notes-search-answer">
             <p className="notes-search-answer-label">Answer</p>
             <p className="notes-search-answer-text">{conversationSearchResult.answer}</p>
+            {conversationSearchResult.relevantNotes.length > 0 &&
+              conversationSearchResult.relevantNotes.length < visibleNotes.length && (
+              <button
+                type="button"
+                className="notes-search-view-notes-button"
+                onClick={() => setConversationShowRelevantNotesOnly(prev => !prev)}
+              >
+                <span className="notes-search-view-notes-label">
+                  {conversationShowRelevantNotesOnly ? "Show all notes" : "View notes"}
+                </span>
+                {!conversationShowRelevantNotesOnly && (
+                  <img className="notes-search-view-notes-icon" src={eyeIcon} alt="" aria-hidden="true" />
+                )}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -6706,12 +6741,11 @@ export default function App() {
 
   return (
     <div className={`app${!user ? " app-guest" : ""}${historyActiveTab === "clusters" ? " app-history-clusters" : ""}`}>
-      {modalOpen && (
-        <ConversationModal
-          segments={modalSegments}
-          onClose={() => setModalOpen(false)}
-        />
-      )}
+      <ConversationModal
+        open={modalOpen}
+        segments={modalSegments}
+        onClose={() => setModalOpen(false)}
+      />
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
       {deleteConfirm && (
         <HistoryDeleteConfirmModal
@@ -6731,33 +6765,27 @@ export default function App() {
           onClose={() => setNotionExportContext(null)}
         />
       )}
-      {searchOpen && searchView === "menu" && (
-        <SearchMenuModal
-          onClose={closeSearchModal}
-          previousSearch={previousSearch}
-          onSelectPrevious={openPreviousSearch}
-          onSelectNew={startNewSearch}
-        />
-      )}
-      {searchOpen && searchView === "search" && (
-        <NotesSearchModal
-          onClose={closeSearchModal}
-          onBack={() => setSearchView("menu")}
-          query={aiQuery}
-          onQueryChange={setAiQuery}
-          onSubmit={handleAiSearch}
-          loading={aiSearchLoading}
-          error={aiSearchError}
-          result={aiSearchResult}
-          signedIn={Boolean(user)}
-          onSignIn={() => {
-            closeSearchModal()
-            setAuthOpen(true)
-          }}
-          onViewConversation={handleViewNoteConversation}
-          onExportDestination={handleExportSingleNote}
-        />
-      )}
+      <SearchModalFlow
+        open={searchOpen}
+        view={searchView}
+        onClose={closeSearchModal}
+        previousSearch={previousSearch}
+        onSelectPrevious={openPreviousSearch}
+        onSelectNew={startNewSearch}
+        onBack={() => setSearchView("menu")}
+        query={aiQuery}
+        onQueryChange={setAiQuery}
+        onSubmit={handleAiSearch}
+        loading={aiSearchLoading}
+        error={aiSearchError}
+        result={aiSearchResult}
+        signedIn={Boolean(user)}
+        onSignIn={() => {
+          setAuthOpen(true)
+        }}
+        onViewConversation={handleViewNoteConversation}
+        onExportDestination={handleExportSingleNote}
+      />
 
       <div className={`app-body${user ? " app-body-authenticated" : ""}`}>
         {user && (
@@ -6786,6 +6814,7 @@ export default function App() {
             onToggleStar={handleToggleStar}
             onSignOut={handleSignOut}
             onActiveTabChange={handleHistoryActiveTabChange}
+            onOpenSearch={openSearchModal}
           />
         )}
 
