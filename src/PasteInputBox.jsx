@@ -223,8 +223,12 @@ export default function PasteInputBox({
         </div>
       </div>
 
-      {!pasteBoxCollapsed && (
-        <>
+      <div
+        className="input-box-collapsible"
+        aria-hidden={pasteBoxCollapsed}
+        inert={pasteBoxCollapsed}
+      >
+        <div className="input-box-collapsible-inner">
           <div className="input-paste-body">
             <ChatLinkAttachments
               uploadedFileAttachments={uploadedFileAttachments}
@@ -318,8 +322,8 @@ export default function PasteInputBox({
               />
             </div>
           </div>
-        </>
-      )}
+        </div>
+      </div>
         </>
       )}
     </div>
