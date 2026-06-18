@@ -32,17 +32,17 @@
 
   --input-box-fill-gradient: radial-gradient(
       ellipse 90% 70% at 8% 0%,
-      rgba(139, 106, 212, 0.16),
+      rgba(10, 10, 10, 0.16),
       transparent 40%
     ),
     radial-gradient(
       ellipse 75% 60% at 92% 100%,
-      rgba(74, 127, 212, 0.12),
+      rgba(11, 18, 30, 0.12),
       transparent 55%
     ),
     linear-gradient(
       165deg,
-      rgba(18, 26, 44, 0.85) 0%,
+      rgba(9, 13, 22, 0.85) 0%,
       rgba(11, 16, 28, 0.65) 45%,
       rgba(13, 13, 13, 0.4) 100%
     );
@@ -123,7 +123,7 @@ body.modal-open {
 /* ── Layout ── */
 .app {
   min-height: 100vh;
-  background: #0B101C;
+  background:#05050a;
   padding-bottom: var(--app-padding-bottom);
   overflow-x: clip;
   max-width: 100%;
@@ -1497,8 +1497,8 @@ body.history-panel-resizing {
 
 .history-sort-label-chevron {
   display: block;
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   flex-shrink: 0;
   filter: invert(1);
   opacity:1;
@@ -1535,8 +1535,8 @@ body.history-panel-resizing {
 
 .sort-icon-image {
   display: block;
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   filter: invert(1);
   opacity: 1;
   transition: opacity 0.2s;
@@ -2539,7 +2539,7 @@ body.history-panel-resizing {
 .nav-authenticated .nav-actions {
   gap: 12px;
   position: fixed !important;
-  top: 12px !important;
+  top: 16px !important;
   right: 20px !important;
   bottom: auto !important;
   left: auto !important;
@@ -3017,6 +3017,18 @@ body.history-panel-resizing {
 }
 
 .input-box:has(.split-mode-trigger-open) {
+  overflow: visible;
+}
+
+.input-box:has(.split-mode-trigger-open) .input-header {
+  z-index: 2;
+}
+
+.input-box:has(.split-mode-trigger-open) .input-box-collapsible {
+  z-index: 4;
+}
+
+.input-box:has(.split-mode-trigger-open) .input-box-collapsible-inner {
   overflow: visible;
 }
 
@@ -3731,8 +3743,8 @@ body.history-panel-resizing {
   position: absolute;
   inset: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-start;
+  justify-content: flex-start;
   padding: var(--input-textarea-padding);
   box-sizing: border-box;
   max-width: 100%;
@@ -3746,7 +3758,7 @@ body.history-panel-resizing {
 .input-textarea-hint-text {
   display: block;
   max-width: 100%;
-  text-align: center;
+  text-align: left;
   overflow-wrap: anywhere;
   word-wrap: break-word;
   white-space: pre-line;
@@ -4543,9 +4555,26 @@ body.history-panel-resizing {
   color: #ff8080;
 }
 
+.conversation-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-family: Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.conversation-loading-spinner {
+  border-color: rgba(255, 255, 255, 0.28);
+  border-top-color: transparent;
+}
+
 /* ── Notes section ── */
 .notes-panel {
   --notes-side-gap: 96px;
+  --notes-header-actions-offset: 0px;
   width: 100%;
   box-sizing: border-box;
 }
@@ -4580,6 +4609,7 @@ body.history-panel-resizing {
   gap: 12px;
   flex: 0 1 auto;
   min-width: 0;
+  margin-inline-end: var(--notes-header-actions-offset);
 }
 
 .notes-header-actions > .notes-view-chats-button.input-box,
@@ -4821,7 +4851,6 @@ body.history-panel-resizing {
   color: rgba(255,255,255,0.3);
 }
 
-.note-batch-divider::before,
 .note-batch-divider::after {
   content: "";
   height: 1px;
@@ -5041,10 +5070,51 @@ body.history-panel-resizing {
   padding-bottom: 48px;
 }
 
-.notes-search-view-notes-button {
+.notes-search-answer-actions {
   position: absolute;
   right: 14px;
   bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notes-search-copy-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.62);
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.notes-search-copy-button svg {
+  width: 12px;
+  height: 12px;
+}
+
+.notes-search-copy-button:hover,
+.notes-search-copy-button:focus-visible {
+  color: rgba(255, 255, 255, 0.88);
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
+}
+
+.notes-search-copy-button-copied {
+  border-color: rgba(122, 186, 122, 0.28);
+  background: rgba(122, 186, 122, 0.08);
+  color: rgba(122, 186, 122, 0.85);
+}
+
+.notes-search-view-notes-button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -5121,6 +5191,15 @@ body.history-panel-resizing {
     max-width: none;
     margin-left: calc(-1 * (var(--notes-main-span) - min(900px, var(--notes-main-span))) / 2);
     box-sizing: border-box;
+  }
+
+  /* Notes panel is wider than the paste box; inset actions from the panel's right edge
+     so they line up with the 900px content column (where margin-inline-end alone has no visible effect). */
+  .app-body-authenticated .notes-header-actions {
+    margin-inline-end: calc(
+      max(0px, (var(--notes-main-span) - 900px) / 2 - var(--notes-side-gap))
+      + var(--notes-header-actions-offset)
+    );
   }
 }
 
@@ -5466,7 +5545,7 @@ body.history-panel-resizing {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .note-card:not(.note-card-modal-card):not(:hover):not(:focus-within):not(:has(.note-card-footer-dropdown)):not(.note-card--editing) .card-footer {
+  .note-card:not(:hover):not(:focus-within):not(:has(.note-card-footer-dropdown)):not(.note-card--editing) .card-footer {
     opacity: 0;
     visibility: hidden;
     max-height: 0;
@@ -5480,7 +5559,8 @@ body.history-panel-resizing {
       visibility 0s linear 0.28s;
   }
 
-  .notes-feed .note-card:not(.note-card-modal-card):not(:hover):not(:focus-within):not(:has(.note-card-footer-dropdown)):not(.note-card--editing) .card-footer {
+  .notes-feed .note-card:not(:hover):not(:focus-within):not(:has(.note-card-footer-dropdown)):not(.note-card--editing) .card-footer,
+  .note-card-modal-card:not(:hover):not(:focus-within):not(:has(.note-card-footer-dropdown)):not(.note-card--editing) .card-footer {
     max-height: none;
     margin-top: auto;
     overflow: visible;
@@ -5501,25 +5581,18 @@ body.history-panel-resizing {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .note-card:not(.note-card-modal-card):not(:hover):not(:focus-within):not(:has(.note-card-footer-dropdown)):not(.note-card--editing) .footer-actions {
+  .note-card:not(:hover):not(:focus-within):not(:has(.note-card-footer-dropdown)):not(.note-card--editing) .footer-actions,
+  .note-card:not(:hover):not(:focus-within):not(:has(.note-card-footer-dropdown)):not(.note-card--editing) .note-card-modal-nav {
     opacity: 0;
     transition: opacity 0.28s ease;
   }
 
-  .note-card:not(.note-card-modal-card):not(:hover):not(:focus-within):not(:has(.note-card-footer-dropdown)):not(.note-card--editing) .card-header-expand {
+  .note-card:not(:hover):not(:focus-within):not(:has(.note-card-footer-dropdown)):not(.note-card--editing) .card-header-expand {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
     transition: opacity 0.28s ease, visibility 0s linear 0.28s;
   }
-}
-
-.note-card.note-card-modal-card .card-footer {
-  opacity: 1;
-  visibility: visible;
-  max-height: none;
-  overflow: visible;
-  pointer-events: auto;
 }
 
 .note-card .footer-meta-hint {
@@ -5981,27 +6054,124 @@ body.history-panel-resizing {
 .note-card-modal-overlay {
   z-index: 550;
   background: rgba(0, 0, 0, 0.5);
+  overflow: visible;
+}
+
+.note-card-modal-layout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(100%, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.note-card-footer-bar:not(.note-card-footer-bar-modal) {
+  display: contents;
+}
+
+.note-card-footer-bar-modal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 8px;
+}
+
+.note-card-footer-bar-modal .footer-actions {
+  flex: 0 1 auto;
+  margin-inline: 0;
+}
+
+.note-card-modal-nav-slot {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  min-width: 31px;
+}
+
+.note-card-modal-nav-slot:first-child {
+  justify-content: flex-end;
+}
+
+.note-card-modal-nav-slot:last-child {
+  justify-content: flex-start;
+}
+
+.note-card-modal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 2px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+  opacity: 1;
+  transition: opacity 0.28s ease;
+}
+
+.note-card-modal-nav:focus-visible {
+  outline: 2px solid rgba(200, 184, 154, 0.72);
+  outline-offset: 2px;
+}
+
+.note-card-modal-nav .note-card-modal-nav-icon {
+  display: block;
+  width: 31px;
+  height: 31px;
+  filter: invert(1);
+  opacity: 0.55;
+  transform: scaleX(-1);
+  transition: opacity 0.2s ease;
+}
+
+.note-card-modal-nav:hover .note-card-modal-nav-icon,
+.note-card-modal-nav:focus-visible .note-card-modal-nav-icon {
+  opacity: 0.9;
+}
+
+.note-card-modal-nav-next .note-card-modal-nav-icon {
+  transform: none;
 }
 
 .note-card-modal-shell {
+  position: relative;
+  z-index: 1;
   width: min(420px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);
   transform: scale(1.5);
   transform-origin: center center;
+  flex: 0 1 auto;
+  min-width: 0;
+  pointer-events: auto;
 }
 
 .note-card-modal-card {
+  --note-card-footer-icon-gap: 8.8px;
   height: auto;
   min-height: min(360px, calc(100vh - 96px));
   max-height: calc(100vh - 96px);
 }
 
 .note-card-modal-card .card-footer {
-  margin-top: var(--card-body-footer-gap);
+  justify-content: center;
+  margin-top: auto;
+  padding-top: var(--card-body-footer-gap);
+  min-height: calc(var(--card-body-footer-gap) + var(--note-card-footer-reserve));
+}
+
+.note-card-modal-card .footer-actions {
+  justify-content: center;
+  gap: var(--note-card-footer-icon-gap);
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
 }
 
 .note-card-modal-card .note-content {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
+  min-height: 0;
   display: block;
   -webkit-line-clamp: unset;
   line-clamp: unset;

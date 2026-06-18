@@ -56,6 +56,7 @@ export function buildFlatNoteFeedItems(displayedNotes, { includeBatchMarkers = t
       key: entry.note?.id ?? `note-${entry.index}`,
       note: entry.note,
       index: entry.index,
+      feedIndex: visibleIndex,
       size: entry.size ?? "sm",
     })
   })

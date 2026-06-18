@@ -323,7 +323,6 @@ function normalizeConversationRow(row) {
     last_viewed_at: row.last_viewed_at ?? null,
     label_color: normalizedLabelColor,
     deleted_at: row.deleted_at ?? null,
-    transcript: row.transcript ?? "",
     topic_count: row.topic_count ?? row.topic_cards?.[0]?.count ?? 0,
   }
 }
@@ -360,7 +359,6 @@ export async function loadConversations() {
       title,
       source_type,
       source_url,
-      transcript,
       created_at,
       updated_at,
       starred,
@@ -386,7 +384,6 @@ export async function loadConversations() {
         title,
         source_type,
         source_url,
-        transcript,
         created_at,
         updated_at,
         starred,
@@ -450,7 +447,6 @@ export async function loadDeletedConversations() {
       title,
       source_type,
       source_url,
-      transcript,
       created_at,
       updated_at,
       starred,
