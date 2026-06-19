@@ -251,86 +251,6 @@ function TouchNoteCardOptionsDialog({ onSelectColor, onExportPng, onClose }) {
   )
 }
 
-function ContextMenu({ x, y, onSelectColor, onExportPng, onClose }) {
-  const menuRef = useRef(null)
-
-  useEffect(() => {
-    let canDismiss = false
-    const enableDismissTimer = setTimeout(() => {
-      canDismiss = true
-    }, 80)
-
-    function handleDismiss(event) {
-      if (!canDismiss) return
-      if (menuRef.current?.contains(event.target)) return
-      onClose()
-    }
-
-    document.addEventListener("mousedown", handleDismiss, true)
-    document.addEventListener("pointerdown", handleDismiss, true)
-    return () => {
-      clearTimeout(enableDismissTimer)
-      document.removeEventListener("mousedown", handleDismiss, true)
-      document.removeEventListener("pointerdown", handleDismiss, true)
-    }
-  }, [onClose])
-
-  return (
-    <div
-      ref={menuRef}
-      className="context-menu"
-      style={{ top: y, left: x }}
-      role="menu"
-    >
-      <div className="context-menu-group">
-        <button
-          type="button"
-          className="context-menu-item context-menu-item-has-submenu"
-          aria-haspopup="menu"
-        >
-          <span className="context-menu-item-text">Export</span>
-          <span className="context-menu-chevron" aria-hidden>›</span>
-        </button>
-        <div className="context-menu-flyout" role="menu" aria-label="Export options">
-          <button
-            type="button"
-            role="menuitem"
-            className="context-menu-item"
-            onClick={() => { onExportPng(); onClose() }}
-          >
-            <span className="context-menu-item-text">PNG</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="context-menu-group">
-        <button
-          type="button"
-          className="context-menu-item context-menu-item-has-submenu"
-          aria-haspopup="menu"
-        >
-          <span className="context-menu-item-text">Labels</span>
-          <span className="context-menu-chevron" aria-hidden>›</span>
-        </button>
-        <div className="context-menu-flyout" role="menu" aria-label="Label colors">
-          {TOPIC_COLORS.map((color, i) => (
-            <button
-              key={i}
-              type="button"
-              role="menuitem"
-              className="context-menu-item"
-              onClick={() => { onSelectColor(i); onClose() }}
-            >
-              <span className="context-menu-dot" style={{ background: color.dot }} />
-              <span className="context-menu-item-text">{color.name}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 function dedupeConversationMessages(messages) {
   const deduped = []
 
@@ -1307,7 +1227,7 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
             className="action-btn card-header-expand"
             onClick={onExpand}
             aria-label="Expand note"
-            title="Expand note"
+            title="Expand note (right-click)"
           >
             <img className="card-expand-icon" src={expandIcon} alt="" aria-hidden="true" />
           </button>
@@ -1741,7 +1661,7 @@ function NoteCard({
     setCardModalOpen(true)
   }
 
-  function openContextMenuAt(x, y) {
+  function openTouchOptionsMenu() {
     clearNoteCardSingleTap()
     if (usesFeedExpandedModal) {
       onExpandInFeed(null)
@@ -1749,22 +1669,13 @@ function NoteCard({
       setCardModalOpen(false)
     }
     setFooterMenu(null)
-    if (isTouchLayout) {
-      setContextMenu("touch")
-      return
-    }
-    const menuWidth = 168
-    const menuHeight = 96
-    setContextMenu({
-      x: Math.min(Math.max(16, x - menuWidth / 2), window.innerWidth - menuWidth - 16),
-      y: Math.min(Math.max(16, y - 20), window.innerHeight - menuHeight - 16),
-    })
+    setContextMenu("touch")
   }
 
   function handleRightClick(event) {
     event.preventDefault()
-    if (isTouchLayout) return
-    openContextMenuAt(event.clientX, event.clientY)
+    if (isTouchLayout || isEditing) return
+    handleExpand(event)
   }
 
   const touchHandlers = useMemo(() => {
@@ -1776,8 +1687,8 @@ function NoteCard({
         setContextMenu(null)
         openExpandedView()
       },
-      onDoubleTap: (x, y) => {
-        openContextMenuAt(x, y)
+      onDoubleTap: () => {
+        openTouchOptionsMenu()
       },
     })
   }, [isTouchLayout, isEditing, cardId, usesFeedExpandedModal, feedIndex, onExpandInFeed])
@@ -1944,16 +1855,6 @@ function NoteCard({
 
       {contextMenu === "touch" && (
         <TouchNoteCardOptionsDialog
-          onSelectColor={onColorChange}
-          onExportPng={handleExportPng}
-          onClose={() => setContextMenu(null)}
-        />
-      )}
-
-      {contextMenu && typeof contextMenu === "object" && (
-        <ContextMenu
-          x={contextMenu.x}
-          y={contextMenu.y}
           onSelectColor={onColorChange}
           onExportPng={handleExportPng}
           onClose={() => setContextMenu(null)}
@@ -4703,7 +4604,13 @@ function HistoryPanel({
         )}
 
         {user && (
-          <div className="history-tabs" role="tablist" aria-label="History views">
+          <div
+            className="history-tabs"
+            role="tablist"
+            aria-label="History views"
+            data-active={activeTab}
+          >
+            <span className="history-tabs-indicator" aria-hidden="true" />
             <button
               type="button"
               role="tab"

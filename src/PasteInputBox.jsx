@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import infoIcon from "../assets/info_icon.svg"
+import triDropdownIcon from "../assets/tri_dropdown.svg"
 import P1SequenceLoader from "./P1SequenceLoader.jsx"
 import { ChatLinkAttachments, MAX_LINK_ATTACHMENTS } from "./ChatLinkCard.jsx"
 import { getUrlHost, isUrl } from "./lib/platformFromUrl.js"
@@ -217,7 +218,12 @@ export default function PasteInputBox({
               title={pasteBoxCollapsed ? "Expand paste transcript box" : "Collapse paste transcript box"}
               type="button"
             >
-              <span className={`input-collapse-chevron ${pasteBoxCollapsed ? "input-collapse-chevron-down" : ""}`} />
+              <img
+                className={`input-collapse-icon ${pasteBoxCollapsed ? "input-collapse-icon-collapsed" : "input-collapse-icon-expanded"}`}
+                src={triDropdownIcon}
+                alt=""
+                aria-hidden="true"
+              />
             </button>
           )}
         </div>

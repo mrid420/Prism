@@ -11,6 +11,24 @@ import { platformFromUrl } from "./lib/platformFromUrl.js"
 
 export const MAX_LINK_ATTACHMENTS = 24
 
+function ViewChatIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="chat-link-view-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  )
+}
+
 const CHAT_LINK_PLATFORM_BRANDING = {
   chatgpt: {
     label: "ChatGPT",
@@ -152,7 +170,7 @@ function ChatLinkCardInner({
           aria-label="View imported conversation"
           title="View imported conversation"
         >
-          View chat
+          <ViewChatIcon />
         </button>
       )}
     </div>
@@ -183,7 +201,7 @@ function TextAttachmentCardInner({ text, order, timestamp, formattedTimestamp, o
           aria-label="View conversation"
           title="View conversation"
         >
-          View chat
+          <ViewChatIcon />
         </button>
       )}
     </div>
@@ -229,7 +247,7 @@ function FileAttachmentCardInner({ fileName, extension, lineCount, order, onRemo
           aria-label="View imported conversation"
           title="View imported conversation"
         >
-          View chat
+          <ViewChatIcon />
         </button>
       )}
     </div>
