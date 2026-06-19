@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 
 const TOOLTIP_SHOW_DELAY_MS = 500
-const TOOLTIP_DESKTOP_MEDIA_QUERY = "(min-width: 1280px)"
+const TOOLTIP_DESKTOP_MEDIA_QUERY = "(min-width: 1024px)"
 
 function useTooltipsEnabled() {
   const [enabled, setEnabled] = useState(

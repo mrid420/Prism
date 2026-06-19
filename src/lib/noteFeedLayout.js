@@ -104,7 +104,7 @@ export function packNoteFeedRows(items, rowCapacity = NOTE_FEED_ROW_CAPACITY.des
 }
 
 export function resolveNoteFeedRowCapacity(viewportWidth) {
-  if (viewportWidth >= 1280) return NOTE_FEED_ROW_CAPACITY.desktop
+  if (viewportWidth >= 1024) return NOTE_FEED_ROW_CAPACITY.desktop
   if (viewportWidth >= 768) return NOTE_FEED_ROW_CAPACITY.tablet
-  return NOTE_FEED_ROW_CAPACITY.desktop
+  return NOTE_FEED_ROW_CAPACITY.tablet
 }

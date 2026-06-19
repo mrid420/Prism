@@ -30,6 +30,7 @@ export default function PasteInputBox({
   inputCollapseEnabled = false,
   onToggleCollapsed,
   onExpand,
+  mobileComposer = false,
   hasContinuingTranscript = false,
   loading = false,
   loadingMessage = "",
@@ -181,21 +182,39 @@ export default function PasteInputBox({
     fileInputRef.current?.click()
   }, [loading, onUploadButtonClick])
 
+  const uploadButton = (
+    <Tooltip label="Import a saved conversation">
+      <button
+        className={`btn-upload${mobileComposer ? " btn-upload-composer" : ""}${uploadBtnPop ? " btn-upload-pop" : ""}`}
+        onClick={handleUploadClick}
+        onAnimationEnd={onUploadBtnAnimationEnd}
+        disabled={loading}
+        type="button"
+        aria-label="Import a saved conversation"
+      >
+        <span aria-hidden="true">+</span>
+      </button>
+    </Tooltip>
+  )
+
+  const isCollapsed = mobileComposer ? false : pasteBoxCollapsed
+
   return (
-    <div className={`input-box input-box-has-paste${!showExtractionAnimation && hasAttachments ? " input-box-has-attachments" : ""}${pasteBoxCollapsed ? " input-box-collapsed" : ""}${showExtractionAnimation ? " input-box-extracting" : ""}`}>
+    <div className={`input-box input-box-has-paste${mobileComposer ? " input-box-mobile-composer" : ""}${!showExtractionAnimation && hasAttachments ? " input-box-has-attachments" : ""}${isCollapsed ? " input-box-collapsed" : ""}${showExtractionAnimation ? " input-box-extracting" : ""}`}>
       {showExtractionAnimation ? (
         <div className="input-box-extracting-body" aria-hidden="true">
           <P1SequenceLoader className="input-textarea-extraction-lottie" />
         </div>
       ) : (
         <>
+      {!mobileComposer && (
       <div
-        className={`input-header ${pasteBoxCollapsed ? "input-header-expandable" : ""}`}
-        onClick={pasteBoxCollapsed ? onExpand : undefined}
+        className={`input-header ${isCollapsed ? "input-header-expandable" : ""}`}
+        onClick={isCollapsed ? onExpand : undefined}
       >
         {inputHeaderLabel ? (
           <span className="input-label">{inputHeaderLabel}</span>
-        ) : !pasteBoxCollapsed ? (
+        ) : !isCollapsed ? (
           <button
             className="input-info-button"
             type="button"
@@ -213,13 +232,13 @@ export default function PasteInputBox({
                 event.stopPropagation()
                 onToggleCollapsed?.()
               }}
-              aria-expanded={!pasteBoxCollapsed}
-              aria-label={pasteBoxCollapsed ? "Expand paste transcript box" : "Collapse paste transcript box"}
-              title={pasteBoxCollapsed ? "Expand paste transcript box" : "Collapse paste transcript box"}
+              aria-expanded={!isCollapsed}
+              aria-label={isCollapsed ? "Expand paste transcript box" : "Collapse paste transcript box"}
+              title={isCollapsed ? "Expand paste transcript box" : "Collapse paste transcript box"}
               type="button"
             >
               <img
-                className={`input-collapse-icon ${pasteBoxCollapsed ? "input-collapse-icon-collapsed" : "input-collapse-icon-expanded"}`}
+                className={`input-collapse-icon ${isCollapsed ? "input-collapse-icon-collapsed" : "input-collapse-icon-expanded"}`}
                 src={triDropdownIcon}
                 alt=""
                 aria-hidden="true"
@@ -228,14 +247,23 @@ export default function PasteInputBox({
           )}
         </div>
       </div>
+      )}
 
       <div
         className="input-box-collapsible"
-        aria-hidden={pasteBoxCollapsed}
-        inert={pasteBoxCollapsed}
+        aria-hidden={isCollapsed}
+        inert={isCollapsed}
       >
         <div className="input-box-collapsible-inner">
-          <div className="input-paste-body">
+          <input
+            ref={fileInputRef}
+            className="file-input"
+            type="file"
+            accept={CHAT_UPLOAD_ACCEPT}
+            onChange={onFileUpload}
+          />
+          <div className={`input-paste-body${mobileComposer ? " input-paste-body-mobile-composer" : ""}`}>
+            {!mobileComposer && (
             <ChatLinkAttachments
               uploadedFileAttachments={uploadedFileAttachments}
               onRemoveUploadedFile={onRemoveUploadedFile}
@@ -246,57 +274,44 @@ export default function PasteInputBox({
               onRemovePendingLink={removePendingSourceAttachment}
               formatTimestamp={formatTimestamp}
             />
+            )}
 
-            <div className={`input-textarea-wrap${showPasteCopyButton ? " input-textarea-wrap-has-copy" : ""}`}>
-              {!input.trim() && !showCompactAddMoreField && !isTextareaFocused && (
-                <div className="input-textarea-hint" aria-hidden="true">
-                  <span className="input-textarea-hint-text">{inputPlaceholder}</span>
-                </div>
-              )}
-              <textarea
-                className="input-textarea"
-                value={input}
-                onChange={handlePasteBoxInputChange}
-                onFocus={() => setIsTextareaFocused(true)}
-                onBlur={() => setIsTextareaFocused(false)}
-                placeholder={showCompactAddMoreField ? inputPlaceholder : ""}
-                aria-label={!showCompactAddMoreField ? inputPlaceholder : undefined}
-              />
-              {showPasteCopyButton && (
-                <button
-                  className={`input-textarea-copy${copiedPasteChat ? " input-textarea-copy-copied" : ""}`}
-                  onClick={handleCopyPasteChat}
-                  type="button"
-                  aria-label={copiedPasteChat ? "Copied chat" : "Copy entire chat"}
-                  title={copiedPasteChat ? "Copied" : "Copy entire chat"}
-                >
-                  <CopyIcon />
-                </button>
-              )}
+            <div className={`input-textarea-wrap${showPasteCopyButton && !mobileComposer ? " input-textarea-wrap-has-copy" : ""}${mobileComposer ? " input-textarea-wrap-mobile-composer" : ""}`}>
+              <div className={`input-textarea-field${mobileComposer ? " input-textarea-field-mobile-composer" : ""}`}>
+                {mobileComposer && uploadButton}
+                {!input.trim() && !showCompactAddMoreField && !isTextareaFocused && (
+                  <div className="input-textarea-hint" aria-hidden="true">
+                    <span className="input-textarea-hint-text">{inputPlaceholder}</span>
+                  </div>
+                )}
+                <textarea
+                  className="input-textarea"
+                  value={input}
+                  onChange={handlePasteBoxInputChange}
+                  onFocus={() => setIsTextareaFocused(true)}
+                  onBlur={() => setIsTextareaFocused(false)}
+                  placeholder={showCompactAddMoreField ? inputPlaceholder : ""}
+                  aria-label={!showCompactAddMoreField ? inputPlaceholder : undefined}
+                />
+                {showPasteCopyButton && !mobileComposer && (
+                  <button
+                    className={`input-textarea-copy${copiedPasteChat ? " input-textarea-copy-copied" : ""}`}
+                    onClick={handleCopyPasteChat}
+                    type="button"
+                    aria-label={copiedPasteChat ? "Copied chat" : "Copy entire chat"}
+                    title={copiedPasteChat ? "Copied" : "Copy entire chat"}
+                  >
+                    <CopyIcon />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
+          {!mobileComposer && (
           <div className="input-footer">
             <div className="input-footer-left">
-              <input
-                ref={fileInputRef}
-                className="file-input"
-                type="file"
-                accept={CHAT_UPLOAD_ACCEPT}
-                onChange={onFileUpload}
-              />
-              <Tooltip label="Import a saved conversation">
-                <button
-                  className={`btn-upload${uploadBtnPop ? " btn-upload-pop" : ""}`}
-                  onClick={handleUploadClick}
-                  onAnimationEnd={onUploadBtnAnimationEnd}
-                  disabled={loading}
-                  type="button"
-                  aria-label="Import a saved conversation"
-                >
-                  <span aria-hidden="true">+</span>
-                </button>
-              </Tooltip>
+              {uploadButton}
               <span className={`input-char-count${input.length === 0 ? " input-char-count-idle" : ""}`}>
                 {input.length > 0 ? `${input.length} characters` : "Supports .txt, .rtf, .sdoc, .json, .md"}
               </span>
@@ -328,6 +343,7 @@ export default function PasteInputBox({
               />
             </div>
           </div>
+          )}
         </div>
       </div>
         </>

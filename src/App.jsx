@@ -2862,6 +2862,14 @@ function SidebarIcon({ expand = false }) {
   )
 }
 
+function NavMenuIcon() {
+  return (
+    <svg className="nav-menu-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+      <path d="M5 7h14M5 12h14M5 17h14" />
+    </svg>
+  )
+}
+
 function HistorySearchIcon() {
   return (
     <img className="history-search-button-icon" src={searchIcon} alt="" aria-hidden="true" />
@@ -5579,7 +5587,51 @@ export default function App() {
   const [historyError, setHistoryError] = useState("")
   const [conversationLoadingId, setConversationLoadingId] = useState(null)
   const [historyCollapsed, setHistoryCollapsed] = useState(false)
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
+  const [isMobileViewport, setIsMobileViewport] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches
+  )
+  const [guestNavOpen, setGuestNavOpen] = useState(false)
   const [historyActiveTab, setHistoryActiveTab] = useState("chats")
+
+  const closeMobileSidebar = useCallback(() => {
+    setMobileSidebarOpen(false)
+  }, [])
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)")
+    const update = () => {
+      const mobile = mq.matches
+      setIsMobileViewport(mobile)
+      if (!mobile) setMobileSidebarOpen(false)
+    }
+    update()
+    mq.addEventListener("change", update)
+    return () => mq.removeEventListener("change", update)
+  }, [])
+
+  useEffect(() => {
+    if (!mobileSidebarOpen) return undefined
+    const onKey = (event) => {
+      if (event.key === "Escape") closeMobileSidebar()
+    }
+    document.addEventListener("keydown", onKey)
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    return () => {
+      document.removeEventListener("keydown", onKey)
+      document.body.style.overflow = previousOverflow
+    }
+  }, [mobileSidebarOpen, closeMobileSidebar])
+
+  useEffect(() => {
+    if (!guestNavOpen) return undefined
+    const onKey = (event) => {
+      if (event.key === "Escape") setGuestNavOpen(false)
+    }
+    document.addEventListener("keydown", onKey)
+    return () => document.removeEventListener("keydown", onKey)
+  }, [guestNavOpen])
   const handleHistoryActiveTabChange = useCallback((tab) => {
     setHistoryActiveTab(tab)
   }, [])
@@ -6354,6 +6406,7 @@ export default function App() {
   }, [])
 
   function handleNewChat() {
+    closeMobileSidebar()
     resetPasteInput("")
     setTranscript("")
     setNotes([])
@@ -6372,15 +6425,17 @@ export default function App() {
   }
 
   const handleSelectCluster = useCallback((cluster) => {
+    closeMobileSidebar()
     scheduleNotesEnterAnimation(cluster?.notes ?? [])
     setActiveCluster(cluster)
     setFocusedNoteKey(null)
     setConversationQuery("")
     setConversationSearchError("")
     setConversationSearchResult(null)
-  }, [scheduleNotesEnterAnimation])
+  }, [closeMobileSidebar, scheduleNotesEnterAnimation])
 
   const handleSelectClusterNote = useCallback((cluster, note, noteIndex) => {
+    closeMobileSidebar()
     scheduleNotesEnterAnimation(cluster?.notes ?? [])
     setActiveCluster(cluster)
     setFocusedNoteKey(
@@ -6389,7 +6444,7 @@ export default function App() {
     setConversationQuery("")
     setConversationSearchError("")
     setConversationSearchResult(null)
-  }, [scheduleNotesEnterAnimation])
+  }, [closeMobileSidebar, scheduleNotesEnterAnimation])
 
   useEffect(() => {
     if (!focusedNoteKey) return undefined
@@ -6404,6 +6459,7 @@ export default function App() {
   }, [focusedNoteKey, curatedDisplayedNotes])
 
   async function handleSelectConversation(id) {
+    closeMobileSidebar()
     setActiveCluster(null)
     setFocusedNoteKey(null)
     if (id === activeConversationId) return
@@ -7142,7 +7198,17 @@ export default function App() {
         onExportDestination={handleExportSingleNote}
       />
 
-      <div className={`app-body${user ? " app-body-authenticated" : ""}`}>
+      <div className={`app-body${user ? " app-body-authenticated" : ""}${mobileSidebarOpen ? " app-mobile-sidebar-open" : ""}`}>
+        {user && isMobileViewport && (
+          <button
+            type="button"
+            className="mobile-sidebar-backdrop"
+            aria-label="Close sidebar"
+            aria-hidden={!mobileSidebarOpen}
+            tabIndex={mobileSidebarOpen ? 0 : -1}
+            onClick={closeMobileSidebar}
+          />
+        )}
         {user && (
           <HistoryPanel
             user={user}
@@ -7173,13 +7239,35 @@ export default function App() {
           />
         )}
 
-        <nav className={`nav${!user ? " nav-guest" : " nav-authenticated"}`}>
+        <nav className={`nav${!user ? " nav-guest" : " nav-authenticated"}${guestNavOpen ? " nav-guest-menu-open" : ""}`}>
+          {user && isMobileViewport && (
+            <button
+              type="button"
+              className="nav-sidebar-toggle"
+              aria-label={mobileSidebarOpen ? "Close sidebar" : "Open sidebar"}
+              aria-expanded={mobileSidebarOpen}
+              onClick={() => setMobileSidebarOpen(prev => !prev)}
+            >
+              <img className="nav-sidebar-toggle-icon" src={faviconIcon} alt="" aria-hidden="true" />
+            </button>
+          )}
           {!user && (
             <div className="nav-start">
               <div className="nav-logo">
                 <PrismLogo />
               </div>
             </div>
+          )}
+          {!user && (
+            <button
+              type="button"
+              className="nav-guest-menu-toggle"
+              aria-label={guestNavOpen ? "Close menu" : "Open menu"}
+              aria-expanded={guestNavOpen}
+              onClick={() => setGuestNavOpen(prev => !prev)}
+            >
+              <NavMenuIcon />
+            </button>
           )}
           {!user && (
             <div className="nav-sections" aria-label="Page sections">
@@ -7189,7 +7277,10 @@ export default function App() {
                   className={`nav-section-link${activeGuestNavHref === href ? " nav-section-link--active" : ""}`}
                   href={href}
                   aria-current={activeGuestNavHref === href ? "true" : undefined}
-                  onClick={(event) => handleGuestNavSectionClick(event, href)}
+                  onClick={(event) => {
+                    handleGuestNavSectionClick(event, href)
+                    setGuestNavOpen(false)
+                  }}
                 >
                   {label}
                 </a>
@@ -7271,6 +7362,7 @@ export default function App() {
             inputCollapseEnabled={inputCollapseEnabled}
             onToggleCollapsed={handleTogglePasteCollapsed}
             onExpand={handleExpandPasteBox}
+            mobileComposer={Boolean(user && isMobileViewport)}
             hasContinuingTranscript={Boolean(
               (activeConversationId && transcript.trim()) ||
               (!user && transcript.trim() && (notes.length > 0 || sessionSourceAttachments.length > 0)),

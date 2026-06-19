@@ -8,11 +8,11 @@ import {
 
 export function useNoteFeedRowCapacity() {
   const [rowCapacity, setRowCapacity] = useState(() =>
-    resolveNoteFeedRowCapacity(typeof window !== "undefined" ? window.innerWidth : 1280)
+    resolveNoteFeedRowCapacity(typeof window !== "undefined" ? window.innerWidth : 1024)
   )
 
   useEffect(() => {
-    const desktopQuery = window.matchMedia("(min-width: 1280px)")
+    const desktopQuery = window.matchMedia("(min-width: 1024px)")
     const tabletQuery = window.matchMedia("(min-width: 768px)")
 
     const update = () => {
@@ -21,7 +21,7 @@ export function useNoteFeedRowCapacity() {
       } else if (tabletQuery.matches) {
         setRowCapacity(NOTE_FEED_ROW_CAPACITY.tablet)
       } else {
-        setRowCapacity(NOTE_FEED_ROW_CAPACITY.desktop)
+        setRowCapacity(NOTE_FEED_ROW_CAPACITY.tablet)
       }
     }
 
