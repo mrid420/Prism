@@ -1578,6 +1578,7 @@ function NoteCard({
   enterDelay,
   awaitingReveal = false,
   onEnterAnimationEnd,
+  onFocusNote,
   onColorChange,
   onViewConversation,
   onExportDestination,
@@ -1674,8 +1675,28 @@ function NoteCard({
 
   function handleRightClick(event) {
     event.preventDefault()
-    if (isTouchLayout || isEditing) return
+    if (isEditing) return
     handleExpand(event)
+  }
+
+  function handleCardPointerUp(event) {
+    if (isEditing) return
+    if (event.button !== 0) return
+    if (event.pointerType === "touch" || event.pointerType === "pen") return
+    if (event.target.closest("button, textarea, a, input, select")) return
+    onFocusNote?.()
+  }
+
+  function handleCardPointerDown(event) {
+    touchHandlers.onPointerDown?.(event)
+    if (event.button === 2 && !isEditing) {
+      onFocusNote?.()
+    }
+  }
+
+  function handleCardPointerUpMerged(event) {
+    touchHandlers.onPointerUp?.(event)
+    handleCardPointerUp(event)
   }
 
   const touchHandlers = useMemo(() => {
@@ -1685,13 +1706,14 @@ function NoteCard({
       cardId,
       onSingleTap: () => {
         setContextMenu(null)
+        onFocusNote?.()
         openExpandedView()
       },
       onDoubleTap: () => {
         openTouchOptionsMenu()
       },
     })
-  }, [isTouchLayout, isEditing, cardId, usesFeedExpandedModal, feedIndex, onExpandInFeed])
+  }, [isTouchLayout, isEditing, cardId, usesFeedExpandedModal, feedIndex, onExpandInFeed, onFocusNote])
 
   useEffect(() => () => clearNoteCardSingleTap(), [])
 
@@ -1716,6 +1738,7 @@ function NoteCard({
     event?.stopPropagation?.()
     setContextMenu(null)
     setFooterMenu(null)
+    onFocusNote?.()
     openExpandedView()
   }
 
@@ -1825,8 +1848,8 @@ function NoteCard({
         onEnterAnimationEnd={onEnterAnimationEnd}
         className={getNoteCardSizeClass(size)}
         onContextMenu={handleRightClick}
-        onPointerDown={touchHandlers.onPointerDown}
-        onPointerUp={touchHandlers.onPointerUp}
+        onPointerDown={handleCardPointerDown}
+        onPointerUp={handleCardPointerUpMerged}
         onPointerCancel={touchHandlers.onPointerCancel}
         {...editingProps}
       />
@@ -3847,7 +3870,7 @@ function HistoryClusterRow({
   cluster,
   expanded,
   activeClusterId,
-  focusedClusterNoteId,
+  focusedNoteKey,
   onToggleExpanded,
   onSelectCluster,
   onSelectClusterNote,
@@ -3902,8 +3925,8 @@ function HistoryClusterRow({
               key={note.id}
               note={note}
               colorClass={TOPIC_COLORS[index % TOPIC_COLORS.length].colorClass}
-              selected={String(note.id) === String(focusedClusterNoteId)}
-              onSelect={() => onSelectClusterNote?.(cluster, note)}
+              selected={getNoteColorKey(note, index) === focusedNoteKey}
+              onSelect={() => onSelectClusterNote?.(cluster, note, index)}
             />
           ))}
         </div>
@@ -4015,7 +4038,7 @@ function HistoryDeletedClusterSection({
   deletedClusters,
   expandedClusterIds,
   activeClusterId,
-  focusedClusterNoteId,
+  focusedNoteKey,
   onToggleClusterExpanded,
   onSelectCluster,
   onSelectClusterNote,
@@ -4041,7 +4064,7 @@ function HistoryDeletedClusterSection({
               cluster={cluster}
               expanded={expandedClusterIds.has(cluster.id)}
               activeClusterId={activeClusterId}
-              focusedClusterNoteId={focusedClusterNoteId}
+              focusedNoteKey={focusedNoteKey}
               onToggleExpanded={onToggleClusterExpanded}
               onSelectCluster={onSelectCluster}
               onSelectClusterNote={onSelectClusterNote}
@@ -4072,7 +4095,7 @@ function HistoryPanel({
   onSelectCluster,
   onSelectClusterNote,
   activeClusterId,
-  focusedClusterNoteId,
+  focusedNoteKey,
   onExportConversation,
   onRenameConversation,
   onLabelConversation,
@@ -4498,7 +4521,7 @@ function HistoryPanel({
     deletedClusters,
     expandedClusterIds,
     activeClusterId,
-    focusedClusterNoteId,
+    focusedNoteKey,
     onToggleClusterExpanded: toggleClusterExpanded,
     onSelectCluster,
     onSelectClusterNote,
@@ -4681,7 +4704,7 @@ function HistoryPanel({
                   cluster={cluster}
                   expanded={expandedClusterIds.has(cluster.id)}
                   activeClusterId={activeClusterId}
-                  focusedClusterNoteId={focusedClusterNoteId}
+                  focusedNoteKey={focusedNoteKey}
                   onToggleExpanded={toggleClusterExpanded}
                   onSelectCluster={onSelectCluster}
                   onSelectClusterNote={onSelectClusterNote}
@@ -4790,7 +4813,7 @@ function HistoryPanel({
                     cluster={cluster}
                     expanded={expandedClusterIds.has(cluster.id)}
                     activeClusterId={activeClusterId}
-                    focusedClusterNoteId={focusedClusterNoteId}
+                    focusedNoteKey={focusedNoteKey}
                     onToggleExpanded={toggleClusterExpanded}
                     onSelectCluster={onSelectCluster}
                     onSelectClusterNote={onSelectClusterNote}
@@ -5551,7 +5574,7 @@ export default function App() {
   const [deletedConversations, setDeletedConversations] = useState([])
   const [activeConversationId, setActiveConversationId] = useState(null)
   const [activeCluster, setActiveCluster] = useState(null)
-  const [focusedClusterNoteId, setFocusedClusterNoteId] = useState(null)
+  const [focusedNoteKey, setFocusedNoteKey] = useState(null)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState("")
   const [conversationLoadingId, setConversationLoadingId] = useState(null)
@@ -5902,6 +5925,20 @@ export default function App() {
   const expandedFeedEntry = expandedFeedIndex != null
     ? curatedDisplayedNotes[expandedFeedIndex] ?? null
     : null
+
+  const handleExpandInFeed = useCallback((feedIndex) => {
+    setExpandedFeedIndex(feedIndex)
+    if (feedIndex != null) {
+      const entry = curatedDisplayedNotes[feedIndex]
+      if (entry) {
+        setFocusedNoteKey(getNoteColorKey(entry.note, entry.index))
+      }
+    }
+  }, [curatedDisplayedNotes])
+
+  const handleFocusNote = useCallback((note, index) => {
+    setFocusedNoteKey(getNoteColorKey(note, index))
+  }, [])
 
   async function handleAiSearch(e) {
     e.preventDefault()
@@ -6326,7 +6363,7 @@ export default function App() {
     setSaveMsg("")
     setActiveConversationId(null)
     setActiveCluster(null)
-    setFocusedClusterNoteId(null)
+    setFocusedNoteKey(null)
     resetNoteEnterAnimations()
     setInputCollapsed(false)
     setInputCollapseEnabled(false)
@@ -6337,36 +6374,38 @@ export default function App() {
   const handleSelectCluster = useCallback((cluster) => {
     scheduleNotesEnterAnimation(cluster?.notes ?? [])
     setActiveCluster(cluster)
-    setFocusedClusterNoteId(null)
+    setFocusedNoteKey(null)
     setConversationQuery("")
     setConversationSearchError("")
     setConversationSearchResult(null)
   }, [scheduleNotesEnterAnimation])
 
-  const handleSelectClusterNote = useCallback((cluster, note) => {
+  const handleSelectClusterNote = useCallback((cluster, note, noteIndex) => {
     scheduleNotesEnterAnimation(cluster?.notes ?? [])
     setActiveCluster(cluster)
-    setFocusedClusterNoteId(note?.id != null ? String(note.id) : null)
+    setFocusedNoteKey(
+      noteIndex != null && noteIndex >= 0 ? getNoteColorKey(note, noteIndex) : null
+    )
     setConversationQuery("")
     setConversationSearchError("")
     setConversationSearchResult(null)
   }, [scheduleNotesEnterAnimation])
 
   useEffect(() => {
-    if (!focusedClusterNoteId || !activeCluster) return undefined
+    if (!focusedNoteKey) return undefined
 
     const frame = requestAnimationFrame(() => {
       document
-        .getElementById(`note-card-${focusedClusterNoteId}`)
+        .getElementById(`note-card-${focusedNoteKey}`)
         ?.scrollIntoView({ behavior: "smooth", block: "center" })
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [focusedClusterNoteId, activeCluster, curatedDisplayedNotes])
+  }, [focusedNoteKey, curatedDisplayedNotes])
 
   async function handleSelectConversation(id) {
     setActiveCluster(null)
-    setFocusedClusterNoteId(null)
+    setFocusedNoteKey(null)
     if (id === activeConversationId) return
 
     setHistoryError("")
@@ -6963,10 +7002,11 @@ export default function App() {
           return (
           <NoteCard
             key={note.id ?? index}
-            noteId={note.id}
+            noteId={getNoteColorKey(note, index)}
             feedIndex={feedIndex}
-            onExpandInFeed={setExpandedFeedIndex}
-            highlighted={activeCluster && String(note.id) === focusedClusterNoteId}
+            onExpandInFeed={handleExpandInFeed}
+            onFocusNote={() => handleFocusNote(note, index)}
+            highlighted={getNoteColorKey(note, index) === focusedNoteKey}
             number={index + 1}
             title={note.title}
             content={note.content}
@@ -7006,10 +7046,24 @@ export default function App() {
           canNavigatePrev={expandedFeedIndex > 0}
           canNavigateNext={expandedFeedIndex < curatedDisplayedNotes.length - 1}
           onClose={() => setExpandedFeedIndex(null)}
-          onNavigatePrev={() => setExpandedFeedIndex(prev => (prev != null && prev > 0 ? prev - 1 : prev))}
-          onNavigateNext={() => setExpandedFeedIndex(prev => (
-            prev != null && prev < curatedDisplayedNotes.length - 1 ? prev + 1 : prev
-          ))}
+          onNavigatePrev={() => setExpandedFeedIndex(prev => {
+            if (prev == null || prev <= 0) return prev
+            const next = prev - 1
+            const entry = curatedDisplayedNotes[next]
+            if (entry) {
+              setFocusedNoteKey(getNoteColorKey(entry.note, entry.index))
+            }
+            return next
+          })}
+          onNavigateNext={() => setExpandedFeedIndex(prev => {
+            if (prev == null || prev >= curatedDisplayedNotes.length - 1) return prev
+            const next = prev + 1
+            const entry = curatedDisplayedNotes[next]
+            if (entry) {
+              setFocusedNoteKey(getNoteColorKey(entry.note, entry.index))
+            }
+            return next
+          })}
           colorIndex={noteColors[getNoteColorKey(expandedFeedEntry.note, expandedFeedEntry.index)]}
           onColorChange={(nextColorIndex) => {
             const noteColorKey = getNoteColorKey(expandedFeedEntry.note, expandedFeedEntry.index)
@@ -7105,7 +7159,7 @@ export default function App() {
             onSelectCluster={handleSelectCluster}
             onSelectClusterNote={handleSelectClusterNote}
             activeClusterId={activeCluster?.id ?? null}
-            focusedClusterNoteId={focusedClusterNoteId}
+            focusedNoteKey={focusedNoteKey}
             onExportConversation={openNotionExport}
             onRenameConversation={handleRenameConversation}
             onLabelConversation={handleLabelConversation}
