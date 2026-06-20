@@ -4098,6 +4098,8 @@ function HistoryPanel({
   error,
   collapsed,
   onToggleCollapsed,
+  isMobileDrawer = false,
+  mobileDrawerOpen = false,
   onNewChat,
   onSelectConversation,
   onSelectCluster,
@@ -4219,18 +4221,21 @@ function HistoryPanel({
     onRestoreConversation,
   }
 
-  const panelStyle = collapsed
-    ? { width: HISTORY_PANEL_COLLAPSED_WIDTH, flexBasis: HISTORY_PANEL_COLLAPSED_WIDTH }
-    : { width: panelWidth, flexBasis: panelWidth, maxWidth: panelWidth }
+  const panelStyle = isMobileDrawer
+    ? undefined
+    : collapsed
+      ? { width: HISTORY_PANEL_COLLAPSED_WIDTH, flexBasis: HISTORY_PANEL_COLLAPSED_WIDTH }
+      : { width: panelWidth, flexBasis: panelWidth, maxWidth: panelWidth }
 
   useEffect(() => {
+    if (isMobileDrawer) return undefined
     const shell = panelRef.current?.closest(".app-body-authenticated")
     if (!shell) return undefined
 
     const width = collapsed ? HISTORY_PANEL_COLLAPSED_WIDTH : panelWidth
     shell.style.setProperty("--history-panel-width", `${width}px`)
     return () => shell.style.removeProperty("--history-panel-width")
-  }, [panelWidth, collapsed])
+  }, [panelWidth, collapsed, isMobileDrawer])
 
   useEffect(() => {
     try {
@@ -4579,7 +4584,12 @@ function HistoryPanel({
 
   return (
     <>
-    <aside ref={panelRef} className={`history-panel ${isResizing ? "history-panel-resizing" : ""}`} style={panelStyle}>
+    <aside
+      ref={panelRef}
+      className={`history-panel ${isResizing ? "history-panel-resizing" : ""}`}
+      style={panelStyle}
+      aria-hidden={isMobileDrawer && !mobileDrawerOpen ? true : undefined}
+    >
       <div
         className="history-panel-resize-handle"
         role="separator"
@@ -4606,9 +4616,9 @@ function HistoryPanel({
             <button
               className="history-arrow-button"
               onClick={onToggleCollapsed}
-              aria-expanded="true"
-              aria-label="Collapse history panel"
-              title="Collapse history panel"
+              aria-expanded={isMobileDrawer ? mobileDrawerOpen : true}
+              aria-label={isMobileDrawer ? "Close sidebar" : "Collapse history panel"}
+              title={isMobileDrawer ? "Close sidebar" : "Collapse history panel"}
             >
               <SidebarIcon />
             </button>
@@ -5588,6 +5598,7 @@ export default function App() {
   const [conversationLoadingId, setConversationLoadingId] = useState(null)
   const [historyCollapsed, setHistoryCollapsed] = useState(false)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
+  const [mobileSidebarTransitionReady, setMobileSidebarTransitionReady] = useState(false)
   const [isMobileViewport, setIsMobileViewport] = useState(
     () => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches
   )
@@ -5598,17 +5609,53 @@ export default function App() {
     setMobileSidebarOpen(false)
   }, [])
 
+  const openMobileSidebar = useCallback(() => {
+    setMobileSidebarOpen(true)
+  }, [])
+
+  const handleToggleHistoryCollapsed = useCallback(() => {
+    if (isMobileViewport) {
+      closeMobileSidebar()
+      return
+    }
+    setHistoryCollapsed(prev => !prev)
+  }, [closeMobileSidebar, isMobileViewport])
+
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)")
     const update = () => {
       const mobile = mq.matches
       setIsMobileViewport(mobile)
-      if (!mobile) setMobileSidebarOpen(false)
+      if (mobile) {
+        setHistoryCollapsed(false)
+        setMobileSidebarOpen(false)
+      } else {
+        setMobileSidebarOpen(false)
+      }
     }
     update()
     mq.addEventListener("change", update)
     return () => mq.removeEventListener("change", update)
   }, [])
+
+  useEffect(() => {
+    setMobileSidebarTransitionReady(false)
+    if (!isMobileViewport || !user) return undefined
+
+    let cancelled = false
+    let innerFrame = 0
+    const outerFrame = requestAnimationFrame(() => {
+      innerFrame = requestAnimationFrame(() => {
+        if (!cancelled) setMobileSidebarTransitionReady(true)
+      })
+    })
+
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(outerFrame)
+      cancelAnimationFrame(innerFrame)
+    }
+  }, [isMobileViewport, user])
 
   useEffect(() => {
     if (!mobileSidebarOpen) return undefined
@@ -7198,7 +7245,13 @@ export default function App() {
         onExportDestination={handleExportSingleNote}
       />
 
-      <div className={`app-body${user ? " app-body-authenticated" : ""}${mobileSidebarOpen ? " app-mobile-sidebar-open" : ""}`}>
+      <div
+        className={`app-body${user ? " app-body-authenticated" : ""}${
+          user && isMobileViewport && !mobileSidebarOpen ? " app-mobile-sidebar-closed" : ""
+        }${mobileSidebarOpen ? " app-mobile-sidebar-open" : ""}${
+          user && isMobileViewport && mobileSidebarTransitionReady ? " app-mobile-sidebar-ready" : ""
+        }`}
+      >
         {user && isMobileViewport && (
           <button
             type="button"
@@ -7209,36 +7262,6 @@ export default function App() {
             onClick={closeMobileSidebar}
           />
         )}
-        {user && (
-          <HistoryPanel
-            user={user}
-            profile={profile}
-            conversations={conversations}
-            deletedConversations={deletedConversations}
-            activeId={activeConversationId}
-            loading={historyLoading}
-            error={historyError}
-            collapsed={historyCollapsed}
-            onToggleCollapsed={() => setHistoryCollapsed(prev => !prev)}
-            onNewChat={handleNewChat}
-            onSelectConversation={handleSelectConversation}
-            onSelectCluster={handleSelectCluster}
-            onSelectClusterNote={handleSelectClusterNote}
-            activeClusterId={activeCluster?.id ?? null}
-            focusedNoteKey={focusedNoteKey}
-            onExportConversation={openNotionExport}
-            onRenameConversation={handleRenameConversation}
-            onLabelConversation={handleLabelConversation}
-            onDeleteConversation={requestDeleteConversation}
-            onPermanentDeleteConversation={requestPermanentDeleteConversation}
-            onRestoreConversation={handleRestoreConversation}
-            onToggleStar={handleToggleStar}
-            onSignOut={handleSignOut}
-            onActiveTabChange={handleHistoryActiveTabChange}
-            onOpenSearch={openSearchModal}
-          />
-        )}
-
         <nav className={`nav${!user ? " nav-guest" : " nav-authenticated"}${guestNavOpen ? " nav-guest-menu-open" : ""}`}>
           {user && isMobileViewport && (
             <button
@@ -7246,7 +7269,7 @@ export default function App() {
               className="nav-sidebar-toggle"
               aria-label={mobileSidebarOpen ? "Close sidebar" : "Open sidebar"}
               aria-expanded={mobileSidebarOpen}
-              onClick={() => setMobileSidebarOpen(prev => !prev)}
+              onClick={() => (mobileSidebarOpen ? closeMobileSidebar() : openMobileSidebar())}
             >
               <img className="nav-sidebar-toggle-icon" src={faviconIcon} alt="" aria-hidden="true" />
             </button>
@@ -7314,6 +7337,38 @@ export default function App() {
             )}
           </div>
         </nav>
+        <div className="app-mobile-slide-track">
+        {user && (
+          <HistoryPanel
+            user={user}
+            profile={profile}
+            conversations={conversations}
+            deletedConversations={deletedConversations}
+            activeId={activeConversationId}
+            loading={historyLoading}
+            error={historyError}
+            collapsed={isMobileViewport ? false : historyCollapsed}
+            isMobileDrawer={isMobileViewport}
+            mobileDrawerOpen={mobileSidebarOpen}
+            onToggleCollapsed={handleToggleHistoryCollapsed}
+            onNewChat={handleNewChat}
+            onSelectConversation={handleSelectConversation}
+            onSelectCluster={handleSelectCluster}
+            onSelectClusterNote={handleSelectClusterNote}
+            activeClusterId={activeCluster?.id ?? null}
+            focusedNoteKey={focusedNoteKey}
+            onExportConversation={openNotionExport}
+            onRenameConversation={handleRenameConversation}
+            onLabelConversation={handleLabelConversation}
+            onDeleteConversation={requestDeleteConversation}
+            onPermanentDeleteConversation={requestPermanentDeleteConversation}
+            onRestoreConversation={handleRestoreConversation}
+            onToggleStar={handleToggleStar}
+            onSignOut={handleSignOut}
+            onActiveTabChange={handleHistoryActiveTabChange}
+            onOpenSearch={openSearchModal}
+          />
+        )}
 
         <main className="container">
         <div className="hero">
@@ -7362,7 +7417,6 @@ export default function App() {
             inputCollapseEnabled={inputCollapseEnabled}
             onToggleCollapsed={handleTogglePasteCollapsed}
             onExpand={handleExpandPasteBox}
-            mobileComposer={Boolean(user && isMobileViewport)}
             hasContinuingTranscript={Boolean(
               (activeConversationId && transcript.trim()) ||
               (!user && transcript.trim() && (notes.length > 0 || sessionSourceAttachments.length > 0)),
@@ -7424,6 +7478,7 @@ export default function App() {
 
         {!isGuestLanding && notesPanel}
         </main>
+        </div>
       </div>
     </div>
   )

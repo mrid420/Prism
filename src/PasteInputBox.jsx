@@ -54,14 +54,22 @@ export default function PasteInputBox({
   const [copiedPasteChat, setCopiedPasteChat] = useState(false)
   const [isTextareaFocused, setIsTextareaFocused] = useState(false)
   const fileInputRef = useRef(null)
+  const textareaRef = useRef(null)
   const showExtractionAnimation = isExtractingChat(loading, loadingMessage)
+
+  const resetTextareaHeight = useCallback(() => {
+    const textarea = textareaRef.current
+    if (!textarea) return
+    textarea.style.height = ""
+  }, [])
 
   useEffect(() => {
     setInput(initialInput)
     setPendingSourceAttachments([])
     setCopiedPasteChat(false)
     setIsTextareaFocused(false)
-  }, [revision, initialInput])
+    resetTextareaHeight()
+  }, [revision, initialInput, resetTextareaHeight])
 
   const pendingLinkAttachments = useMemo(
     () => pendingSourceAttachments.filter(item => item.type === "link"),
@@ -96,6 +104,13 @@ export default function PasteInputBox({
   const totalFileCount = uploadedFileAttachments.length + activeFileAttachments.length
   const hasActiveTextAttachments = enrichedActiveAttachments.some(item => item.type === "text")
   const hasAttachments = hasFiles || enrichedActiveAttachments.length > 0 || visiblePendingLinkAttachments.length > 0
+
+  useEffect(() => {
+    if (hasAttachments) return undefined
+    resetTextareaHeight()
+    const frameId = requestAnimationFrame(resetTextareaHeight)
+    return () => cancelAnimationFrame(frameId)
+  }, [hasAttachments, resetTextareaHeight])
   const hasPasteBoxLinks = Boolean(
     pendingLinkAttachments.length > 0 ||
     activeImportedLinkUrl ||
@@ -262,7 +277,7 @@ export default function PasteInputBox({
             accept={CHAT_UPLOAD_ACCEPT}
             onChange={onFileUpload}
           />
-          <div className={`input-paste-body${mobileComposer ? " input-paste-body-mobile-composer" : ""}`}>
+          <div className={`input-paste-body${hasAttachments ? " input-paste-body-has-attachments" : ""}${mobileComposer ? " input-paste-body-mobile-composer" : ""}`}>
             {!mobileComposer && (
             <ChatLinkAttachments
               uploadedFileAttachments={uploadedFileAttachments}
@@ -279,19 +294,20 @@ export default function PasteInputBox({
             <div className={`input-textarea-wrap${showPasteCopyButton && !mobileComposer ? " input-textarea-wrap-has-copy" : ""}${mobileComposer ? " input-textarea-wrap-mobile-composer" : ""}`}>
               <div className={`input-textarea-field${mobileComposer ? " input-textarea-field-mobile-composer" : ""}`}>
                 {mobileComposer && uploadButton}
-                {!input.trim() && !showCompactAddMoreField && !isTextareaFocused && (
+                {!mobileComposer && !input.trim() && !showCompactAddMoreField && !isTextareaFocused && (
                   <div className="input-textarea-hint" aria-hidden="true">
                     <span className="input-textarea-hint-text">{inputPlaceholder}</span>
                   </div>
                 )}
                 <textarea
+                  ref={textareaRef}
                   className="input-textarea"
                   value={input}
                   onChange={handlePasteBoxInputChange}
                   onFocus={() => setIsTextareaFocused(true)}
                   onBlur={() => setIsTextareaFocused(false)}
-                  placeholder={showCompactAddMoreField ? inputPlaceholder : ""}
-                  aria-label={!showCompactAddMoreField ? inputPlaceholder : undefined}
+                  placeholder={mobileComposer ? "" : (showCompactAddMoreField ? inputPlaceholder : "")}
+                  aria-label={mobileComposer ? "Paste or upload chat" : (!showCompactAddMoreField ? inputPlaceholder : undefined)}
                 />
                 {showPasteCopyButton && !mobileComposer && (
                   <button
