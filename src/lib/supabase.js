@@ -670,6 +670,38 @@ export async function loadSavedCardsWithConversations() {
   return data ?? []
 }
 
+const SAVED_CARDS_BY_ID_BATCH_SIZE = 100
+
+export async function loadSavedCardsByIds(noteIds) {
+  const uniqueIds = [...new Set((noteIds ?? []).map(id => String(id)).filter(Boolean))]
+  if (uniqueIds.length === 0) return []
+
+  const batches = []
+  for (let index = 0; index < uniqueIds.length; index += SAVED_CARDS_BY_ID_BATCH_SIZE) {
+    batches.push(uniqueIds.slice(index, index + SAVED_CARDS_BY_ID_BATCH_SIZE))
+  }
+
+  const cards = []
+  const responses = await Promise.all(
+    batches.map(batch =>
+      supabase
+        .from("topic_cards")
+        .select(`
+          *,
+          conversations ( id, title )
+        `)
+        .in("id", batch)
+    )
+  )
+
+  for (const { data, error } of responses) {
+    if (error) throw error
+    if (data?.length) cards.push(...data)
+  }
+
+  return cards
+}
+
 export async function updateCard(id, { title, content }) {
   const { data: { user } } = await supabase.auth.getUser()
   requireUser(user)

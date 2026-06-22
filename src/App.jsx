@@ -48,6 +48,11 @@ import { DetailSlider, getSplitModeLabel, CopyIcon, EyeIcon } from "./pasteInput
 import { NOTE_CARD_TOUCH_LAYOUT_MQ } from "./noteCardUi.js"
 import { exportNoteCardAsPng } from "./lib/exportNoteCardPng.js"
 import { clearNoteCardSingleTap, createNoteCardTouchHandlers } from "./lib/noteCardTouch.js"
+import {
+  claimActiveHistoryMobileMenu,
+  createHistoryItemLongPressHandlers,
+  releaseActiveHistoryMobileMenu,
+} from "./lib/historyItemLongPress.js"
 import { animateMobileSidebarClose, createMobileSidebarSwipeHandlers } from "./lib/mobileSidebarSwipe.js"
 import {
   getNoteColorKey,
@@ -62,7 +67,7 @@ import {
 import { platformFromUrl } from "./lib/platformFromUrl.js"
 import { refract } from "./lib/refract"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
-import { hydrateStoredClusters, purgeExpiredDeletedClusters, refreshNoteClusters } from "./lib/clusterNotes"
+import { hydrateStoredClusters, hydrateStoredClusterSummaries, collectNoteIdsFromStoredClusters, purgeExpiredDeletedClusters, refreshNoteClusters } from "./lib/clusterNotes"
 import {
   supabase,
   signUpWithProfile,
@@ -76,6 +81,7 @@ import {
   loadConversation,
   loadSavedCards,
   loadSavedCardsWithConversations,
+  loadSavedCardsByIds,
   loadNoteClusterSnapshot,
   saveNoteClusterSnapshot,
   updateCard,
@@ -2664,6 +2670,91 @@ function buildHistoryListEntries(conversations, sortMode) {
   return entries
 }
 
+function normalizeHistorySidebarSearchQuery(query) {
+  return String(query ?? "").trim().toLowerCase()
+}
+
+function conversationMatchesHistorySidebarSearch(conversation, query) {
+  if (!query) return true
+  return String(conversation?.title ?? "").toLowerCase().includes(query)
+}
+
+function clusterMatchesHistorySidebarSearch(cluster, query) {
+  if (!query) return true
+  if (String(cluster?.title ?? "").toLowerCase().includes(query)) return true
+  return (cluster?.notes ?? []).some(note => {
+    const haystack = [
+      note.title,
+      note.content,
+      note.conversationTitle,
+    ].filter(Boolean).join(" ").toLowerCase()
+    return haystack.includes(query)
+  })
+}
+
+function filterHistoryListEntries(entries, query) {
+  if (!query) return entries
+  return entries.filter(entry =>
+    entry.type === "item" && conversationMatchesHistorySidebarSearch(entry.conversation, query)
+  )
+}
+
+function splitTextBySearchHighlight(text, query) {
+  const source = String(text ?? "")
+  const normalizedQuery = normalizeHistorySidebarSearchQuery(query)
+  if (!normalizedQuery) return [{ text: source, match: false }]
+
+  const lowerSource = source.toLowerCase()
+  const parts = []
+  let startIndex = 0
+
+  while (startIndex < source.length) {
+    const matchIndex = lowerSource.indexOf(normalizedQuery, startIndex)
+    if (matchIndex === -1) {
+      parts.push({ text: source.slice(startIndex), match: false })
+      break
+    }
+
+    if (matchIndex > startIndex) {
+      parts.push({ text: source.slice(startIndex, matchIndex), match: false })
+    }
+
+    parts.push({
+      text: source.slice(matchIndex, matchIndex + normalizedQuery.length),
+      match: true,
+    })
+    startIndex = matchIndex + normalizedQuery.length
+  }
+
+  if (parts.length === 0) parts.push({ text: source, match: false })
+  return parts
+}
+
+function HistorySidebarSearchHighlight({ text, query, className, as: Component = "span" }) {
+  const parts = useMemo(
+    () => splitTextBySearchHighlight(text, query),
+    [text, query]
+  )
+  const hasQuery = normalizeHistorySidebarSearchQuery(query).length > 0
+
+  if (!hasQuery) {
+    return <Component className={className}>{text}</Component>
+  }
+
+  return (
+    <Component className={className}>
+      {parts.map((part, index) => (
+        <span
+          key={`${index}-${part.text}`}
+          className={part.match ? "history-sidebar-search-match" : "history-sidebar-search-dim"}
+        >
+          {part.text}
+        </span>
+      ))}
+    </Component>
+  )
+}
+
 function buildConversationViewState(conversation) {
   const cards = [...(conversation.cards ?? [])].sort((a, b) => {
     if (b.position !== a.position) return b.position - a.position
@@ -3293,10 +3384,27 @@ function HistoryItemMenu({
   onRestore,
   deleteLabel = "Delete",
   deleteOnlyMenu = false,
+  mobileTriggerless = false,
+  anchorRef: externalAnchorRef,
+  open: controlledOpen,
+  onOpenChange,
 }) {
-  const [open, setOpen] = useState(false)
+  const [internalOpen, setInternalOpen] = useState(false)
   const [labelSubmenuOpen, setLabelSubmenuOpen] = useState(false)
   const buttonRef = useRef(null)
+  const anchorRef = mobileTriggerless ? externalAnchorRef : buttonRef
+  const open = mobileTriggerless ? controlledOpen : internalOpen
+
+  function setOpen(next) {
+    const value = typeof next === "function"
+      ? next(mobileTriggerless ? controlledOpen : internalOpen)
+      : next
+    if (mobileTriggerless) {
+      onOpenChange?.(value)
+      return
+    }
+    setInternalOpen(value)
+  }
 
   useEffect(() => {
     if (open) return
@@ -3321,28 +3429,32 @@ function HistoryItemMenu({
 
   return (
     <div
-      className="history-item-menu"
+      className={`history-item-menu${
+        mobileTriggerless ? " history-item-menu-mobile-triggerless" : ""
+      }`}
       onClick={(event) => event.stopPropagation()}
     >
-      <button
-        ref={buttonRef}
-        type="button"
-        className={`history-item-menu-button${open ? " history-item-menu-button-open" : ""}`}
-        onClick={(event) => {
-          event.stopPropagation()
-          setOpen(prev => !prev)
-        }}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        aria-label={deleteOnlyMenu ? `Options for deleted ${conversation.title}` : `Options for ${conversation.title}`}
-        title={deleteOnlyMenu ? "Deleted chat options" : "Chat options"}
-      >
-        <ThreeDotsIcon />
-      </button>
+      {!mobileTriggerless && (
+        <button
+          ref={buttonRef}
+          type="button"
+          className={`history-item-menu-button${open ? " history-item-menu-button-open" : ""}`}
+          onClick={(event) => {
+            event.stopPropagation()
+            setOpen(prev => !prev)
+          }}
+          aria-expanded={open}
+          aria-haspopup="menu"
+          aria-label={deleteOnlyMenu ? `Options for deleted ${conversation.title}` : `Options for ${conversation.title}`}
+          title={deleteOnlyMenu ? "Deleted chat options" : "Chat options"}
+        >
+          <ThreeDotsIcon />
+        </button>
+      )}
 
       <HistoryPanelDropdown
         open={open}
-        anchorRef={buttonRef}
+        anchorRef={anchorRef}
         className="history-item-menu-dropdown"
         role="menu"
         ariaLabel={labelSubmenuOpen ? "Label colors" : deleteOnlyMenu ? "Deleted chat options" : "Chat options"}
@@ -3446,9 +3558,26 @@ function HistoryClusterMenu({
   onDelete,
   onRestore,
   deleteOnlyMenu = false,
+  mobileTriggerless = false,
+  anchorRef: externalAnchorRef,
+  open: controlledOpen,
+  onOpenChange,
 }) {
-  const [open, setOpen] = useState(false)
+  const [internalOpen, setInternalOpen] = useState(false)
   const buttonRef = useRef(null)
+  const anchorRef = mobileTriggerless ? externalAnchorRef : buttonRef
+  const open = mobileTriggerless ? controlledOpen : internalOpen
+
+  function setOpen(next) {
+    const value = typeof next === "function"
+      ? next(mobileTriggerless ? controlledOpen : internalOpen)
+      : next
+    if (mobileTriggerless) {
+      onOpenChange?.(value)
+      return
+    }
+    setInternalOpen(value)
+  }
 
   function handleSelect(action) {
     setOpen(false)
@@ -3461,27 +3590,31 @@ function HistoryClusterMenu({
 
   return (
     <div
-      className="history-item-menu"
+      className={`history-item-menu${
+        mobileTriggerless ? " history-item-menu-mobile-triggerless" : ""
+      }`}
       onClick={(event) => event.stopPropagation()}
     >
-      <button
-        ref={buttonRef}
-        type="button"
-        className={`history-item-menu-button${open ? " history-item-menu-button-open" : ""}`}
-        onClick={(event) => {
-          event.stopPropagation()
-          setOpen(prev => !prev)
-        }}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        aria-label={deleteOnlyMenu ? `Options for deleted ${cluster.title}` : `Options for ${cluster.title}`}
-        title={deleteOnlyMenu ? "Deleted cluster options" : "Cluster options"}
-      >
-        <ThreeDotsIcon />
-      </button>
+      {!mobileTriggerless && (
+        <button
+          ref={buttonRef}
+          type="button"
+          className={`history-item-menu-button${open ? " history-item-menu-button-open" : ""}`}
+          onClick={(event) => {
+            event.stopPropagation()
+            setOpen(prev => !prev)
+          }}
+          aria-expanded={open}
+          aria-haspopup="menu"
+          aria-label={deleteOnlyMenu ? `Options for deleted ${cluster.title}` : `Options for ${cluster.title}`}
+          title={deleteOnlyMenu ? "Deleted cluster options" : "Cluster options"}
+        >
+          <ThreeDotsIcon />
+        </button>
+      )}
       <HistoryPanelDropdown
         open={open}
-        anchorRef={buttonRef}
+        anchorRef={anchorRef}
         className="history-item-menu-dropdown"
         role="menu"
         ariaLabel={deleteOnlyMenu ? "Deleted cluster options" : "Cluster options"}
@@ -3769,11 +3902,39 @@ function HistoryConversationRow({
   onRestore,
   deleteLabel = "Delete",
   deleteOnlyMenu = false,
+  searchHighlightQuery = "",
+  isMobileDrawer = false,
 }) {
   const [isRenaming, setIsRenaming] = useState(false)
   const [draftTitle, setDraftTitle] = useState("")
+  const [menuOpen, setMenuOpen] = useState(false)
   const inputRef = useRef(null)
+  const rowRef = useRef(null)
   const skipBlurCommitRef = useRef(false)
+  const longPressRef = useRef(null)
+
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
+
+  const longPressHandlers = useMemo(() => {
+    if (!isMobileDrawer || isRenaming) return null
+    const longPress = createHistoryItemLongPressHandlers({
+      onLongPress: (event) => {
+        event.preventDefault()
+        claimActiveHistoryMobileMenu(closeMenu)
+        setMenuOpen(true)
+      },
+    })
+    longPressRef.current = longPress
+    return longPress.handlers
+  }, [isMobileDrawer, isRenaming, closeMenu])
+
+  useEffect(() => {
+    if (!menuOpen) {
+      releaseActiveHistoryMobileMenu(closeMenu)
+      return undefined
+    }
+    return () => releaseActiveHistoryMobileMenu(closeMenu)
+  }, [menuOpen, closeMenu])
 
   useEffect(() => {
     if (!isRenaming) return
@@ -3831,11 +3992,22 @@ function HistoryConversationRow({
 
   return (
     <div
+      ref={rowRef}
       className={`history-item ${conversation.id === activeId ? "history-item-active" : ""}${
         isRenaming ? " history-item-renaming" : ""
-      }${labelColor ? " history-item-labeled" : ""}`}
+      }${labelColor ? " history-item-labeled" : ""}${
+        isMobileDrawer && menuOpen ? " history-item-menu-open" : ""
+      }`}
       style={labelStyle}
       onClick={() => {
+        if (longPressRef.current?.suppressClickRef.current) {
+          longPressRef.current.suppressClickRef.current = false
+          return
+        }
+        if (menuOpen) {
+          setMenuOpen(false)
+          return
+        }
         if (!isRenaming) onSelectConversation(conversation.id)
       }}
       onKeyDown={(event) => {
@@ -3845,6 +4017,8 @@ function HistoryConversationRow({
           onSelectConversation(conversation.id)
         }
       }}
+      onContextMenu={isMobileDrawer ? (event) => event.preventDefault() : undefined}
+      {...(longPressHandlers ?? {})}
       role="button"
       tabIndex={isRenaming ? -1 : 0}
     >
@@ -3862,7 +4036,11 @@ function HistoryConversationRow({
           aria-label="Rename chat"
         />
       ) : (
-        <span className="history-item-title">{conversation.title}</span>
+        <HistorySidebarSearchHighlight
+          text={conversation.title}
+          query={searchHighlightQuery}
+          className="history-item-title"
+        />
       )}
       <HistoryItemMenu
         conversation={conversation}
@@ -3874,6 +4052,10 @@ function HistoryConversationRow({
         onRestore={onRestore}
         deleteLabel={deleteLabel}
         deleteOnlyMenu={deleteOnlyMenu}
+        mobileTriggerless={isMobileDrawer}
+        anchorRef={rowRef}
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
       />
     </div>
   )
@@ -3891,14 +4073,59 @@ function HistoryClusterRow({
   onDelete,
   onRestore,
   deleteOnlyMenu = false,
+  searchHighlightQuery = "",
+  isMobileDrawer = false,
 }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const rowRef = useRef(null)
+  const longPressRef = useRef(null)
+
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
+
+  const longPressHandlers = useMemo(() => {
+    if (!isMobileDrawer) return null
+    const longPress = createHistoryItemLongPressHandlers({
+      onLongPress: (event) => {
+        event.preventDefault()
+        claimActiveHistoryMobileMenu(closeMenu)
+        setMenuOpen(true)
+      },
+    })
+    longPressRef.current = longPress
+    return longPress.handlers
+  }, [isMobileDrawer, closeMenu])
+
+  useEffect(() => {
+    if (!menuOpen) {
+      releaseActiveHistoryMobileMenu(closeMenu)
+      return undefined
+    }
+    return () => releaseActiveHistoryMobileMenu(closeMenu)
+  }, [menuOpen, closeMenu])
+
   return (
     <div className={`history-cluster ${expanded ? "history-cluster-expanded" : ""}${cluster.id === activeClusterId ? " history-cluster-active" : ""}`}>
-      <div className="history-cluster-row">
+      <div
+        ref={rowRef}
+        className={`history-cluster-row${
+          isMobileDrawer && menuOpen ? " history-cluster-row-menu-open" : ""
+        }`}
+        onContextMenu={isMobileDrawer ? (event) => event.preventDefault() : undefined}
+        {...(longPressHandlers ?? {})}
+      >
         <button
           type="button"
           className="history-cluster-header"
           onClick={(event) => {
+            if (longPressRef.current?.suppressClickRef.current) {
+              longPressRef.current.suppressClickRef.current = false
+              event.preventDefault()
+              return
+            }
+            if (menuOpen) {
+              setMenuOpen(false)
+              return
+            }
             event.stopPropagation()
             onToggleExpanded(cluster.id)
             onSelectCluster?.(cluster)
@@ -3917,7 +4144,11 @@ function HistoryClusterRow({
           >
             <path d="M9 6l6 6-6 6" />
           </svg>
-          <span className="history-cluster-title">{cluster.title}</span>
+          <HistorySidebarSearchHighlight
+            text={cluster.title}
+            query={searchHighlightQuery}
+            className="history-cluster-title"
+          />
           <span className="history-cluster-meta">
             {cluster.noteCount} note{cluster.noteCount !== 1 ? "s" : ""} · {cluster.chatCount} chat{cluster.chatCount !== 1 ? "s" : ""}
           </span>
@@ -3928,6 +4159,10 @@ function HistoryClusterRow({
           onDelete={onDelete}
           onRestore={onRestore}
           deleteOnlyMenu={deleteOnlyMenu}
+          mobileTriggerless={isMobileDrawer}
+          anchorRef={rowRef}
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
         />
       </div>
 
@@ -3940,6 +4175,7 @@ function HistoryClusterRow({
               colorClass={TOPIC_COLORS[index % TOPIC_COLORS.length].colorClass}
               selected={getNoteColorKey(note, index) === focusedNoteKey}
               onSelect={() => onSelectClusterNote?.(cluster, note, index)}
+              searchHighlightQuery={searchHighlightQuery}
             />
           ))}
         </div>
@@ -3948,7 +4184,7 @@ function HistoryClusterRow({
   )
 }
 
-function HistoryClusterNote({ note, colorClass, selected = false, onSelect }) {
+function HistoryClusterNote({ note, colorClass, selected = false, onSelect, searchHighlightQuery = "" }) {
   const chatTitle = note.conversationTitle || "Untitled chat"
 
   return (
@@ -3957,9 +4193,22 @@ function HistoryClusterNote({ note, colorClass, selected = false, onSelect }) {
       className={`history-cluster-note ${colorClass}${selected ? " history-cluster-note--focused" : ""}`}
       onClick={() => onSelect?.()}
     >
-      <span className="history-cluster-note-title">{note.title}</span>
-      <span className="history-cluster-note-meta">{chatTitle}</span>
-      <p className="history-cluster-note-excerpt">{note.content}</p>
+      <HistorySidebarSearchHighlight
+        text={note.title}
+        query={searchHighlightQuery}
+        className="history-cluster-note-title"
+      />
+      <HistorySidebarSearchHighlight
+        text={chatTitle}
+        query={searchHighlightQuery}
+        className="history-cluster-note-meta"
+      />
+      <HistorySidebarSearchHighlight
+        text={note.content}
+        query={searchHighlightQuery}
+        className="history-cluster-note-excerpt"
+        as="p"
+      />
     </button>
   )
 }
@@ -4026,6 +4275,7 @@ function HistoryDeletedSection({
   onSelectConversation,
   onPermanentDeleteConversation,
   onRestoreConversation,
+  isMobileDrawer = false,
 }) {
   return (
     <div className={`history-deleted-section ${pinned ? "history-deleted-section-pinned" : "history-deleted-section-inline"}`}>
@@ -4047,6 +4297,7 @@ function HistoryDeletedSection({
               onDelete={onPermanentDeleteConversation}
               onRestore={onRestoreConversation}
               deleteOnlyMenu
+              isMobileDrawer={isMobileDrawer}
             />
           ))}
         </div>
@@ -4070,6 +4321,7 @@ function HistoryDeletedClusterSection({
   onDeleteCluster,
   onRestoreCluster,
   onPermanentDeleteCluster,
+  isMobileDrawer = false,
 }) {
   return (
     <div className={`history-deleted-section ${pinned ? "history-deleted-section-pinned" : "history-deleted-section-inline"}`}>
@@ -4096,6 +4348,7 @@ function HistoryDeletedClusterSection({
               onDelete={onPermanentDeleteCluster}
               onRestore={onRestoreCluster}
               deleteOnlyMenu
+              isMobileDrawer={isMobileDrawer}
             />
           ))}
         </div>
@@ -4156,10 +4409,15 @@ function HistoryPanel({
   const [clustersListExpanded, setClustersListExpanded] = useState(true)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
   const [deleteConfirming, setDeleteConfirming] = useState(false)
+  const [mobileHistorySearchOpen, setMobileHistorySearchOpen] = useState(false)
+  const [mobileHistorySearchQuery, setMobileHistorySearchQuery] = useState("")
+  const mobileHistorySearchInputRef = useRef(null)
   const panelRef = useRef(null)
   const panelWidthRef = useRef(panelWidth)
   const resizeStartRef = useRef({ x: 0, width: HISTORY_PANEL_DEFAULT_WIDTH })
   const clustersRequestRef = useRef(0)
+  const clusterCardsCacheRef = useRef(null)
+  const clusterKnownTotalNotesRef = useRef(0)
 
   panelWidthRef.current = panelWidth
 
@@ -4219,8 +4477,66 @@ function HistoryPanel({
     [clusters]
   )
 
+  const mobileHistorySearchNormalized = useMemo(
+    () => normalizeHistorySidebarSearchQuery(mobileHistorySearchQuery),
+    [mobileHistorySearchQuery]
+  )
+  const isMobileHistorySearchActive = isMobileDrawer && mobileHistorySearchNormalized.length > 0
+  const sidebarSearchHighlightQuery = isMobileHistorySearchActive ? mobileHistorySearchQuery : ""
+
+  const displayStarredConversations = useMemo(
+    () => isMobileHistorySearchActive
+      ? starredConversations.filter(conversation =>
+          conversationMatchesHistorySidebarSearch(conversation, mobileHistorySearchNormalized)
+        )
+      : starredConversations,
+    [starredConversations, isMobileHistorySearchActive, mobileHistorySearchNormalized]
+  )
+
+  const displayHistoryEntries = useMemo(
+    () => filterHistoryListEntries(historyEntries, isMobileHistorySearchActive ? mobileHistorySearchNormalized : ""),
+    [historyEntries, isMobileHistorySearchActive, mobileHistorySearchNormalized]
+  )
+
+  const displayStarredClusters = useMemo(
+    () => isMobileHistorySearchActive
+      ? starredClusters.filter(cluster => clusterMatchesHistorySidebarSearch(cluster, mobileHistorySearchNormalized))
+      : starredClusters,
+    [starredClusters, isMobileHistorySearchActive, mobileHistorySearchNormalized]
+  )
+
+  const displayActiveClusters = useMemo(
+    () => isMobileHistorySearchActive
+      ? activeClusters.filter(cluster => clusterMatchesHistorySidebarSearch(cluster, mobileHistorySearchNormalized))
+      : activeClusters,
+    [activeClusters, isMobileHistorySearchActive, mobileHistorySearchNormalized]
+  )
+
+  useEffect(() => {
+    if (!isMobileDrawer || !mobileHistorySearchOpen) return undefined
+    const frameId = requestAnimationFrame(() => {
+      mobileHistorySearchInputRef.current?.focus()
+    })
+    return () => cancelAnimationFrame(frameId)
+  }, [isMobileDrawer, mobileHistorySearchOpen])
+
+  function closeMobileHistorySearch() {
+    setMobileHistorySearchOpen(false)
+    setMobileHistorySearchQuery("")
+  }
+
+  function handleHistorySearchButtonClick() {
+    if (isMobileDrawer) {
+      setMobileHistorySearchOpen(true)
+      return
+    }
+    onOpenSearch()
+  }
+
   const listExpanded = activeTab === "chats" ? chatsListExpanded : clustersListExpanded
   const listSectionLabel = activeTab === "chats" ? "Chats" : "Clusters"
+  const showStarredSection = starredListExpanded || isMobileHistorySearchActive
+  const showMainListSection = listExpanded || isMobileHistorySearchActive
 
   function toggleListExpanded() {
     if (activeTab === "chats") {
@@ -4243,7 +4559,11 @@ function HistoryPanel({
   const panelStyle = isMobileDrawer
     ? undefined
     : collapsed
-      ? { width: HISTORY_PANEL_COLLAPSED_WIDTH, flexBasis: HISTORY_PANEL_COLLAPSED_WIDTH }
+      ? {
+          width: HISTORY_PANEL_COLLAPSED_WIDTH,
+          flexBasis: HISTORY_PANEL_COLLAPSED_WIDTH,
+          maxWidth: HISTORY_PANEL_COLLAPSED_WIDTH,
+        }
       : { width: panelWidth, flexBasis: panelWidth, maxWidth: panelWidth }
 
   useEffect(() => {
@@ -4295,6 +4615,8 @@ function HistoryPanel({
       setClustersLoaded(false)
       setExpandedClusterIds(new Set())
       setClustersError("")
+      clusterCardsCacheRef.current = null
+      clusterKnownTotalNotesRef.current = 0
     }
   }, [user])
 
@@ -4315,26 +4637,60 @@ function HistoryPanel({
     setClustersError("")
 
     try {
-      const [snapshot, cards] = await Promise.all([
-        loadNoteClusterSnapshot(),
-        loadSavedCardsWithConversations(),
-      ])
+      const snapshot = await loadNoteClusterSnapshot()
       if (clustersRequestRef.current !== requestId) return
 
-      const notes = mapSavedCardsToNotes(cards)
-      if (!snapshot?.clusters?.length) {
-        setClusters([])
-        setExpandedClusterIds(new Set())
-        return
-      }
-
-      const purgedStored = purgeExpiredDeletedClusters(snapshot.clusters)
-      if (purgedStored.length !== snapshot.clusters.length) {
+      const purgedStored = purgeExpiredDeletedClusters(snapshot?.clusters ?? [])
+      if (purgedStored.length !== (snapshot?.clusters ?? []).length) {
         await saveNoteClusterSnapshot(purgedStored)
       }
 
+      if (!purgedStored.length) {
+        setClusters([])
+        setExpandedClusterIds(new Set())
+        clusterCardsCacheRef.current = null
+        clusterKnownTotalNotesRef.current = totalNotes
+        return
+      }
+
+      setClusters(hydrateStoredClusterSummaries(purgedStored))
+      setClustersLoaded(true)
+
+      const snapshotNoteIds = collectNoteIdsFromStoredClusters(purgedStored)
+      let cards = clusterCardsCacheRef.current
+      const cacheIsFresh = cards
+        && snapshotNoteIds.every(id => cards.some(card => String(card.id) === id))
+
+      if (!cacheIsFresh) {
+        cards = await loadSavedCardsByIds(snapshotNoteIds)
+        if (clustersRequestRef.current !== requestId) return
+        clusterCardsCacheRef.current = cards
+      }
+
+      const notes = mapSavedCardsToNotes(cards)
       setClusters(hydrateStoredClusters(purgedStored, notes))
       setExpandedClusterIds(new Set())
+      clusterKnownTotalNotesRef.current = totalNotes
+
+      const assignedIds = new Set(snapshotNoteIds)
+      if (totalNotes > assignedIds.size) {
+        const allCards = await loadSavedCardsWithConversations()
+        if (clustersRequestRef.current !== requestId) return
+
+        clusterCardsCacheRef.current = allCards
+        const allNotes = mapSavedCardsToNotes(allCards)
+        const { stored, clusters: grouped } = await refreshNoteClusters(purgedStored, allNotes)
+        if (clustersRequestRef.current !== requestId) return
+
+        const mergedNoteIds = collectNoteIdsFromStoredClusters(stored)
+        if (mergedNoteIds.length > assignedIds.size) {
+          await saveNoteClusterSnapshot(stored)
+          if (clustersRequestRef.current !== requestId) return
+        }
+
+        setClusters(grouped)
+        clusterKnownTotalNotesRef.current = totalNotes
+      }
     } catch (loadError) {
       if (clustersRequestRef.current !== requestId) return
       setClusters([])
@@ -4357,7 +4713,10 @@ function HistoryPanel({
     setClustersError("")
 
     try {
-      const cards = await loadSavedCardsWithConversations()
+      const [cards, snapshot] = await Promise.all([
+        loadSavedCardsWithConversations(),
+        loadNoteClusterSnapshot(),
+      ])
       if (clustersRequestRef.current !== requestId) return
 
       const notes = mapSavedCardsToNotes(cards)
@@ -4368,9 +4727,6 @@ function HistoryPanel({
         setExpandedClusterIds(new Set())
         return
       }
-
-      const snapshot = await loadNoteClusterSnapshot()
-      if (clustersRequestRef.current !== requestId) return
 
       const existingStored = purgeExpiredDeletedClusters(snapshot?.clusters ?? [])
       if (existingStored.length !== (snapshot?.clusters ?? []).length) {
@@ -4386,6 +4742,8 @@ function HistoryPanel({
       setClusters(grouped)
       setExpandedClusterIds(new Set())
       setClustersLoaded(true)
+      clusterCardsCacheRef.current = cards
+      clusterKnownTotalNotesRef.current = totalNotes
     } catch (refreshError) {
       if (clustersRequestRef.current !== requestId) return
       setClustersError(refreshError.message)
@@ -4397,10 +4755,14 @@ function HistoryPanel({
   }
 
   useEffect(() => {
-    if (!user || clustersLoaded) return
-    if (activeTab !== "clusters" && !collapsed) return
+    if (!user) return
+    const needsInitialLoad = !clustersLoaded
+    const needsRefresh = clustersLoaded && totalNotes > clusterKnownTotalNotesRef.current
+    if (!needsInitialLoad && !needsRefresh) return
+    if (clustersLoading) return
+    if (needsRefresh) clusterCardsCacheRef.current = null
     loadStoredClusters()
-  }, [activeTab, user, clustersLoaded, collapsed])
+  }, [user, totalNotes, clustersLoaded, clustersLoading])
 
   function beginResize(event) {
     if (collapsed) return
@@ -4563,93 +4925,110 @@ function HistoryPanel({
     onPermanentDeleteCluster: requestPermanentDeleteCluster,
   }
 
-  if (collapsed) {
-    return (
-      <aside ref={panelRef} className="history-panel history-panel-collapsed" style={panelStyle}>
-        {user ? (
-          <HistoryPanelCollapsedRail
-            user={user}
-            profile={profile}
-            activeTab={activeTab}
-            setActiveTab={setActiveTab}
-            onToggleCollapsed={onToggleCollapsed}
-            onNewChat={onNewChat}
-            onRefreshClusters={refreshClusters}
-            clustersRefreshing={clustersRefreshing}
-            onOpenSearch={onOpenSearch}
-            onSignOut={onSignOut}
-            conversations={conversations}
-            starredConversations={starredConversations}
-            starredClusters={starredClusters}
-            recentChats={recentChats}
-            onSelectConversation={onSelectConversation}
-            onSelectCluster={onSelectCluster}
-            onToggleClusterExpanded={toggleClusterExpanded}
-          />
-        ) : (
-          <button
-            className="history-panel-collapsed-action"
-            onClick={onToggleCollapsed}
-            aria-expanded="false"
-            aria-label="Open history panel"
-            title="Open history panel"
-          >
-            <CollapsedRailIcon src={faviconIcon} className="history-panel-collapsed-icon-logo" />
-          </button>
-        )}
-      </aside>
-    )
-  }
-
-  return (
-    <>
-    <aside
-      ref={panelRef}
-      className={`history-panel ${isResizing ? "history-panel-resizing" : ""}${
-        isMobileDrawer && mobileDrawerOpen ? " history-panel-mobile-swipeable" : ""
-      }`}
-      style={panelStyle}
-      aria-hidden={isMobileDrawer && !mobileDrawerOpen ? true : undefined}
-      onPointerDown={mobileSwipeHandlers?.onPointerDown}
-      onPointerMove={mobileSwipeHandlers?.onPointerMove}
-      onPointerUp={mobileSwipeHandlers?.onPointerUp}
-      onPointerCancel={mobileSwipeHandlers?.onPointerCancel}
+  const collapsedPanelMarkup = user ? (
+    <HistoryPanelCollapsedRail
+      user={user}
+      profile={profile}
+      activeTab={activeTab}
+      setActiveTab={setActiveTab}
+      onToggleCollapsed={onToggleCollapsed}
+      onNewChat={onNewChat}
+      onRefreshClusters={refreshClusters}
+      clustersRefreshing={clustersRefreshing}
+      onOpenSearch={onOpenSearch}
+      onSignOut={onSignOut}
+      conversations={conversations}
+      starredConversations={starredConversations}
+      starredClusters={starredClusters}
+      recentChats={recentChats}
+      onSelectConversation={onSelectConversation}
+      onSelectCluster={onSelectCluster}
+      onToggleClusterExpanded={toggleClusterExpanded}
+    />
+  ) : (
+    <button
+      className="history-panel-collapsed-action"
+      onClick={onToggleCollapsed}
+      aria-expanded="false"
+      aria-label="Open history panel"
+      title="Open history panel"
     >
-      <div
-        className="history-panel-resize-handle"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize history panel"
-        onPointerDown={beginResize}
-      />
+      <CollapsedRailIcon src={faviconIcon} className="history-panel-collapsed-icon-logo" />
+    </button>
+  )
+
+  const expandedPanelMarkup = (
+    <>
       <div className={`history-panel-shell${hasExpandedStarredCluster ? " history-panel-shell-starred-cluster-expanded" : ""}`}>
       <div className="history-panel-fixed">
-        <div className="history-panel-top">
+        <div className={`history-panel-top${
+          isMobileDrawer && mobileHistorySearchOpen ? " history-panel-top-mobile-search-open" : ""
+        }`}>
           <div className="history-panel-logo">
             <PrismLogo
-              onClick={isMobileDrawer && mobileDrawerOpen ? onToggleCollapsed : undefined}
-              ariaLabel={isMobileDrawer && mobileDrawerOpen ? "Close sidebar" : "Back to top"}
+              onClick={isMobileDrawer && mobileDrawerOpen && !mobileHistorySearchOpen ? onToggleCollapsed : undefined}
+              ariaLabel={isMobileDrawer && mobileDrawerOpen && !mobileHistorySearchOpen ? "Close sidebar" : "Back to top"}
             />
           </div>
+
+          {isMobileDrawer && (
+            <div className={`history-panel-mobile-search${
+              mobileHistorySearchOpen ? " history-panel-mobile-search-open" : ""
+            }`}>
+              <input
+                ref={mobileHistorySearchInputRef}
+                type="search"
+                className="history-panel-mobile-search-input"
+                value={mobileHistorySearchQuery}
+                onChange={(event) => setMobileHistorySearchQuery(event.target.value)}
+                placeholder={activeTab === "chats" ? "Search chats" : "Search clusters"}
+                aria-label={activeTab === "chats" ? "Search chats" : "Search clusters"}
+                enterKeyHint="search"
+                autoComplete="off"
+                spellCheck={false}
+                tabIndex={mobileHistorySearchOpen ? 0 : -1}
+                aria-hidden={!mobileHistorySearchOpen}
+              />
+            </div>
+          )}
+
           <div className="history-header-actions">
-            <button
-              className="history-arrow-button"
-              type="button"
-              onClick={onOpenSearch}
-              aria-label="Search notes"
-              title="Search notes"
-            >
-              <HistorySearchIcon />
-            </button>
-            {isMobileDrawer && accountMeta ? (
+            {!(isMobileDrawer && mobileHistorySearchOpen) && (
               <button
+                className={`history-arrow-button${mobileHistorySearchOpen ? " history-arrow-button-open" : ""}`}
                 type="button"
-                className="history-header-account-button"
-                onClick={onSignOut}
-                aria-label={`Sign out as ${accountMeta.displayName}`}
+                onClick={handleHistorySearchButtonClick}
+                aria-label={isMobileDrawer
+                  ? (activeTab === "chats" ? "Search chats" : "Search clusters")
+                  : "Search notes"}
+                aria-expanded={isMobileDrawer ? mobileHistorySearchOpen : undefined}
+                title={isMobileDrawer
+                  ? (activeTab === "chats" ? "Search chats" : "Search clusters")
+                  : "Search notes"}
               >
-                <span className="history-avatar" aria-hidden="true">{accountMeta.initial}</span>
+                <HistorySearchIcon />
               </button>
+            )}
+            {isMobileDrawer && accountMeta ? (
+              mobileHistorySearchOpen ? (
+                <button
+                  type="button"
+                  className="history-header-search-close-button"
+                  onClick={closeMobileHistorySearch}
+                  aria-label="Close search"
+                >
+                  ×
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="history-header-account-button"
+                  onClick={onSignOut}
+                  aria-label={`Sign out as ${accountMeta.displayName}`}
+                >
+                  <span className="history-avatar" aria-hidden="true">{accountMeta.initial}</span>
+                </button>
+              )
             ) : (
               <button
                 className="history-arrow-button"
@@ -4670,7 +5049,7 @@ function HistoryPanel({
           </button>
         )}
 
-        {user && activeTab === "clusters" && (
+        {user && activeTab === "clusters" && !isMobileDrawer && (
           <button
             className="history-new-button"
             type="button"
@@ -4683,7 +5062,7 @@ function HistoryPanel({
           </button>
         )}
 
-        {user && (
+        {user && !(isMobileDrawer && mobileHistorySearchOpen) && (
           <div
             className="history-tabs"
             role="tablist"
@@ -4722,9 +5101,9 @@ function HistoryPanel({
               onToggle={() => setStarredListExpanded(prev => !prev)}
             />
           </div>
-          {starredListExpanded && starredConversations.length > 0 && (
+          {showStarredSection && displayStarredConversations.length > 0 && (
             <div className="history-list history-starred-list">
-              {starredConversations.map(conversation => (
+              {displayStarredConversations.map(conversation => (
                 <HistoryConversationRow
                   key={conversation.id}
                   conversation={conversation}
@@ -4735,6 +5114,8 @@ function HistoryPanel({
                   onRenameConversation={onRenameConversation}
                   onLabel={onLabelConversation}
                   onDelete={onDeleteConversation}
+                  searchHighlightQuery={sidebarSearchHighlightQuery}
+                  isMobileDrawer={isMobileDrawer}
                 />
               ))}
             </div>
@@ -4753,9 +5134,9 @@ function HistoryPanel({
               onToggle={() => setStarredListExpanded(prev => !prev)}
             />
           </div>
-          {starredListExpanded && starredClusters.length > 0 && (
+          {showStarredSection && displayStarredClusters.length > 0 && (
             <div className="history-list history-starred-list history-cluster-list">
-              {starredClusters.map(cluster => (
+              {displayStarredClusters.map(cluster => (
                 <HistoryClusterRow
                   key={cluster.id}
                   cluster={cluster}
@@ -4767,6 +5148,8 @@ function HistoryPanel({
                   onSelectClusterNote={onSelectClusterNote}
                   onStar={handleToggleClusterStar}
                   onDelete={requestDeleteCluster}
+                  searchHighlightQuery={sidebarSearchHighlightQuery}
+                  isMobileDrawer={isMobileDrawer}
                 />
               ))}
             </div>
@@ -4798,31 +5181,34 @@ function HistoryPanel({
         </div>
       )}
 
-      {user && activeTab === "chats" && !chatsListExpanded && (
-        <HistoryDeletedSection pinned={false} {...deletedSectionProps} />
+      {user && activeTab === "chats" && !chatsListExpanded && !isMobileHistorySearchActive && (
+        <HistoryDeletedSection pinned={false} {...deletedSectionProps} isMobileDrawer={isMobileDrawer} />
       )}
 
-      {user && activeTab === "clusters" && !clustersListExpanded && (
-        <HistoryDeletedClusterSection pinned={false} {...deletedClusterSectionProps} />
+      {user && activeTab === "clusters" && !clustersListExpanded && !isMobileHistorySearchActive && (
+        <HistoryDeletedClusterSection pinned={false} {...deletedClusterSectionProps} isMobileDrawer={isMobileDrawer} />
       )}
 
       <div className={`history-panel-main${
-        (activeTab === "chats" && chatsListExpanded) || (activeTab === "clusters" && clustersListExpanded)
+        (activeTab === "chats" && showMainListSection) || (activeTab === "clusters" && showMainListSection)
           ? " history-panel-main-above-deleted"
           : ""
       }`}>
       {user ? (
         <>
           {activeTab === "chats" ? (
-            listExpanded && (
+            showMainListSection && (
             <>
               {error && <p className="history-error">{error}</p>}
-              {!loading && conversations.length === 0 && (
+              {!loading && conversations.length === 0 && !isMobileHistorySearchActive && (
                 <p className="history-empty">Refract a chat and it will appear here automatically.</p>
+              )}
+              {isMobileHistorySearchActive && displayHistoryEntries.length === 0 && (
+                <p className="history-empty">No chats match your search.</p>
               )}
 
               <div className="history-list">
-                {historyEntries.map(entry => {
+                {displayHistoryEntries.map(entry => {
                   if (entry.type === "divider") {
                     return (
                       <div key={`divider-${entry.platform}`} className="history-platform-divider">
@@ -4843,6 +5229,8 @@ function HistoryPanel({
                       onRenameConversation={onRenameConversation}
                       onLabel={onLabelConversation}
                       onDelete={onDeleteConversation}
+                      searchHighlightQuery={sidebarSearchHighlightQuery}
+                      isMobileDrawer={isMobileDrawer}
                     />
                   )
                 })}
@@ -4850,21 +5238,24 @@ function HistoryPanel({
             </>
             )
           ) : (
-            listExpanded && (
+            showMainListSection && (
             <>
               {clustersError && <p className="history-error">{clustersError}</p>}
-              {clustersLoading && !clustersLoaded && (
+              {clustersLoading && !clusters?.length && (
                 <p className="history-empty">Loading clusters...</p>
               )}
-              {!clustersLoading && clustersLoaded && clusters && clusters.length === 0 && totalNotes > 0 && (
+              {!clustersLoading && clustersLoaded && clusters && clusters.length === 0 && totalNotes > 0 && !isMobileHistorySearchActive && (
                 <p className="history-empty">Click refresh to group your notes by topic.</p>
               )}
-              {!clustersLoading && clustersLoaded && clusters && clusters.length === 0 && totalNotes === 0 && (
+              {!clustersLoading && clustersLoaded && clusters && clusters.length === 0 && totalNotes === 0 && !isMobileHistorySearchActive && (
                 <p className="history-empty">Refract a chat to create notes, then clusters will appear here.</p>
+              )}
+              {isMobileHistorySearchActive && displayActiveClusters.length === 0 && displayStarredClusters.length === 0 && (
+                <p className="history-empty">No clusters match your search.</p>
               )}
 
               <div className="history-list history-cluster-list">
-                {activeClusters.map(cluster => (
+                {displayActiveClusters.map(cluster => (
                   <HistoryClusterRow
                     key={cluster.id}
                     cluster={cluster}
@@ -4876,6 +5267,8 @@ function HistoryPanel({
                     onSelectClusterNote={onSelectClusterNote}
                     onStar={handleToggleClusterStar}
                     onDelete={requestDeleteCluster}
+                    searchHighlightQuery={sidebarSearchHighlightQuery}
+                    isMobileDrawer={isMobileDrawer}
                   />
                 ))}
               </div>
@@ -4888,12 +5281,12 @@ function HistoryPanel({
       )}
       </div>
 
-      {user && activeTab === "chats" && chatsListExpanded && (
-        <HistoryDeletedSection pinned {...deletedSectionProps} />
+      {user && activeTab === "chats" && chatsListExpanded && !isMobileHistorySearchActive && (
+        <HistoryDeletedSection pinned {...deletedSectionProps} isMobileDrawer={isMobileDrawer} />
       )}
 
-      {user && activeTab === "clusters" && clustersListExpanded && (
-        <HistoryDeletedClusterSection pinned {...deletedClusterSectionProps} />
+      {user && activeTab === "clusters" && clustersListExpanded && !isMobileHistorySearchActive && (
+        <HistoryDeletedClusterSection pinned {...deletedClusterSectionProps} isMobileDrawer={isMobileDrawer} />
       )}
       </div>
 
@@ -4906,6 +5299,47 @@ function HistoryPanel({
           noteCount={totalNotes}
         />
       )}
+    </>
+  )
+
+  return (
+    <>
+    <aside
+      ref={panelRef}
+      className={`history-panel${
+        collapsed && !isMobileDrawer ? " history-panel-collapsed" : ""
+      }${isResizing ? " history-panel-resizing" : ""}${
+        isMobileDrawer ? " history-panel-mobile" : ""
+      }${isMobileDrawer && mobileDrawerOpen ? " history-panel-mobile-swipeable" : ""}`}
+      style={panelStyle}
+      aria-hidden={isMobileDrawer && !mobileDrawerOpen ? true : undefined}
+      onPointerDown={mobileSwipeHandlers?.onPointerDown}
+      onPointerMove={mobileSwipeHandlers?.onPointerMove}
+      onPointerUp={mobileSwipeHandlers?.onPointerUp}
+      onPointerCancel={mobileSwipeHandlers?.onPointerCancel}
+    >
+      {!isMobileDrawer && !collapsed && (
+        <div
+          className="history-panel-resize-handle"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize history panel"
+          onPointerDown={beginResize}
+        />
+      )}
+
+      {isMobileDrawer ? (
+        expandedPanelMarkup
+      ) : (
+        <div className="history-panel-body">
+          <div className="history-panel-expanded-view" aria-hidden={collapsed ? true : undefined}>
+            {expandedPanelMarkup}
+          </div>
+          <div className="history-panel-collapsed-view" aria-hidden={!collapsed ? true : undefined}>
+            {collapsedPanelMarkup}
+          </div>
+        </div>
+      )}
 
       {user && isMobileDrawer && activeTab === "chats" && (
         <button
@@ -4915,6 +5349,19 @@ function HistoryPanel({
           aria-label="New chat"
         >
           New +
+        </button>
+      )}
+
+      {user && isMobileDrawer && activeTab === "clusters" && (
+        <button
+          type="button"
+          className="history-new-chat-fab"
+          onClick={refreshClusters}
+          disabled={clustersRefreshing}
+          aria-label="Add clusters"
+          title="Refresh clusters"
+        >
+          Add +
         </button>
       )}
     </aside>
@@ -7060,6 +7507,7 @@ export default function App() {
   const activeImportedLinkUrl = activeImportedLinkUrls[0] || ""
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
   const isGuestLanding = !user && !activeConversationId
+  const showPasteInputBox = isMobileViewport || historyActiveTab !== "clusters"
   const activeGuestNavHref = useGuestLandingNavSpy(isGuestLanding)
 
   useEffect(() => {
@@ -7300,7 +7748,7 @@ export default function App() {
   ) : null
 
   return (
-    <div className={`app${!user ? " app-guest" : ""}${historyActiveTab === "clusters" ? " app-history-clusters" : ""}`}>
+    <div className={`app${!user ? " app-guest" : ""}${historyActiveTab === "clusters" && !isMobileViewport ? " app-history-clusters" : ""}`}>
       <ConversationModal
         open={modalOpen}
         segments={modalSegments}
@@ -7511,7 +7959,7 @@ export default function App() {
         </div>
 
         <div className={isGuestLanding ? "guest-paste-block" : "input-box-host"}>
-          {historyActiveTab !== "clusters" && (
+          {showPasteInputBox && (
           <PasteInputBox
             revision={pasteInputRevision}
             initialInput={pasteInputSeed}

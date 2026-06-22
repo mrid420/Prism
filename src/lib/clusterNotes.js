@@ -226,6 +226,41 @@ function enrichClusters(rawClusters, notes) {
   return clusters
 }
 
+export function collectNoteIdsFromStoredClusters(storedClusters) {
+  const ids = new Set()
+  for (const cluster of storedClusters ?? []) {
+    for (const id of cluster.noteIds ?? []) {
+      ids.add(String(id))
+    }
+  }
+  return [...ids]
+}
+
+export function hydrateStoredClusterSummaries(storedClusters) {
+  if (!Array.isArray(storedClusters) || storedClusters.length === 0) return []
+
+  return storedClusters.map((cluster, index) => {
+    const noteIds = cluster.noteIds ?? []
+    const timestamps = {
+      createdAt: cluster.createdAt ?? null,
+      updatedAt: cluster.updatedAt ?? null,
+    }
+
+    return {
+      id: cluster.id ?? `cluster-${index}`,
+      title: cluster.title?.trim() || "Untitled cluster",
+      notes: [],
+      noteCount: noteIds.length,
+      chatCount: 0,
+      createdAt: timestamps.createdAt,
+      updatedAt: timestamps.updatedAt,
+      starred: cluster.starred ?? false,
+      deleted_at: cluster.deleted_at ?? null,
+      hydrating: true,
+    }
+  })
+}
+
 export function hydrateStoredClusters(storedClusters, notes) {
   if (!Array.isArray(storedClusters) || storedClusters.length === 0) return []
 
