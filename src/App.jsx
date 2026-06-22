@@ -1371,6 +1371,17 @@ function NoteCardModal({
     >
       <div className="note-card-modal-layout">
         <div className="note-card-modal-shell">
+          <button
+            type="button"
+            className="note-card-modal-close"
+            onClick={(event) => {
+              event.stopPropagation()
+              onClose()
+            }}
+            aria-label="Close note"
+          >
+            <img className="note-card-modal-close-icon" src={triDropdownIcon} alt="" aria-hidden="true" />
+          </button>
           {children}
         </div>
       </div>
@@ -1673,17 +1684,6 @@ function NoteCard({
     setCardModalOpen(true)
   }
 
-  function openTouchOptionsMenu() {
-    clearNoteCardSingleTap()
-    if (usesFeedExpandedModal) {
-      onExpandInFeed(null)
-    } else {
-      setCardModalOpen(false)
-    }
-    setFooterMenu(null)
-    setContextMenu("touch")
-  }
-
   function handleRightClick(event) {
     event.preventDefault()
     if (isEditing) return
@@ -1718,13 +1718,14 @@ function NoteCard({
       onSingleTap: () => {
         setContextMenu(null)
         onFocusNote?.()
-        openExpandedView()
       },
       onDoubleTap: () => {
-        openTouchOptionsMenu()
+        setContextMenu(null)
+        onFocusNote?.()
+        openExpandedView()
       },
     })
-  }, [isTouchLayout, isEditing, cardId, usesFeedExpandedModal, feedIndex, onExpandInFeed, onFocusNote])
+  }, [isTouchLayout, isEditing, cardId, usesFeedExpandedModal, feedIndex, onExpandInFeed, onFocusNote, openExpandedView])
 
   useEffect(() => () => clearNoteCardSingleTap(), [])
 
@@ -6124,22 +6125,49 @@ function readStoredCustomKeywords() {
   return ""
 }
 
-function useFitSingleLineText(ref, enabled, text) {
+function useFitWrappedText(ref, enabled, text, maxLines = 1) {
   useLayoutEffect(() => {
     if (!enabled) return undefined
 
     const element = ref.current
     if (!element) return undefined
 
+    function getLineHeightPx(computedStyle) {
+      const fontSize = parseFloat(computedStyle.fontSize)
+      const lineHeight = computedStyle.lineHeight
+      if (lineHeight === "normal") return fontSize * 1.2
+      const parsed = parseFloat(lineHeight)
+      if (Number.isNaN(parsed)) return fontSize * 1.2
+      if (lineHeight.endsWith("px")) return parsed
+      return fontSize * parsed
+    }
+
+    function exceedsLimit(size) {
+      element.style.fontSize = `${size}px`
+      const computedStyle = window.getComputedStyle(element)
+
+      if (maxLines === 1) {
+        const maxWidth = element.parentElement?.clientWidth ?? element.clientWidth
+        return element.scrollWidth > maxWidth + 1
+      }
+
+      const lineHeightPx = getLineHeightPx(computedStyle)
+      return element.scrollHeight > lineHeightPx * maxLines + 1
+    }
+
     function fit() {
       element.style.fontSize = ""
+      element.classList.remove("hero-title--line-clamped")
       let size = parseFloat(window.getComputedStyle(element).fontSize)
-      const minSize = 18
-      const maxWidth = element.parentElement?.clientWidth ?? element.clientWidth
+      const minSize = maxLines === 1 ? 18 : 16
 
-      while (size > minSize && element.scrollWidth > maxWidth + 1) {
+      while (size > minSize && exceedsLimit(size)) {
         size -= 0.5
-        element.style.fontSize = `${size}px`
+      }
+
+      element.style.fontSize = `${size}px`
+      if (exceedsLimit(size)) {
+        element.classList.add("hero-title--line-clamped")
       }
     }
 
@@ -6154,8 +6182,9 @@ function useFitSingleLineText(ref, enabled, text) {
       resizeObserver.disconnect()
       window.removeEventListener("resize", fit)
       element.style.fontSize = ""
+      element.classList.remove("hero-title--line-clamped")
     }
-  }, [enabled, ref, text])
+  }, [enabled, maxLines, ref, text])
 }
 
 export default function App() {
@@ -7615,7 +7644,12 @@ export default function App() {
   const fittedHeroTitleText = activeCluster?.title
     ?? (activeConversationId && activeConversation?.title)
     ?? (user ? "Paste or upload a chat." : "")
-  useFitSingleLineText(heroTitleRef, !isGuestHeroTitle, fittedHeroTitleText)
+  useFitWrappedText(
+    heroTitleRef,
+    !isGuestHeroTitle,
+    fittedHeroTitleText,
+    isMobileViewport ? 2 : 1
+  )
   const activeSourceAttachments = activeConversation
     ? parseConversationSourceAttachments(activeConversation.source_url, {
       sourceType: activeConversation.source_type,
@@ -7671,7 +7705,7 @@ export default function App() {
           )}
         </div>
         <div className="notes-header-actions">
-          {transcript && (
+          {transcript && !isMobileViewport && (
             <button
               type="button"
               className="input-box notes-view-chats-button"
@@ -8024,6 +8058,17 @@ export default function App() {
             {!user && (
               <button className="nav-sign-in-btn" onClick={() => setAuthOpen(true)}>
                 Sign in
+              </button>
+            )}
+            {isMobileViewport && user && transcript && (
+              <button
+                type="button"
+                className="nav-view-chats-button"
+                onClick={openFullConversationModal}
+                aria-label="View Chats"
+                title="View Chats"
+              >
+                <img className="nav-view-chats-icon" src={eyeIcon} alt="" aria-hidden="true" />
               </button>
             )}
             {isMobileViewport ? (
