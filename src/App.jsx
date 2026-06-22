@@ -1,4 +1,4 @@
-import { Fragment, forwardRef, useId, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react"
+import { Fragment, forwardRef, useId, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, createContext, useContext } from "react"
 import { createPortal } from "react-dom"
 import prismLogo from "../assets/prism copy.png"
 import shareIcon from "../assets/share_icon.svg"
@@ -50,7 +50,7 @@ import { exportNoteCardAsPng } from "./lib/exportNoteCardPng.js"
 import { clearNoteCardSingleTap, createNoteCardTouchHandlers } from "./lib/noteCardTouch.js"
 import {
   claimActiveHistoryMobileMenu,
-  createHistoryItemLongPressHandlers,
+  dismissActiveHistoryMobileMenu,
   releaseActiveHistoryMobileMenu,
 } from "./lib/historyItemLongPress.js"
 import { animateMobileSidebarClose, createMobileSidebarSwipeHandlers } from "./lib/mobileSidebarSwipe.js"
@@ -3227,6 +3227,54 @@ const CLUSTER_ITEM_MENU_OPTIONS = [
   { id: "delete", label: "Delete", icon: menuDeleteIcon },
 ]
 
+const HistoryPanelMobileDropdownContext = createContext(null)
+
+function getAnchoredDropdownStyleInContainer(anchorEl, dropdownEl, containerEl) {
+  const gap = 5
+  const anchorRect = anchorEl.getBoundingClientRect()
+  const containerRect = containerEl.getBoundingClientRect()
+  const width = dropdownEl?.offsetWidth ?? 202
+  const height = dropdownEl?.offsetHeight ?? 0
+
+  let top = anchorRect.bottom - containerRect.top + gap
+  if (height && top + height > containerRect.height - 8) {
+    top = Math.max(8, anchorRect.top - containerRect.top - gap - height)
+  }
+
+  let left = anchorRect.right - containerRect.left - width
+  left = Math.max(8, Math.min(left, containerRect.width - width - 8))
+
+  return {
+    position: "absolute",
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(left)}px`,
+    zIndex: 700,
+  }
+}
+
+function getRailDropdownStyleInContainer(anchorEl, dropdownEl, containerEl) {
+  const gap = 10
+  const anchorRect = anchorEl.getBoundingClientRect()
+  const containerRect = containerEl.getBoundingClientRect()
+  const width = dropdownEl?.offsetWidth ?? 240
+  const height = dropdownEl?.offsetHeight ?? 0
+
+  let top = anchorRect.top - containerRect.top + anchorRect.height / 2 - height / 2
+  top = Math.max(8, Math.min(top, containerRect.height - height - 8))
+
+  let left = anchorRect.right - containerRect.left + gap
+  if (left + width > containerRect.width - 8) {
+    left = Math.max(8, anchorRect.left - containerRect.left - gap - width)
+  }
+
+  return {
+    position: "absolute",
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(left)}px`,
+    zIndex: 700,
+  }
+}
+
 function getAnchoredDropdownStyle(anchorEl, dropdownEl) {
   const gap = 5
   const rect = anchorEl.getBoundingClientRect()
@@ -3281,6 +3329,10 @@ function HistoryPanelDropdown({
   placement = "below",
   children,
 }) {
+  const mobileDropdownContext = useContext(HistoryPanelMobileDropdownContext)
+  const usePanelPortal = Boolean(
+    mobileDropdownContext?.isMobileDrawer && mobileDropdownContext?.portalNode
+  )
   const dropdownRef = useRef(null)
   const [style, setStyle] = useState(null)
 
@@ -3288,19 +3340,37 @@ function HistoryPanelDropdown({
     const anchor = anchorRef.current
     if (!anchor) return
 
-    const computeStyle = placement === "rail" ? getRailDropdownStyle : getAnchoredDropdownStyle
-    const nextStyle = computeStyle(anchor, dropdownRef.current)
+    let nextStyle
+    if (usePanelPortal && mobileDropdownContext.portalNode) {
+      const computeStyle = placement === "rail"
+        ? getRailDropdownStyleInContainer
+        : getAnchoredDropdownStyleInContainer
+      nextStyle = computeStyle(anchor, dropdownRef.current, mobileDropdownContext.portalNode)
+    } else {
+      const computeStyle = placement === "rail" ? getRailDropdownStyle : getAnchoredDropdownStyle
+      nextStyle = computeStyle(anchor, dropdownRef.current)
+    }
+
     setStyle(prev => {
       if (
         prev?.top === nextStyle.top &&
         prev?.left === nextStyle.left &&
-        prev?.zIndex === nextStyle.zIndex
+        prev?.zIndex === nextStyle.zIndex &&
+        prev?.position === nextStyle.position
       ) {
         return prev
       }
       return nextStyle
     })
-  }, [anchorRef, placement])
+  }, [anchorRef, placement, usePanelPortal, mobileDropdownContext?.portalNode])
+
+  useEffect(() => {
+    if (!open) return undefined
+    if (mobileDropdownContext?.isMobileDrawer && !mobileDropdownContext.mobileDrawerOpen) {
+      onDismiss()
+    }
+    return undefined
+  }, [open, mobileDropdownContext?.isMobileDrawer, mobileDropdownContext?.mobileDrawerOpen, onDismiss])
 
   useLayoutEffect(() => {
     if (!open) {
@@ -3353,9 +3423,22 @@ function HistoryPanelDropdown({
 
   if (!open) return null
 
+  if (mobileDropdownContext?.isMobileDrawer && !mobileDropdownContext.mobileDrawerOpen) {
+    return null
+  }
+
+  const portalTarget = usePanelPortal ? mobileDropdownContext.portalNode : document.body
+  if (!portalTarget) return null
+
   const portalStyle = style ?? (
     anchorRef.current
-      ? (placement === "rail" ? getRailDropdownStyle : getAnchoredDropdownStyle)(anchorRef.current, null)
+      ? usePanelPortal && mobileDropdownContext.portalNode
+        ? (placement === "rail" ? getRailDropdownStyleInContainer : getAnchoredDropdownStyleInContainer)(
+            anchorRef.current,
+            null,
+            mobileDropdownContext.portalNode
+          )
+        : (placement === "rail" ? getRailDropdownStyle : getAnchoredDropdownStyle)(anchorRef.current, null)
       : null
   )
   if (!portalStyle) return null
@@ -3370,7 +3453,7 @@ function HistoryPanelDropdown({
     >
       {children}
     </div>,
-    document.body,
+    portalTarget,
   )
 }
 
@@ -3389,6 +3472,7 @@ function HistoryItemMenu({
   open: controlledOpen,
   onOpenChange,
 }) {
+  const mobileDropdownContext = useContext(HistoryPanelMobileDropdownContext)
   const [internalOpen, setInternalOpen] = useState(false)
   const [labelSubmenuOpen, setLabelSubmenuOpen] = useState(false)
   const buttonRef = useRef(null)
@@ -3410,6 +3494,16 @@ function HistoryItemMenu({
     if (open) return
     setLabelSubmenuOpen(false)
   }, [open])
+
+  useEffect(() => {
+    if (!open || mobileTriggerless || !mobileDropdownContext?.isMobileDrawer) return undefined
+    const dismiss = () => {
+      setInternalOpen(false)
+      setLabelSubmenuOpen(false)
+    }
+    claimActiveHistoryMobileMenu(dismiss)
+    return () => releaseActiveHistoryMobileMenu(dismiss)
+  }, [open, mobileTriggerless, mobileDropdownContext?.isMobileDrawer])
 
   function handleSelect(action) {
     setOpen(false)
@@ -3563,6 +3657,7 @@ function HistoryClusterMenu({
   open: controlledOpen,
   onOpenChange,
 }) {
+  const mobileDropdownContext = useContext(HistoryPanelMobileDropdownContext)
   const [internalOpen, setInternalOpen] = useState(false)
   const buttonRef = useRef(null)
   const anchorRef = mobileTriggerless ? externalAnchorRef : buttonRef
@@ -3578,6 +3673,13 @@ function HistoryClusterMenu({
     }
     setInternalOpen(value)
   }
+
+  useEffect(() => {
+    if (!open || mobileTriggerless || !mobileDropdownContext?.isMobileDrawer) return undefined
+    const dismiss = () => setInternalOpen(false)
+    claimActiveHistoryMobileMenu(dismiss)
+    return () => releaseActiveHistoryMobileMenu(dismiss)
+  }, [open, mobileTriggerless, mobileDropdownContext?.isMobileDrawer])
 
   function handleSelect(action) {
     setOpen(false)
@@ -3870,6 +3972,55 @@ function ShareMenu({ conversation, onShare, onOpenNotionExport, shareStatus, var
   )
 }
 
+function NavMobileLogoMenu() {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return undefined
+    function handleClick(event) {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", handleClick)
+    return () => document.removeEventListener("mousedown", handleClick)
+  }, [open])
+
+  return (
+    <div className="nav-mobile-logo-menu" ref={containerRef}>
+      <button
+        type="button"
+        className={`nav-mobile-logo-menu-toggle${open ? " nav-mobile-logo-menu-toggle-open" : ""}`}
+        onClick={(event) => {
+          event.stopPropagation()
+          setOpen(prev => !prev)
+        }}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label={open ? "Close menu" : "Open menu"}
+        title={open ? "Close menu" : "Open menu"}
+      >
+        <img className="nav-prism-logo-icon" src={prismLogo} alt="" aria-hidden="true" />
+        <img
+          className="nav-mobile-logo-menu-chevron"
+          src={triDropdownIcon}
+          alt=""
+          aria-hidden="true"
+        />
+      </button>
+
+      {open && (
+        <div
+          className="nav-mobile-logo-menu-dropdown"
+          role="menu"
+          aria-label="Menu"
+        />
+      )}
+    </div>
+  )
+}
+
 function HistorySectionToggle({ label, expanded, onToggle }) {
   return (
     <button
@@ -3907,34 +4058,8 @@ function HistoryConversationRow({
 }) {
   const [isRenaming, setIsRenaming] = useState(false)
   const [draftTitle, setDraftTitle] = useState("")
-  const [menuOpen, setMenuOpen] = useState(false)
   const inputRef = useRef(null)
-  const rowRef = useRef(null)
   const skipBlurCommitRef = useRef(false)
-  const longPressRef = useRef(null)
-
-  const closeMenu = useCallback(() => setMenuOpen(false), [])
-
-  const longPressHandlers = useMemo(() => {
-    if (!isMobileDrawer || isRenaming) return null
-    const longPress = createHistoryItemLongPressHandlers({
-      onLongPress: (event) => {
-        event.preventDefault()
-        claimActiveHistoryMobileMenu(closeMenu)
-        setMenuOpen(true)
-      },
-    })
-    longPressRef.current = longPress
-    return longPress.handlers
-  }, [isMobileDrawer, isRenaming, closeMenu])
-
-  useEffect(() => {
-    if (!menuOpen) {
-      releaseActiveHistoryMobileMenu(closeMenu)
-      return undefined
-    }
-    return () => releaseActiveHistoryMobileMenu(closeMenu)
-  }, [menuOpen, closeMenu])
 
   useEffect(() => {
     if (!isRenaming) return
@@ -3992,22 +4117,11 @@ function HistoryConversationRow({
 
   return (
     <div
-      ref={rowRef}
       className={`history-item ${conversation.id === activeId ? "history-item-active" : ""}${
         isRenaming ? " history-item-renaming" : ""
-      }${labelColor ? " history-item-labeled" : ""}${
-        isMobileDrawer && menuOpen ? " history-item-menu-open" : ""
-      }`}
+      }${labelColor ? " history-item-labeled" : ""}`}
       style={labelStyle}
       onClick={() => {
-        if (longPressRef.current?.suppressClickRef.current) {
-          longPressRef.current.suppressClickRef.current = false
-          return
-        }
-        if (menuOpen) {
-          setMenuOpen(false)
-          return
-        }
         if (!isRenaming) onSelectConversation(conversation.id)
       }}
       onKeyDown={(event) => {
@@ -4018,7 +4132,6 @@ function HistoryConversationRow({
         }
       }}
       onContextMenu={isMobileDrawer ? (event) => event.preventDefault() : undefined}
-      {...(longPressHandlers ?? {})}
       role="button"
       tabIndex={isRenaming ? -1 : 0}
     >
@@ -4052,10 +4165,6 @@ function HistoryConversationRow({
         onRestore={onRestore}
         deleteLabel={deleteLabel}
         deleteOnlyMenu={deleteOnlyMenu}
-        mobileTriggerless={isMobileDrawer}
-        anchorRef={rowRef}
-        open={menuOpen}
-        onOpenChange={setMenuOpen}
       />
     </div>
   )
@@ -4076,56 +4185,16 @@ function HistoryClusterRow({
   searchHighlightQuery = "",
   isMobileDrawer = false,
 }) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const rowRef = useRef(null)
-  const longPressRef = useRef(null)
-
-  const closeMenu = useCallback(() => setMenuOpen(false), [])
-
-  const longPressHandlers = useMemo(() => {
-    if (!isMobileDrawer) return null
-    const longPress = createHistoryItemLongPressHandlers({
-      onLongPress: (event) => {
-        event.preventDefault()
-        claimActiveHistoryMobileMenu(closeMenu)
-        setMenuOpen(true)
-      },
-    })
-    longPressRef.current = longPress
-    return longPress.handlers
-  }, [isMobileDrawer, closeMenu])
-
-  useEffect(() => {
-    if (!menuOpen) {
-      releaseActiveHistoryMobileMenu(closeMenu)
-      return undefined
-    }
-    return () => releaseActiveHistoryMobileMenu(closeMenu)
-  }, [menuOpen, closeMenu])
-
   return (
     <div className={`history-cluster ${expanded ? "history-cluster-expanded" : ""}${cluster.id === activeClusterId ? " history-cluster-active" : ""}`}>
       <div
-        ref={rowRef}
-        className={`history-cluster-row${
-          isMobileDrawer && menuOpen ? " history-cluster-row-menu-open" : ""
-        }`}
+        className="history-cluster-row"
         onContextMenu={isMobileDrawer ? (event) => event.preventDefault() : undefined}
-        {...(longPressHandlers ?? {})}
       >
         <button
           type="button"
           className="history-cluster-header"
           onClick={(event) => {
-            if (longPressRef.current?.suppressClickRef.current) {
-              longPressRef.current.suppressClickRef.current = false
-              event.preventDefault()
-              return
-            }
-            if (menuOpen) {
-              setMenuOpen(false)
-              return
-            }
             event.stopPropagation()
             onToggleExpanded(cluster.id)
             onSelectCluster?.(cluster)
@@ -4159,10 +4228,6 @@ function HistoryClusterRow({
           onDelete={onDelete}
           onRestore={onRestore}
           deleteOnlyMenu={deleteOnlyMenu}
-          mobileTriggerless={isMobileDrawer}
-          anchorRef={rowRef}
-          open={menuOpen}
-          onOpenChange={setMenuOpen}
         />
       </div>
 
@@ -4413,6 +4478,20 @@ function HistoryPanel({
   const [mobileHistorySearchQuery, setMobileHistorySearchQuery] = useState("")
   const mobileHistorySearchInputRef = useRef(null)
   const panelRef = useRef(null)
+  const dropdownPortalRef = useRef(null)
+  const [dropdownPortalNode, setDropdownPortalNode] = useState(null)
+  const handleDropdownPortalRef = useCallback((node) => {
+    dropdownPortalRef.current = node
+    setDropdownPortalNode(node)
+  }, [])
+  const mobileDropdownContext = useMemo(
+    () => ({
+      isMobileDrawer,
+      mobileDrawerOpen,
+      portalNode: dropdownPortalNode,
+    }),
+    [isMobileDrawer, mobileDrawerOpen, dropdownPortalNode]
+  )
   const panelWidthRef = useRef(panelWidth)
   const resizeStartRef = useRef({ x: 0, width: HISTORY_PANEL_DEFAULT_WIDTH })
   const clustersRequestRef = useRef(0)
@@ -4519,6 +4598,12 @@ function HistoryPanel({
     })
     return () => cancelAnimationFrame(frameId)
   }, [isMobileDrawer, mobileHistorySearchOpen])
+
+  useEffect(() => {
+    if (!isMobileDrawer || mobileDrawerOpen) return undefined
+    dismissActiveHistoryMobileMenu()
+    return undefined
+  }, [isMobileDrawer, mobileDrawerOpen])
 
   function closeMobileHistorySearch() {
     setMobileHistorySearchOpen(false)
@@ -5020,14 +5105,32 @@ function HistoryPanel({
                   ×
                 </button>
               ) : (
-                <button
-                  type="button"
-                  className="history-header-account-button"
-                  onClick={onSignOut}
-                  aria-label={`Sign out as ${accountMeta.displayName}`}
-                >
-                  <span className="history-avatar" aria-hidden="true">{accountMeta.initial}</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="history-header-account-button"
+                    onClick={onSignOut}
+                    aria-label={`Sign out as ${accountMeta.displayName}`}
+                  >
+                    <span className="history-avatar" aria-hidden="true">{accountMeta.initial}</span>
+                  </button>
+                  {mobileDrawerOpen && (
+                    <button
+                      type="button"
+                      className="history-header-sidebar-close-button"
+                      onClick={onToggleCollapsed}
+                      aria-label="Close sidebar"
+                      title="Close sidebar"
+                    >
+                      <img
+                        className="history-header-sidebar-close-icon"
+                        src={triDropdownIcon}
+                        alt=""
+                        aria-hidden="true"
+                      />
+                    </button>
+                  )}
+                </>
               )
             ) : (
               <button
@@ -5318,6 +5421,7 @@ function HistoryPanel({
       onPointerUp={mobileSwipeHandlers?.onPointerUp}
       onPointerCancel={mobileSwipeHandlers?.onPointerCancel}
     >
+      <HistoryPanelMobileDropdownContext.Provider value={mobileDropdownContext}>
       {!isMobileDrawer && !collapsed && (
         <div
           className="history-panel-resize-handle"
@@ -5364,6 +5468,15 @@ function HistoryPanel({
           Add +
         </button>
       )}
+
+      {isMobileDrawer && (
+        <div
+          ref={handleDropdownPortalRef}
+          className="history-panel-dropdown-portal-root"
+          aria-hidden="true"
+        />
+      )}
+      </HistoryPanelMobileDropdownContext.Provider>
     </aside>
 
     {deleteConfirm && (
@@ -6108,6 +6221,7 @@ export default function App() {
   const [historyActiveTab, setHistoryActiveTab] = useState("chats")
 
   const closeMobileSidebar = useCallback(() => {
+    dismissActiveHistoryMobileMenu()
     if (!isMobileViewport) {
       setMobileSidebarOpen(false)
       return
@@ -6205,6 +6319,12 @@ export default function App() {
       document.body.style.overflow = previousOverflow
     }
   }, [mobileSidebarOpen, closeMobileSidebar])
+
+  useEffect(() => {
+    if (!mobileSidebarDragging) return undefined
+    dismissActiveHistoryMobileMenu()
+    return undefined
+  }, [mobileSidebarDragging])
 
   useEffect(() => {
     if (mobileSidebarOpen) return
@@ -7851,15 +7971,18 @@ export default function App() {
         <div className="app-mobile-main-column">
         <nav className={`nav${!user ? " nav-guest" : " nav-authenticated"}${guestNavOpen ? " nav-guest-menu-open" : ""}`}>
           {user && isMobileViewport && (
-            <button
-              type="button"
-              className="nav-sidebar-toggle"
-              aria-label={mobileSidebarOpen ? "Close sidebar" : "Open sidebar"}
-              aria-expanded={mobileSidebarOpen}
-              onClick={() => (mobileSidebarOpen ? closeMobileSidebar() : openMobileSidebar())}
-            >
-              <img className="nav-sidebar-toggle-icon" src={faviconIcon} alt="" aria-hidden="true" />
-            </button>
+            <div className="nav-mobile-start">
+              <button
+                type="button"
+                className="nav-sidebar-toggle"
+                aria-label={mobileSidebarOpen ? "Close sidebar" : "Open sidebar"}
+                aria-expanded={mobileSidebarOpen}
+                onClick={() => (mobileSidebarOpen ? closeMobileSidebar() : openMobileSidebar())}
+              >
+                <img className="nav-sidebar-toggle-icon" src={triDropdownIcon} alt="" aria-hidden="true" />
+              </button>
+              <NavMobileLogoMenu />
+            </div>
           )}
           {!user && (
             <div className="nav-start">
@@ -7903,14 +8026,28 @@ export default function App() {
                 Sign in
               </button>
             )}
-            {user && activeConversation && visibleNotes.length > 0 && (
-              <ShareMenu
-                variant="nav"
-                conversation={activeConversation}
-                onShare={handleCanvasShare}
-                onOpenNotionExport={openNotionExport}
-                shareStatus={canvasShareStatus}
-              />
+            {isMobileViewport ? (
+              <div className="nav-export-slot">
+                {user && activeConversation && visibleNotes.length > 0 && !activeCluster && (
+                  <ShareMenu
+                    variant="nav"
+                    conversation={activeConversation}
+                    onShare={handleCanvasShare}
+                    onOpenNotionExport={openNotionExport}
+                    shareStatus={canvasShareStatus}
+                  />
+                )}
+              </div>
+            ) : (
+              user && activeConversation && visibleNotes.length > 0 && (
+                <ShareMenu
+                  variant="nav"
+                  conversation={activeConversation}
+                  onShare={handleCanvasShare}
+                  onOpenNotionExport={openNotionExport}
+                  shareStatus={canvasShareStatus}
+                />
+              )
             )}
             {user && (
               <button

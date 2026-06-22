@@ -35,6 +35,12 @@ export function releaseActiveHistoryMobileMenu(dismiss) {
   }
 }
 
+export function dismissActiveHistoryMobileMenu() {
+  if (!activeMenuDismiss) return
+  activeMenuDismiss()
+  activeMenuDismiss = null
+}
+
 export function createHistoryItemLongPressHandlers({ onLongPress }) {
   const suppressClickRef = { current: false }
   const state = {
