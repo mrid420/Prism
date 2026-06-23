@@ -849,6 +849,27 @@ body.modal-open {
     min-height: 0;
   }
 
+  .app-body-authenticated > .app-mobile-slide-track > .app-mobile-main-column > .container:not(:has(.notes-panel)) {
+    align-items: center;
+    justify-content: center;
+    min-height: 100dvh;
+    padding-top: 0;
+    padding-bottom: var(--layout-gutter);
+  }
+
+  .app-body-authenticated > .app-mobile-slide-track > .app-mobile-main-column > .container:not(:has(.notes-panel)) .hero {
+    flex: 0 0 auto;
+    width: 100%;
+    padding-bottom: 0;
+  }
+
+  .app-body-authenticated > .app-mobile-slide-track > .app-mobile-main-column > .container:not(:has(.notes-panel)) .input-box-host {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+  }
+
   .app-body-authenticated > .app-mobile-slide-track > .app-mobile-main-column > .nav.nav-authenticated {
     width: calc(100vw - var(--history-panel-width, 220px));
     max-width: none;
@@ -5629,6 +5650,11 @@ body.history-panel-resizing {
   white-space: nowrap;
 }
 
+.notes-search-form .notes-search-button:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+}
+
 .notes-search-hint {
   margin: 0;
   font-size: 12px;
@@ -6393,28 +6419,27 @@ body.history-panel-resizing {
   padding: var(--app-dropdown-padding);
 }
 
+.note-card.note-card-png-export .card-footer {
+  display: flex;
+  justify-content: center;
+  opacity: 1;
+  visibility: visible;
+  max-height: none;
+  margin-top: auto;
+  overflow: visible;
+  padding-top: var(--card-body-footer-gap);
+  min-height: calc(var(--card-body-footer-gap) + var(--note-card-footer-reserve));
+}
+
 .note-card.note-card-png-export .footer-meta-hint-export {
-  display: inline;
+  display: block;
+  width: 100%;
+  text-align: center;
 }
 
 .note-card.note-card-png-export .footer-actions,
 .note-card.note-card-png-export .note-card-footer-dropdown {
   display: none;
-}
-
-/* Opaque white gradient backgrounds for PNG export (no alpha bleed-through) */
-.note-card.note-card-png-export.color-default,
-.note-card.note-card-png-export.color-violet,
-.note-card.note-card-png-export.color-indigo,
-.note-card.note-card-png-export.color-blue,
-.note-card.note-card-png-export.color-green,
-.note-card.note-card-png-export.color-yellow,
-.note-card.note-card-png-export.color-orange,
-.note-card.note-card-png-export.color-red {
-  background:
-    radial-gradient(ellipse 90% 70% at 0% 0%, #f2f2f2 0%, #ffffff 58%),
-    radial-gradient(ellipse 75% 55% at 100% 100%, #e8e8e8 0%, #ffffff 52%),
-    linear-gradient(155deg, #f5f5f5 0%, #ffffff 100%);
 }
 
 .note-card .action-btn {
@@ -7177,6 +7202,19 @@ body.history-panel-resizing {
   color: rgba(255, 255, 255, 0.2);
 }
 
+.modal--slide.modal-search .modal-title {
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 300;
+  text-transform: none;
+  letter-spacing: 0.02em;
+  color: #f5f1e8;
+}
+
+.modal--slide.modal-search .modal-header {
+  padding-left: calc(var(--app-dropdown-padding) * 2);
+}
+
 .modal--slide .modal-close {
   border: none;
   background: transparent;
@@ -7187,6 +7225,11 @@ body.history-panel-resizing {
 .modal--slide .modal-close:hover {
   background: rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.85);
+}
+
+.modal--slide.modal-search .modal-close {
+  transform: scale(1.1);
+  transform-origin: center;
 }
 
 .modal--slide .modal-back {
@@ -7268,7 +7311,13 @@ body.history-panel-resizing {
 .modal--slide .search-menu-option-label {
   font-size: 13px;
   font-weight: 500;
-  color: rgba(245, 241, 232, 0.5);
+  color: #f5f1e8;
+}
+
+.modal--slide.modal-search .search-menu-option-label {
+  font-size: 17px;
+  font-weight: 200;
+  letter-spacing: 0.04em;
 }
 
 .modal--slide .search-menu-option-accent .search-menu-option-label {
@@ -7719,6 +7768,7 @@ body.history-panel-resizing {
   .app-body-authenticated {
     display: flex;
     flex-direction: column;
+    min-height: 100dvh;
   }
 
   .app-body-authenticated > .app-mobile-slide-track > .app-mobile-main-column > .nav {
@@ -7731,6 +7781,28 @@ body.history-panel-resizing {
 
   .app-body-authenticated > .app-mobile-slide-track > .app-mobile-main-column > .container {
     order: 0;
+  }
+
+  .app-body-authenticated > .app-mobile-slide-track > .app-mobile-main-column > .container:not(:has(.notes-panel)) {
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding-top: 0;
+    padding-bottom: var(--layout-gutter);
+  }
+
+  .app-body-authenticated > .app-mobile-slide-track > .app-mobile-main-column > .container:not(:has(.notes-panel)) .hero {
+    flex: 0 0 auto;
+    width: 100%;
+    padding-bottom: 0;
+  }
+
+  .app-body-authenticated > .app-mobile-slide-track > .app-mobile-main-column > .container:not(:has(.notes-panel)) .input-box-host {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
   }
 
   .history-panel {

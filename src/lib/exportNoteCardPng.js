@@ -55,7 +55,7 @@ function prepareNoteCardForPngExport(element) {
   element.classList.add(PNG_EXPORT_CLASS)
   if (footerActions) footerActions.style.display = "none"
   if (exportHint) {
-    exportHint.style.display = "inline"
+    exportHint.style.display = ""
     exportHint.removeAttribute("aria-hidden")
   }
 

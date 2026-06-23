@@ -1236,6 +1236,7 @@ const NoteCardFooterToolbar = ({
         </div>
       )}
     </div>
+    <span className="footer-meta-hint footer-meta-hint-export" aria-hidden>Exported from Prism</span>
   </div>
   )
 }
@@ -1325,7 +1326,6 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
             <span className="card-header-hash">#</span>
             <span className="card-header-index">{number}</span>
           </span>
-          <span className="footer-meta-hint footer-meta-hint-export" aria-hidden>Exported from prism</span>
         </div>
         {onExpand && (
           <button
@@ -3277,7 +3277,7 @@ function HistoryPanelCollapsedRail({
   onNewChat,
   onRefreshClusters,
   clustersRefreshing,
-  onOpenSearch,
+  onOpenSidebarSearch,
   onSignOut,
   conversations,
   starredConversations,
@@ -3347,9 +3347,9 @@ function HistoryPanelCollapsedRail({
         <button
           type="button"
           className="history-panel-collapsed-action"
-          onClick={onOpenSearch}
-          aria-label="Search notes"
-          title="Search notes"
+          onClick={onOpenSidebarSearch}
+          aria-label={activeTab === "chats" ? "Search chats" : "Search clusters"}
+          title={activeTab === "chats" ? "Search chats" : "Search clusters"}
         >
           <CollapsedRailIcon src={searchIcon} />
         </button>
@@ -4756,7 +4756,6 @@ function HistoryPanel({
   onToggleStar,
   onSignOut,
   onActiveTabChange,
-  onOpenSearch,
 }) {
   const [activeTab, setActiveTab] = useState("chats")
 
@@ -4866,68 +4865,78 @@ function HistoryPanel({
     () => normalizeHistorySidebarSearchQuery(mobileHistorySearchQuery),
     [mobileHistorySearchQuery]
   )
-  const isMobileHistorySearchActive = isMobileDrawer && mobileHistorySearchNormalized.length > 0
-  const sidebarSearchHighlightQuery = isMobileHistorySearchActive ? mobileHistorySearchQuery : ""
+  const isHistorySidebarSearchActive = mobileHistorySearchNormalized.length > 0
+  const sidebarSearchHighlightQuery = isHistorySidebarSearchActive ? mobileHistorySearchQuery : ""
 
   const displayStarredConversations = useMemo(
-    () => isMobileHistorySearchActive
+    () => isHistorySidebarSearchActive
       ? starredConversations.filter(conversation =>
           conversationMatchesHistorySidebarSearch(conversation, mobileHistorySearchNormalized)
         )
       : starredConversations,
-    [starredConversations, isMobileHistorySearchActive, mobileHistorySearchNormalized]
+    [starredConversations, isHistorySidebarSearchActive, mobileHistorySearchNormalized]
   )
 
   const displayHistoryEntries = useMemo(
-    () => filterHistoryListEntries(historyEntries, isMobileHistorySearchActive ? mobileHistorySearchNormalized : ""),
-    [historyEntries, isMobileHistorySearchActive, mobileHistorySearchNormalized]
+    () => filterHistoryListEntries(historyEntries, isHistorySidebarSearchActive ? mobileHistorySearchNormalized : ""),
+    [historyEntries, isHistorySidebarSearchActive, mobileHistorySearchNormalized]
   )
 
   const displayStarredClusters = useMemo(
-    () => isMobileHistorySearchActive
+    () => isHistorySidebarSearchActive
       ? starredClusters.filter(cluster => clusterMatchesHistorySidebarSearch(cluster, mobileHistorySearchNormalized))
       : starredClusters,
-    [starredClusters, isMobileHistorySearchActive, mobileHistorySearchNormalized]
+    [starredClusters, isHistorySidebarSearchActive, mobileHistorySearchNormalized]
   )
 
   const displayActiveClusters = useMemo(
-    () => isMobileHistorySearchActive
+    () => isHistorySidebarSearchActive
       ? activeClusters.filter(cluster => clusterMatchesHistorySidebarSearch(cluster, mobileHistorySearchNormalized))
       : activeClusters,
-    [activeClusters, isMobileHistorySearchActive, mobileHistorySearchNormalized]
+    [activeClusters, isHistorySidebarSearchActive, mobileHistorySearchNormalized]
   )
 
   useEffect(() => {
-    if (!isMobileDrawer || !mobileHistorySearchOpen) return undefined
+    if (!mobileHistorySearchOpen) return undefined
     const frameId = requestAnimationFrame(() => {
       mobileHistorySearchInputRef.current?.focus()
     })
     return () => cancelAnimationFrame(frameId)
-  }, [isMobileDrawer, mobileHistorySearchOpen])
+  }, [mobileHistorySearchOpen])
 
   useEffect(() => {
     if (!isMobileDrawer || mobileDrawerOpen) return undefined
     dismissActiveHistoryMobileMenu()
+    closeMobileHistorySearch()
     return undefined
   }, [isMobileDrawer, mobileDrawerOpen])
+
+  useEffect(() => {
+    if (isMobileDrawer || !collapsed) return undefined
+    closeMobileHistorySearch()
+    return undefined
+  }, [collapsed, isMobileDrawer])
 
   function closeMobileHistorySearch() {
     setMobileHistorySearchOpen(false)
     setMobileHistorySearchQuery("")
   }
 
-  function handleHistorySearchButtonClick() {
-    if (isMobileDrawer) {
-      setMobileHistorySearchOpen(true)
-      return
+  function openHistorySidebarSearch() {
+    if (!isMobileDrawer && collapsed) {
+      onToggleCollapsed()
     }
-    onOpenSearch()
+    setMobileHistorySearchOpen(true)
+  }
+
+  function handleHistorySearchButtonClick() {
+    openHistorySidebarSearch()
   }
 
   const listExpanded = activeTab === "chats" ? chatsListExpanded : clustersListExpanded
   const listSectionLabel = activeTab === "chats" ? "Chats" : "Clusters"
-  const showStarredSection = starredListExpanded || isMobileHistorySearchActive
-  const showMainListSection = listExpanded || isMobileHistorySearchActive
+  const showStarredSection = starredListExpanded || isHistorySidebarSearchActive
+  const showMainListSection = listExpanded || isHistorySidebarSearchActive
 
   function toggleListExpanded() {
     if (activeTab === "chats") {
@@ -5326,7 +5335,7 @@ function HistoryPanel({
       onNewChat={onNewChat}
       onRefreshClusters={refreshClusters}
       clustersRefreshing={clustersRefreshing}
-      onOpenSearch={onOpenSearch}
+      onOpenSidebarSearch={openHistorySidebarSearch}
       onSignOut={onSignOut}
       conversations={conversations}
       starredConversations={starredConversations}
@@ -5353,7 +5362,7 @@ function HistoryPanel({
       <div className={`history-panel-shell${hasExpandedStarredCluster ? " history-panel-shell-starred-cluster-expanded" : ""}`}>
       <div className="history-panel-fixed">
         <div className={`history-panel-top${
-          isMobileDrawer && mobileHistorySearchOpen ? " history-panel-top-mobile-search-open" : ""
+          mobileHistorySearchOpen ? " history-panel-top-mobile-search-open" : ""
         }`}>
           <div className="history-panel-logo">
             <PrismLogo
@@ -5362,82 +5371,74 @@ function HistoryPanel({
             />
           </div>
 
-          {isMobileDrawer && (
-            <div className={`history-panel-mobile-search${
-              mobileHistorySearchOpen ? " history-panel-mobile-search-open" : ""
-            }`}>
-              <input
-                ref={mobileHistorySearchInputRef}
-                type="search"
-                className="history-panel-mobile-search-input"
-                value={mobileHistorySearchQuery}
-                onChange={(event) => setMobileHistorySearchQuery(event.target.value)}
-                placeholder={activeTab === "chats" ? "Search chats" : "Search clusters"}
-                aria-label={activeTab === "chats" ? "Search chats" : "Search clusters"}
-                enterKeyHint="search"
-                autoComplete="off"
-                spellCheck={false}
-                tabIndex={mobileHistorySearchOpen ? 0 : -1}
-                aria-hidden={!mobileHistorySearchOpen}
-              />
-            </div>
-          )}
+          <div className={`history-panel-mobile-search${
+            mobileHistorySearchOpen ? " history-panel-mobile-search-open" : ""
+          }`}>
+            <input
+              ref={mobileHistorySearchInputRef}
+              type="search"
+              className="history-panel-mobile-search-input"
+              value={mobileHistorySearchQuery}
+              onChange={(event) => setMobileHistorySearchQuery(event.target.value)}
+              placeholder={activeTab === "chats" ? "Search chats" : "Search clusters"}
+              aria-label={activeTab === "chats" ? "Search chats" : "Search clusters"}
+              enterKeyHint="search"
+              autoComplete="off"
+              spellCheck={false}
+              tabIndex={mobileHistorySearchOpen ? 0 : -1}
+              aria-hidden={!mobileHistorySearchOpen}
+            />
+          </div>
 
           <div className="history-header-actions">
-            {!(isMobileDrawer && mobileHistorySearchOpen) && (
+            {!mobileHistorySearchOpen && (
               <button
                 className={`history-arrow-button${mobileHistorySearchOpen ? " history-arrow-button-open" : ""}`}
                 type="button"
                 onClick={handleHistorySearchButtonClick}
-                aria-label={isMobileDrawer
-                  ? (activeTab === "chats" ? "Search chats" : "Search clusters")
-                  : "Search notes"}
-                aria-expanded={isMobileDrawer ? mobileHistorySearchOpen : undefined}
-                title={isMobileDrawer
-                  ? (activeTab === "chats" ? "Search chats" : "Search clusters")
-                  : "Search notes"}
+                aria-label={activeTab === "chats" ? "Search chats" : "Search clusters"}
+                aria-expanded={mobileHistorySearchOpen}
+                title={activeTab === "chats" ? "Search chats" : "Search clusters"}
               >
                 <HistorySearchIcon />
               </button>
             )}
-            {isMobileDrawer && accountMeta ? (
-              mobileHistorySearchOpen ? (
+            {mobileHistorySearchOpen ? (
+              <button
+                type="button"
+                className="history-header-search-close-button"
+                onClick={closeMobileHistorySearch}
+                aria-label="Close search"
+              >
+                ×
+              </button>
+            ) : isMobileDrawer && accountMeta ? (
+              <>
                 <button
                   type="button"
-                  className="history-header-search-close-button"
-                  onClick={closeMobileHistorySearch}
-                  aria-label="Close search"
+                  className="history-header-account-button"
+                  onClick={onSignOut}
+                  aria-label={`Sign out as ${accountMeta.displayName}`}
                 >
-                  ×
+                  <span className="history-avatar" aria-hidden="true">{accountMeta.initial}</span>
                 </button>
-              ) : (
-                <>
+                {mobileDrawerOpen && (
                   <button
                     type="button"
-                    className="history-header-account-button"
-                    onClick={onSignOut}
-                    aria-label={`Sign out as ${accountMeta.displayName}`}
+                    className="history-header-sidebar-close-button"
+                    onClick={onToggleCollapsed}
+                    aria-label="Close sidebar"
+                    title="Close sidebar"
                   >
-                    <span className="history-avatar" aria-hidden="true">{accountMeta.initial}</span>
+                    <img
+                      className="history-header-sidebar-close-icon"
+                      src={triDropdownIcon}
+                      alt=""
+                      aria-hidden="true"
+                    />
                   </button>
-                  {mobileDrawerOpen && (
-                    <button
-                      type="button"
-                      className="history-header-sidebar-close-button"
-                      onClick={onToggleCollapsed}
-                      aria-label="Close sidebar"
-                      title="Close sidebar"
-                    >
-                      <img
-                        className="history-header-sidebar-close-icon"
-                        src={triDropdownIcon}
-                        alt=""
-                        aria-hidden="true"
-                      />
-                    </button>
-                  )}
-                </>
-              )
+                )}
+              </>
             ) : (
               <button
                 className="history-arrow-button"
@@ -5471,7 +5472,7 @@ function HistoryPanel({
           </button>
         )}
 
-        {user && !(isMobileDrawer && mobileHistorySearchOpen) && (
+        {user && !mobileHistorySearchOpen && (
           <div
             className="history-tabs"
             role="tablist"
@@ -5590,11 +5591,11 @@ function HistoryPanel({
         </div>
       )}
 
-      {user && activeTab === "chats" && !chatsListExpanded && !isMobileHistorySearchActive && (
+      {user && activeTab === "chats" && !chatsListExpanded && !isHistorySidebarSearchActive && (
         <HistoryDeletedSection pinned={false} {...deletedSectionProps} isMobileDrawer={isMobileDrawer} />
       )}
 
-      {user && activeTab === "clusters" && !clustersListExpanded && !isMobileHistorySearchActive && (
+      {user && activeTab === "clusters" && !clustersListExpanded && !isHistorySidebarSearchActive && (
         <HistoryDeletedClusterSection pinned={false} {...deletedClusterSectionProps} isMobileDrawer={isMobileDrawer} />
       )}
 
@@ -5609,10 +5610,10 @@ function HistoryPanel({
             showMainListSection && (
             <>
               {error && <p className="history-error">{error}</p>}
-              {!loading && conversations.length === 0 && !isMobileHistorySearchActive && (
+              {!loading && conversations.length === 0 && !isHistorySidebarSearchActive && (
                 <p className="history-empty">Refract a chat and it will appear here automatically.</p>
               )}
-              {isMobileHistorySearchActive && displayHistoryEntries.length === 0 && (
+              {isHistorySidebarSearchActive && displayHistoryEntries.length === 0 && (
                 <p className="history-empty">No chats match your search.</p>
               )}
 
@@ -5653,13 +5654,13 @@ function HistoryPanel({
               {clustersLoading && !clusters?.length && (
                 <p className="history-empty">Loading clusters...</p>
               )}
-              {!clustersLoading && clustersLoaded && clusters && clusters.length === 0 && totalNotes > 0 && !isMobileHistorySearchActive && (
+              {!clustersLoading && clustersLoaded && clusters && clusters.length === 0 && totalNotes > 0 && !isHistorySidebarSearchActive && (
                 <p className="history-empty">Click refresh to group your notes by topic.</p>
               )}
-              {!clustersLoading && clustersLoaded && clusters && clusters.length === 0 && totalNotes === 0 && !isMobileHistorySearchActive && (
+              {!clustersLoading && clustersLoaded && clusters && clusters.length === 0 && totalNotes === 0 && !isHistorySidebarSearchActive && (
                 <p className="history-empty">Refract a chat to create notes, then clusters will appear here.</p>
               )}
-              {isMobileHistorySearchActive && displayActiveClusters.length === 0 && displayStarredClusters.length === 0 && (
+              {isHistorySidebarSearchActive && displayActiveClusters.length === 0 && displayStarredClusters.length === 0 && (
                 <p className="history-empty">No clusters match your search.</p>
               )}
 
@@ -5690,11 +5691,11 @@ function HistoryPanel({
       )}
       </div>
 
-      {user && activeTab === "chats" && chatsListExpanded && !isMobileHistorySearchActive && (
+      {user && activeTab === "chats" && chatsListExpanded && !isHistorySidebarSearchActive && (
         <HistoryDeletedSection pinned {...deletedSectionProps} isMobileDrawer={isMobileDrawer} />
       )}
 
-      {user && activeTab === "clusters" && clustersListExpanded && !isMobileHistorySearchActive && (
+      {user && activeTab === "clusters" && clustersListExpanded && !isHistorySidebarSearchActive && (
         <HistoryDeletedClusterSection pinned {...deletedClusterSectionProps} isMobileDrawer={isMobileDrawer} />
       )}
       </div>
@@ -7975,10 +7976,13 @@ export default function App() {
     ? conversations.find(conversation => conversation.id === activeConversationId)
     : null
   const heroTitleRef = useRef(null)
+  const authenticatedHeroTitle = user
+    ? `Hello, ${getHistoryAccountMeta(user, profile).displayName}`
+    : ""
   const isGuestHeroTitle = !user && !(activeConversationId && activeConversation?.title)
   const fittedHeroTitleText = activeCluster?.title
     ?? (activeConversationId && activeConversation?.title)
-    ?? (user ? "Paste or upload a chat." : "")
+    ?? authenticatedHeroTitle
   useFitWrappedText(
     heroTitleRef,
     !isGuestHeroTitle,
@@ -8340,7 +8344,6 @@ export default function App() {
             onToggleStar={handleToggleStar}
             onSignOut={handleSignOut}
             onActiveTabChange={handleHistoryActiveTabChange}
-            onOpenSearch={openSearchModal}
           />
         )}
 
@@ -8462,7 +8465,7 @@ export default function App() {
               : activeConversationId && activeConversation?.title
               ? activeConversation.title
               : user
-                ? "Paste or upload a chat."
+                ? authenticatedHeroTitle
                 : (
                   <>
                     <span className="hero-title-guest-line1">
@@ -8476,8 +8479,7 @@ export default function App() {
           </h1>
           {!activeConversationId && !activeCluster && (
             <p className="hero-subtitle">
-            
-            Paste it.  Prism splits it.
+              What do you want to remember today?
             </p>
           )}
         </div>
