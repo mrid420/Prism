@@ -732,10 +732,6 @@ function ConversationModal({ open, segments = [], onClose }) {
               )
             })}
           </div>
-
-          <div className="modal-footer">
-            <button className="btn-ghost" onClick={requestClose}>Close</button>
-          </div>
         </>
       )}
     </SlideModalShell>
@@ -751,28 +747,16 @@ function SearchIcon() {
   )
 }
 
-function SearchModalFlow({
-  open,
-  view,
-  onClose,
-  previousSearch,
-  onSelectPrevious,
-  onSelectNew,
-  onBack,
-  query,
-  onQueryChange,
-  onSubmit,
-  loading,
-  error,
-  result,
-  signedIn,
-  onSignIn,
+function SearchSessionItem({
+  session,
+  expanded,
+  onToggle,
+  rowCapacity,
   onViewConversation,
   onExportDestination,
 }) {
-  const rowCapacity = useNoteFeedRowCapacity()
   const searchDisplayedNotes = useMemo(() => {
-    const relevantNotes = result?.relevantNotes ?? []
+    const relevantNotes = session.result?.relevantNotes ?? []
     return relevantNotes.map((note, index) => ({
       note,
       index,
@@ -781,69 +765,103 @@ function SearchModalFlow({
         totalNotes: relevantNotes.length,
       }),
     }))
-  }, [result])
+  }, [session.result])
+
+  return (
+    <div className={`search-session-item${expanded ? " search-session-item-expanded" : ""}`}>
+      <button
+        type="button"
+        className="search-menu-option search-session-option"
+        onClick={onToggle}
+        aria-expanded={expanded}
+      >
+        <span className="search-menu-option-label">{session.query}</span>
+        <span className="search-menu-option-preview">
+          {formatHistoryTimestamp(session.createdAt)}
+        </span>
+      </button>
+      {expanded && session.result && (
+        <div className="notes-search-results search-session-answer">
+          <div className="notes-search-answer">
+            <p className="notes-search-answer-label">Answer</p>
+            <p className="notes-search-answer-text">{session.result.answer}</p>
+          </div>
+
+          {session.result.relevantNotes.length > 0 && (
+            <div className="notes-search-relevant">
+              <p className="notes-search-relevant-label">
+                {session.result.relevantNotes.length} relevant note{session.result.relevantNotes.length === 1 ? "" : "s"}
+              </p>
+              <NotesFeedFromDisplayed
+                className="notes-search-grid"
+                displayedNotes={searchDisplayedNotes}
+                rowCapacity={rowCapacity}
+                includeBatchMarkers={false}
+                renderBatchStart={() => null}
+                renderBatchDivider={() => null}
+                renderNote={({ note, index, size }) => (
+                  <NoteCard
+                    key={note.id}
+                    number={index + 1}
+                    title={note.title}
+                    content={note.content}
+                    source={note.source}
+                    colorIndex={note.colorIndex ?? undefined}
+                    size={size}
+                    onColorChange={() => {}}
+                    onViewConversation={() => onViewConversation(note)}
+                    onExportDestination={(destination) => onExportDestination?.(note, destination)}
+                  />
+                )}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SearchModalFlow({
+  open,
+  onClose,
+  searchSessions,
+  expandedSearchSessionId,
+  onToggleSearchSession,
+  query,
+  onQueryChange,
+  onSubmit,
+  loading,
+  error,
+  signedIn,
+  onSignIn,
+  onViewConversation,
+  onExportDestination,
+}) {
+  const rowCapacity = useNoteFeedRowCapacity()
+  const searchPlaceholder = signedIn
+    ? "Search across everything you have saved in Prism."
+    : "Ask about the notes in your current chat."
 
   return (
     <SlideModalShell
       open={open}
       onClose={onClose}
-      panelClassName={view === "menu" ? "modal-search-menu" : "modal-search"}
+      panelClassName="modal-search"
     >
-      {({ requestClose }) => view === "menu" ? (
+      {({ requestClose }) => (
         <>
           <div className="modal-header">
             <span className="modal-title">Search notes</span>
             <button className="modal-close" onClick={requestClose} aria-label="Close search">×</button>
           </div>
-          <div className="modal-body search-menu-body">
-            <p className="notes-search-subtitle">Continue a previous search or start a new one.</p>
-            <div className="search-menu-options">
-              <button
-                className="search-menu-option"
-                type="button"
-                disabled={!previousSearch}
-                onClick={onSelectPrevious}
-              >
-                <span className="search-menu-option-label">Previous search</span>
-                {previousSearch ? (
-                  <span className="search-menu-option-preview">{previousSearch.query}</span>
-                ) : (
-                  <span className="search-menu-option-preview search-menu-option-preview-muted">No previous search yet</span>
-                )}
-              </button>
-              <button className="search-menu-option search-menu-option-accent" type="button" onClick={onSelectNew}>
-                <span className="search-menu-option-label">New search</span>
-                <span className="search-menu-option-preview">Ask a new question about your notes</span>
-              </button>
-            </div>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="modal-header">
-            <div className="modal-header-start">
-              {onBack && (
-                <button className="modal-back" type="button" onClick={onBack} aria-label="Back to search options">
-                  ‹
-                </button>
-              )}
-              <span className="modal-title">Ask your notes</span>
-            </div>
-            <button className="modal-close" onClick={requestClose} aria-label="Close search">×</button>
-          </div>
           <div className="modal-body notes-search-modal-body">
-            <p className="notes-search-subtitle">
-              {signedIn
-                ? "Search across everything you have saved in Prism."
-                : "Sign in to search all saved notes, or ask about the notes in your current chat."}
-            </p>
-
             <form className="notes-search-form" onSubmit={onSubmit}>
               <input
                 className="notes-search-input"
                 value={query}
                 onChange={(e) => onQueryChange(e.target.value)}
-                placeholder="What did I learn about deployment strategies?"
+                placeholder={searchPlaceholder}
                 disabled={loading}
                 autoFocus
               />
@@ -867,43 +885,22 @@ function SearchModalFlow({
 
             {error && <div className="error-box notes-search-error">{error}</div>}
 
-            {result && (
-              <div className="notes-search-results">
-                <div className="notes-search-answer">
-                  <p className="notes-search-answer-label">Answer</p>
-                  <p className="notes-search-answer-text">{result.answer}</p>
-                </div>
-
-                {result.relevantNotes.length > 0 && (
-                  <div className="notes-search-relevant">
-                    <p className="notes-search-relevant-label">
-                      {result.relevantNotes.length} relevant note{result.relevantNotes.length === 1 ? "" : "s"}
-                    </p>
-                    <NotesFeedFromDisplayed
-                      className="notes-search-grid"
-                      displayedNotes={searchDisplayedNotes}
-                      rowCapacity={rowCapacity}
-                      includeBatchMarkers={false}
-                      renderBatchStart={() => null}
-                      renderBatchDivider={() => null}
-                      renderNote={({ note, index, size }) => (
-                        <NoteCard
-                          key={note.id}
-                          number={index + 1}
-                          title={note.title}
-                          content={note.content}
-                          source={note.source}
-                          colorIndex={note.colorIndex ?? undefined}
-                          size={size}
-                          onColorChange={() => {}}
-                          onViewConversation={() => onViewConversation(note)}
-                          onExportDestination={(destination) => onExportDestination?.(note, destination)}
-                        />
-                      )}
-                    />
-                  </div>
-                )}
+            {searchSessions.length > 0 ? (
+              <div className="search-sessions-section">
+                {searchSessions.map(session => (
+                  <SearchSessionItem
+                    key={session.id}
+                    session={session}
+                    expanded={expandedSearchSessionId === session.id}
+                    onToggle={() => onToggleSearchSession(session.id)}
+                    rowCapacity={rowCapacity}
+                    onViewConversation={onViewConversation}
+                    onExportDestination={onExportDestination}
+                  />
+                ))}
               </div>
+            ) : (
+              <p className="search-sessions-empty">No previous searches yet</p>
             )}
           </div>
         </>
@@ -2597,6 +2594,10 @@ const DEFAULT_HISTORY_SORT = "newest"
 const DEFAULT_CLUSTER_SORT = "newest"
 const CLUSTER_SORT_STORAGE_KEY = "prism-cluster-sort"
 const CLUSTER_VIEWS_STORAGE_KEY = "prism-cluster-views"
+const SEARCH_SESSIONS_STORAGE_KEY = "prism-search-sessions"
+const SEARCH_SESSIONS_LIMIT = 10
+const SEARCH_SESSION_NOTE_CONTENT_LIMIT = 3000
+const SEARCH_SESSION_NOTE_SOURCE_LIMIT = 1200
 
 const CLUSTER_SORT_OPTIONS = [
   { id: "newest", label: "Newest" },
@@ -2628,6 +2629,79 @@ function readStoredClusterViews() {
   } catch {
     return {}
   }
+}
+
+function truncateSearchSessionText(text, maxLength) {
+  const normalized = String(text || "").trim()
+  if (normalized.length <= maxLength) return normalized
+  return `${normalized.slice(0, maxLength).trim()}…`
+}
+
+function compactSearchResultForStorage(result) {
+  return {
+    answer: typeof result?.answer === "string" ? result.answer : "",
+    relevantNotes: Array.isArray(result?.relevantNotes)
+      ? result.relevantNotes.map(note => ({
+          ...note,
+          content: truncateSearchSessionText(note.content, SEARCH_SESSION_NOTE_CONTENT_LIMIT),
+          source: truncateSearchSessionText(note.source, SEARCH_SESSION_NOTE_SOURCE_LIMIT),
+        }))
+      : [],
+  }
+}
+
+function normalizeSearchSession(session) {
+  if (!session || typeof session !== "object") return null
+  const query = typeof session.query === "string" ? session.query.trim() : ""
+  if (!query) return null
+  const result = session.result && typeof session.result === "object" ? session.result : null
+  if (!result) return null
+
+  return {
+    id: typeof session.id === "string" ? session.id : `${Date.now()}-${query}`,
+    query,
+    result,
+    createdAt: session.createdAt || new Date().toISOString(),
+  }
+}
+
+function readStoredSearchSessions() {
+  if (typeof localStorage === "undefined") return []
+
+  try {
+    const saved = localStorage.getItem(SEARCH_SESSIONS_STORAGE_KEY)
+    const parsed = saved ? JSON.parse(saved) : []
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .map(normalizeSearchSession)
+      .filter(Boolean)
+      .slice(0, SEARCH_SESSIONS_LIMIT)
+  } catch {
+    return []
+  }
+}
+
+function writeStoredSearchSessions(sessions) {
+  if (typeof localStorage === "undefined") return
+  localStorage.setItem(
+    SEARCH_SESSIONS_STORAGE_KEY,
+    JSON.stringify(sessions.slice(0, SEARCH_SESSIONS_LIMIT))
+  )
+}
+
+function upsertSearchSession(sessions, query, result) {
+  const normalizedQuery = query.trim()
+  const nextSession = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    query: normalizedQuery,
+    result: compactSearchResultForStorage(result),
+    createdAt: new Date().toISOString(),
+  }
+
+  return [
+    nextSession,
+    ...sessions.filter(session => session.query.trim().toLowerCase() !== normalizedQuery.toLowerCase()),
+  ].slice(0, SEARCH_SESSIONS_LIMIT)
 }
 
 function compareClusterTitles(a, b) {
@@ -6436,9 +6510,8 @@ export default function App() {
   const [aiQuery, setAiQuery] = useState("")
   const [aiSearchLoading, setAiSearchLoading] = useState(false)
   const [aiSearchError, setAiSearchError] = useState("")
-  const [aiSearchResult, setAiSearchResult] = useState(null)
-  const [previousSearch, setPreviousSearch] = useState(null)
-  const [searchView, setSearchView] = useState("menu")
+  const [searchSessions, setSearchSessions] = useState(readStoredSearchSessions)
+  const [expandedSearchSessionId, setExpandedSearchSessionId] = useState(null)
   const [loadingMessage, setLoadingMessage] = useState("")
   const [transcript, setTranscript] = useState("")
   const [modalSegments, setModalSegments] = useState([])
@@ -6450,6 +6523,7 @@ export default function App() {
   const [uploadBtnPop, setUploadBtnPop] = useState(false)
   const modalScrollYRef = useRef(0)
   const modalScrollLockRef = useRef(false)
+  const aiSearchRequestRef = useRef(0)
 
   const [user, setUser] = useState(null)
   const [profile, setProfile] = useState(null)
@@ -6849,28 +6923,20 @@ export default function App() {
   }
 
   function openSearchModal() {
-    setSearchView("menu")
     setSearchOpen(true)
   }
 
   function closeSearchModal() {
+    aiSearchRequestRef.current += 1
     setSearchOpen(false)
-    setSearchView("menu")
-  }
-
-  function startNewSearch() {
     setAiQuery("")
     setAiSearchError("")
-    setAiSearchResult(null)
-    setSearchView("search")
+    setExpandedSearchSessionId(null)
+    setAiSearchLoading(false)
   }
 
-  function openPreviousSearch() {
-    if (!previousSearch) return
-    setAiQuery(previousSearch.query)
-    setAiSearchError("")
-    setAiSearchResult(previousSearch.result)
-    setSearchView("search")
+  function toggleSearchSession(sessionId) {
+    setExpandedSearchSessionId(prev => (prev === sessionId ? null : sessionId))
   }
 
   function clearConversationSearch() {
@@ -6995,11 +7061,13 @@ export default function App() {
 
   async function handleAiSearch(e) {
     e.preventDefault()
-    if (!aiQuery.trim() || aiSearchLoading) return
+    const submittedQuery = aiQuery.trim()
+    if (!submittedQuery || aiSearchLoading) return
+    const requestId = aiSearchRequestRef.current + 1
+    aiSearchRequestRef.current = requestId
 
     setAiSearchLoading(true)
     setAiSearchError("")
-    setAiSearchResult(null)
 
     try {
       let corpus
@@ -7013,13 +7081,24 @@ export default function App() {
         )
       }
 
-      const result = await searchNotes(aiQuery, corpus)
-      setAiSearchResult(result)
-      setPreviousSearch({ query: aiQuery.trim(), result })
+      const result = await searchNotes(submittedQuery, corpus)
+      if (requestId !== aiSearchRequestRef.current) return
+      let expandedId = null
+      setSearchSessions(prev => {
+        const updated = upsertSearchSession(prev, submittedQuery, result)
+        writeStoredSearchSessions(updated)
+        expandedId = updated[0]?.id ?? null
+        return updated
+      })
+      setExpandedSearchSessionId(expandedId)
+      setAiQuery("")
     } catch (error) {
+      if (requestId !== aiSearchRequestRef.current) return
       setAiSearchError(error.message)
     } finally {
-      setAiSearchLoading(false)
+      if (requestId === aiSearchRequestRef.current) {
+        setAiSearchLoading(false)
+      }
     }
   }
 
@@ -7917,7 +7996,7 @@ export default function App() {
   const activeImportedLinkUrl = activeImportedLinkUrls[0] || ""
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
   const isGuestLanding = !user && !activeConversationId
-  const showPasteInputBox = isMobileViewport || historyActiveTab !== "clusters"
+  const showPasteInputBox = historyActiveTab !== "clusters"
   const activeGuestNavHref = useGuestLandingNavSpy(isGuestLanding)
 
   useEffect(() => {
@@ -8195,18 +8274,15 @@ export default function App() {
       )}
       <SearchModalFlow
         open={searchOpen}
-        view={searchView}
         onClose={closeSearchModal}
-        previousSearch={previousSearch}
-        onSelectPrevious={openPreviousSearch}
-        onSelectNew={startNewSearch}
-        onBack={() => setSearchView("menu")}
+        searchSessions={searchSessions}
+        expandedSearchSessionId={expandedSearchSessionId}
+        onToggleSearchSession={toggleSearchSession}
         query={aiQuery}
         onQueryChange={setAiQuery}
         onSubmit={handleAiSearch}
         loading={aiSearchLoading}
         error={aiSearchError}
-        result={aiSearchResult}
         signedIn={Boolean(user)}
         onSignIn={() => {
           setAuthOpen(true)

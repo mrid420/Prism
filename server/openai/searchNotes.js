@@ -1,5 +1,15 @@
 import { callOpenAI } from './client.js'
 
+const SEARCH_MODEL = 'gpt-4o-mini'
+const MATCH_EXCERPT_MAX_LENGTH = 180
+const ANSWER_CONTENT_MAX_LENGTH = 3000
+const MATCH_BATCH_MAX_NOTES = 40
+const MATCH_BATCH_MAX_CHARS = 14000
+const MATCHES_PER_BATCH = 5
+const RERANK_CANDIDATE_LIMIT = 20
+const FINAL_RELEVANT_NOTE_LIMIT = 5
+const MATCH_BATCH_CONCURRENCY = 3
+
 const matchSchema = {
   type: 'object',
   properties: {
@@ -12,7 +22,7 @@ const matchSchema = {
   additionalProperties: false,
 }
 
-function truncateText(text, maxLength = 500) {
+function truncateText(text, maxLength) {
   const normalized = String(text || '').trim()
   if (normalized.length <= maxLength) return normalized
   return `${normalized.slice(0, maxLength).trim()}…`
@@ -22,7 +32,7 @@ function buildNoteCatalog(notes) {
   return notes.map(note => ({
     id: String(note.id),
     title: note.title,
-    excerpt: truncateText(note.content, 500),
+    excerpt: truncateText(note.content, MATCH_EXCERPT_MAX_LENGTH),
   }))
 }
 
@@ -38,18 +48,32 @@ function normalizeNotesForSearch(notes) {
   }))
 }
 
-async function matchRelevantNotes(question, notes) {
-  if (notes.length === 0) return []
+function chunkNotesForMatching(notes) {
+  const chunks = []
+  let currentChunk = []
+  let currentChars = 0
 
-  const catalog = buildNoteCatalog(notes)
-  const outputText = await callOpenAI({
-    instructions:
-      'You match user questions to saved personal notes. Return the note IDs most likely to help answer the question, ordered from most to least relevant. Include at most 5 IDs. Only use IDs from the catalog. If nothing is relevant, return an empty array.',
-    input: JSON.stringify({ question, notes: catalog }),
-    schema: matchSchema,
-    schemaName: 'note_match_response',
-  })
+  for (const note of notes) {
+    const catalogEntry = buildNoteCatalog([note])[0]
+    const entryChars = JSON.stringify(catalogEntry).length
+    const wouldOverflowNoteCount = currentChunk.length >= MATCH_BATCH_MAX_NOTES
+    const wouldOverflowChars = currentChunk.length > 0 && currentChars + entryChars > MATCH_BATCH_MAX_CHARS
 
+    if (wouldOverflowNoteCount || wouldOverflowChars) {
+      chunks.push(currentChunk)
+      currentChunk = []
+      currentChars = 0
+    }
+
+    currentChunk.push(note)
+    currentChars += entryChars
+  }
+
+  if (currentChunk.length > 0) chunks.push(currentChunk)
+  return chunks
+}
+
+function parseMatchedNotes(outputText, notes, limit) {
   let parsed
   try {
     parsed = JSON.parse(outputText)
@@ -63,7 +87,79 @@ async function matchRelevantNotes(question, notes) {
   return ids
     .map(id => noteById.get(id))
     .filter(Boolean)
-    .slice(0, 5)
+    .slice(0, limit)
+}
+
+async function matchNotesBatch(question, notes, limit) {
+  if (notes.length === 0) return []
+
+  const catalog = buildNoteCatalog(notes)
+  const outputText = await callOpenAI({
+    instructions:
+      `You match user questions to saved personal notes. Return the note IDs most likely to help answer the question, ordered from most to least relevant. Include at most ${limit} IDs. Only use IDs from the catalog. If nothing is relevant, return an empty array.`,
+    input: JSON.stringify({ question, notes: catalog }),
+    schema: matchSchema,
+    schemaName: 'note_match_response',
+    model: SEARCH_MODEL,
+  })
+
+  return parseMatchedNotes(outputText, notes, limit)
+}
+
+async function matchNoteChunks(question, chunks, limit) {
+  const matches = []
+  let nextChunkIndex = 0
+
+  async function worker() {
+    while (nextChunkIndex < chunks.length) {
+      const chunk = chunks[nextChunkIndex]
+      nextChunkIndex += 1
+      const chunkMatches = await matchNotesBatch(question, chunk, limit)
+      matches.push(...chunkMatches)
+    }
+  }
+
+  const workerCount = Math.min(MATCH_BATCH_CONCURRENCY, chunks.length)
+  await Promise.all(Array.from({ length: workerCount }, worker))
+
+  return matches
+}
+
+function dedupeNotes(notes) {
+  const seen = new Set()
+  const deduped = []
+
+  for (const note of notes) {
+    const id = String(note.id)
+    if (seen.has(id)) continue
+    seen.add(id)
+    deduped.push(note)
+  }
+
+  return deduped
+}
+
+async function matchRelevantNotes(question, notes) {
+  if (notes.length === 0) return []
+
+  const chunks = chunkNotesForMatching(notes)
+  let candidates = dedupeNotes(
+    await matchNoteChunks(question, chunks, MATCHES_PER_BATCH)
+  )
+
+  while (candidates.length > RERANK_CANDIDATE_LIMIT) {
+    const rerankChunks = chunkNotesForMatching(candidates)
+    const nextCandidates = dedupeNotes(
+      await matchNoteChunks(question, rerankChunks, MATCHES_PER_BATCH)
+    )
+
+    if (nextCandidates.length === 0 || nextCandidates.length >= candidates.length) break
+    candidates = nextCandidates
+  }
+
+  if (candidates.length <= FINAL_RELEVANT_NOTE_LIMIT) return candidates
+
+  return matchNotesBatch(question, candidates, FINAL_RELEVANT_NOTE_LIMIT)
 }
 
 async function generateAnswer(question, relevantNotes) {
@@ -73,8 +169,7 @@ async function generateAnswer(question, relevantNotes) {
 
   const context = relevantNotes.map(note => ({
     title: note.title,
-    content: note.content,
-    source: note.source ?? '',
+    content: truncateText(note.content, ANSWER_CONTENT_MAX_LENGTH),
   }))
 
   return callOpenAI({

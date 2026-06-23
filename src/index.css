@@ -5558,6 +5558,35 @@ body.history-panel-resizing {
   gap: 16px;
 }
 
+.search-sessions-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.search-session-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.search-session-answer {
+  margin-top: 2px;
+}
+
+.search-sessions-empty {
+  margin: 0;
+  padding: 6px 12px;
+  font-family: Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.26);
+}
+
+.search-session-option {
+  min-height: 0;
+}
+
 .notes-search-subtitle {
   margin: 0;
   font-size: 13px;
@@ -7036,6 +7065,10 @@ body.history-panel-resizing {
   background: #141414;
 }
 
+.modal.modal-search {
+  max-width: 1080px;
+}
+
 .modal-header {
   display: flex;
   align-items: center;
@@ -7120,6 +7153,141 @@ body.history-panel-resizing {
   justify-content: flex-end;
   padding: 12px 20px;
   border-top: 1px solid rgba(255,255,255,0.06);
+}
+
+/* Slide modals (SlideModalShell) — split-mode dropdown panel chrome */
+.modal.modal--slide {
+  border-radius: var(--app-dropdown-radius);
+  border: var(--app-dropdown-border);
+  background: var(--app-dropdown-background);
+  box-shadow: var(--app-dropdown-shadow);
+}
+
+.modal--slide .modal-header {
+  padding: var(--app-dropdown-padding) var(--app-dropdown-padding) 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.modal--slide .modal-title {
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.2);
+}
+
+.modal--slide .modal-close {
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.modal--slide .modal-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.modal--slide .modal-back {
+  border-radius: 8px;
+}
+
+.modal--slide .modal-body {
+  padding: var(--app-dropdown-padding);
+  gap: 10px;
+}
+
+.modal--slide .modal-footer {
+  padding: 10px var(--app-dropdown-padding) var(--app-dropdown-padding);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.modal--slide .modal-footer .btn-ghost {
+  border: none;
+  background: transparent;
+  color: rgba(245, 241, 232, 0.5);
+}
+
+.modal--slide .modal-footer .btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.modal--slide .notes-search-subtitle {
+  font-family: Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.26);
+}
+
+.modal--slide .search-menu-body {
+  gap: 10px;
+}
+
+.modal--slide .search-sessions-section {
+  gap: 4px;
+}
+
+.modal--slide .search-sessions-empty {
+  padding: 6px 12px;
+  font-family: Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.26);
+}
+
+.modal--slide .search-menu-options {
+  gap: 4px;
+}
+
+.modal--slide .search-menu-option {
+  gap: 2px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 8px;
+  box-shadow: none;
+  background: transparent;
+}
+
+.modal--slide .search-menu-option:hover:not(:disabled) {
+  box-shadow: none;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.modal--slide .search-menu-option-accent,
+.modal--slide .search-menu-option-accent:hover:not(:disabled) {
+  box-shadow: none;
+  background: rgba(139, 106, 212, 0.12);
+}
+
+.modal--slide .search-menu-option-accent:hover:not(:disabled) {
+  background: rgba(139, 106, 212, 0.18);
+}
+
+.modal--slide .search-menu-option-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(245, 241, 232, 0.5);
+}
+
+.modal--slide .search-menu-option-accent .search-menu-option-label {
+  color: #ffffff;
+}
+
+.modal--slide .search-menu-option-preview {
+  font-family: Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.26);
+}
+
+.modal--slide .search-menu-option-accent .search-menu-option-preview {
+  color: rgba(255, 255, 255, 0.488);
+}
+
+.modal--slide .search-menu-option-preview-muted {
+  color: rgba(255, 255, 255, 0.26);
 }
 
 .notion-export-modal {
@@ -9376,7 +9544,10 @@ body.history-panel-resizing {
   .modal--slide {
     max-height: 100dvh;
     height: 100dvh;
+    border: none;
     border-radius: 0;
+    box-shadow: none;
+    background: var(--app-dropdown-background);
   }
 
   .modal--slide-enter {

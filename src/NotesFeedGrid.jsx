@@ -52,7 +52,8 @@ function packByNoteNumber(items, columnCount = NOTES_FEED_MASONRY_COLUMN_COUNT) 
 
   for (const item of items) {
     const noteNumber = (item.index ?? 0) + 1
-    const columnIndex = noteNumber % 2 === 1 ? 0 : 1
+    const isSingleEvenNote = items.length === 1 && noteNumber % 2 === 0
+    const columnIndex = isSingleEvenNote || noteNumber % 2 === 1 ? 0 : 1
     columns[columnIndex].push(item)
   }
 

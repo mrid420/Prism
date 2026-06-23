@@ -19,7 +19,7 @@ function extractOutputText(response) {
   return textParts.join('').trim()
 }
 
-export async function callOpenAI({ instructions, input, schema, schemaName }) {
+export async function callOpenAI({ instructions, input, schema, schemaName, model = 'gpt-4o' }) {
   const response = await fetch(OPENAI_API_URL, {
     method: 'POST',
     headers: {
@@ -27,7 +27,7 @@ export async function callOpenAI({ instructions, input, schema, schemaName }) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'gpt-4o',
+      model,
       input,
       instructions,
       ...(schema
