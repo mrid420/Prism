@@ -69,7 +69,54 @@ const DETAIL_SLIDER_SEGMENT_STEP = Math.round(DETAIL_SLIDER_MAX / (DETAIL_SLIDER
 const DETAIL_SLIDER_LABEL_NUDGE_STEPS = 4
 const DETAIL_SLIDER_LABEL_NUDGE = DETAIL_SLIDER_SEGMENT_STEP * DETAIL_SLIDER_LABEL_NUDGE_STEPS
 
-export function DetailSlider({ value, onChange, disabled = false, readOnly = false }) {
+function DetailSliderCompact({ value, onChange, disabled = false, readOnly = false }) {
+  return (
+    <div
+      className={`detail-slider detail-slider-compact${readOnly ? " detail-slider-readonly" : ""}`}
+      aria-label={`Detail level: ${value}`}
+    >
+      <div className="detail-slider-track-wrap detail-slider-track-wrap-compact">
+        <div className="detail-slider-input-hit-wrap detail-slider-input-hit-wrap-compact">
+          <input
+            type="range"
+            min={DETAIL_SLIDER_MIN}
+            max={DETAIL_SLIDER_MAX}
+            value={value}
+            onChange={readOnly ? undefined : (e) => onChange?.(Number(e.target.value))}
+            className="detail-slider-input"
+            disabled={disabled || readOnly}
+            aria-label={`Detail level: ${value}`}
+            tabIndex={readOnly ? -1 : 0}
+          />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function DetailSlider({ value, onChange, disabled = false, readOnly = false, compact = false }) {
+  if (compact) {
+    return (
+      <DetailSliderCompact
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
+        readOnly={readOnly}
+      />
+    )
+  }
+
+  return (
+    <DetailSliderFull
+      value={value}
+      onChange={onChange}
+      disabled={disabled}
+      readOnly={readOnly}
+    />
+  )
+}
+
+function DetailSliderFull({ value, onChange, disabled = false, readOnly = false }) {
   const segmentsRef = useRef(null)
   const trackWrapRef = useRef(null)
 

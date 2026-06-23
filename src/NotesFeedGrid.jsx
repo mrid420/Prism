@@ -6,6 +6,8 @@ import {
   resolveNoteFeedRowCapacity,
 } from "./lib/noteFeedLayout.js"
 
+const NOTES_FEED_MASONRY_COLUMN_COUNT = 2
+
 export function useNoteFeedRowCapacity() {
   const [rowCapacity, setRowCapacity] = useState(() =>
     resolveNoteFeedRowCapacity(typeof window !== "undefined" ? window.innerWidth : 1024)
@@ -45,17 +47,114 @@ export function NotesFeedGrid({ className = "", children }) {
   )
 }
 
+function packByNoteNumber(items, columnCount = NOTES_FEED_MASONRY_COLUMN_COUNT) {
+  const columns = Array.from({ length: columnCount }, () => [])
+
+  for (const item of items) {
+    const noteNumber = (item.index ?? 0) + 1
+    const columnIndex = noteNumber % 2 === 1 ? 0 : 1
+    columns[columnIndex].push(item)
+  }
+
+  return columns
+}
+
+function groupFeedItemsForMasonry(items) {
+  const groups = []
+  let currentNotes = []
+
+  const flushNotes = () => {
+    if (!currentNotes.length) return
+    groups.push({
+      type: "notes",
+      key: `notes-${currentNotes[0].key}-${currentNotes.length}`,
+      items: currentNotes,
+    })
+    currentNotes = []
+  }
+
+  for (const item of items) {
+    if (item.type === "batch-start" || item.type === "batch-divider") {
+      flushNotes()
+      groups.push(item)
+      continue
+    }
+
+    if (item.type === "note") {
+      currentNotes.push(item)
+    }
+  }
+
+  flushNotes()
+  return groups
+}
+
+function MasonryNotesBlock({ items, renderNote, columnCount = NOTES_FEED_MASONRY_COLUMN_COUNT }) {
+  const columns = useMemo(
+    () => packByNoteNumber(items, columnCount),
+    [items, columnCount]
+  )
+
+  return (
+    <div className="notes-feed-masonry">
+      {columns.map((columnItems, columnIndex) => (
+        <div key={`masonry-column-${columnIndex}`} className="notes-feed-masonry-column">
+          {columnItems.map(item => (
+            <div key={item.key} className="notes-feed-masonry-item">
+              {renderNote(item)}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function NotesFeedRows({
   items,
   rowCapacity,
   renderNote,
   renderBatchStart,
   renderBatchDivider,
+  masonry = false,
 }) {
-  const segments = useMemo(
-    () => packNoteFeedRows(items, rowCapacity),
-    [items, rowCapacity]
+  const masonryGroups = useMemo(
+    () => (masonry ? groupFeedItemsForMasonry(items) : null),
+    [items, masonry]
   )
+
+  const segments = useMemo(
+    () => (masonry ? null : packNoteFeedRows(items, rowCapacity)),
+    [items, rowCapacity, masonry]
+  )
+
+  if (masonry && masonryGroups) {
+    return masonryGroups.map(group => {
+      if (group.type === "batch-start") {
+        return (
+          <div key={group.key} className="note-batch-start">
+            {renderBatchStart?.(group.note)}
+          </div>
+        )
+      }
+
+      if (group.type === "batch-divider") {
+        return (
+          <div key={group.key} className="note-batch-divider">
+            {renderBatchDivider?.(group.note)}
+          </div>
+        )
+      }
+
+      return (
+        <MasonryNotesBlock
+          key={group.key}
+          items={group.items}
+          renderNote={renderNote}
+        />
+      )
+    })
+  }
 
   return segments.map(segment => {
     if (segment.type === "batch-start") {
@@ -90,6 +189,7 @@ export function NotesFeedFromDisplayed({
   renderBatchStart,
   renderBatchDivider,
   includeBatchMarkers = true,
+  masonry = false,
 }) {
   const flatItems = useMemo(
     () => buildFlatNoteFeedItems(displayedNotes, { includeBatchMarkers }),
@@ -104,6 +204,7 @@ export function NotesFeedFromDisplayed({
         renderNote={renderNote}
         renderBatchStart={renderBatchStart}
         renderBatchDivider={renderBatchDivider}
+        masonry={masonry}
       />
     </NotesFeedGrid>
   )

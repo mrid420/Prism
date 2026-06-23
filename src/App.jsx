@@ -3,12 +3,15 @@ import { createPortal } from "react-dom"
 import prismLogo from "../assets/prism copy.png"
 import shareIcon from "../assets/share_icon.svg"
 import sortIcon from "../assets/sort_icon.svg"
+import gridIcon from "../assets/grid.svg"
+import listIcon from "../assets/list.svg"
 import threeDotsIcon from "../assets/3dots_icon.svg"
 import menuStarIcon from "../assets/dropdown_icons/star.svg"
 import menuExportIcon from "../assets/dropdown_icons/export.svg"
 import menuRenameIcon from "../assets/dropdown_icons/rename.svg"
 import menuLabelIcon from "../assets/dropdown_icons/label-outline-svgrepo-com.svg"
 import menuDeleteIcon from "../assets/dropdown_icons/delete.svg"
+import trashIcon from "../assets/trash.svg"
 import menuRestoreIcon from "../assets/dropdown_icons/restore.svg"
 import sidebarIcon from "../assets/sidebar.svg"
 import nextIcon from "../assets/next.svg"
@@ -935,6 +938,98 @@ function NoteCardModalNavPrevIcon() {
   )
 }
 
+function useIsMobileViewport() {
+  const [isMobile, setIsMobile] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches
+  )
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 767px)")
+    const sync = () => setIsMobile(mediaQuery.matches)
+    sync()
+    mediaQuery.addEventListener("change", sync)
+    return () => mediaQuery.removeEventListener("change", sync)
+  }, [])
+
+  return isMobile
+}
+
+function NoteCardColorDropdownMenu({ anchorRef, open, children }) {
+  const isMobileViewport = useIsMobileViewport()
+  const dropdownRef = useRef(null)
+  const [style, setStyle] = useState(null)
+
+  const updatePosition = useCallback(() => {
+    const anchor = anchorRef.current
+    if (!anchor) return
+    setStyle(getNoteCardColorDropdownStyle(anchor, dropdownRef.current))
+  }, [anchorRef])
+
+  useLayoutEffect(() => {
+    if (!open || !isMobileViewport) {
+      setStyle(null)
+      return undefined
+    }
+
+    updatePosition()
+
+    let observer
+    const attachObserver = () => {
+      updatePosition()
+      const dropdown = dropdownRef.current
+      if (!dropdown || observer) return
+      observer = new ResizeObserver(updatePosition)
+      observer.observe(dropdown)
+    }
+
+    const rafId = requestAnimationFrame(attachObserver)
+    window.addEventListener("resize", updatePosition)
+    window.addEventListener("scroll", updatePosition, true)
+
+    return () => {
+      cancelAnimationFrame(rafId)
+      window.removeEventListener("resize", updatePosition)
+      window.removeEventListener("scroll", updatePosition, true)
+      observer?.disconnect()
+    }
+  }, [open, isMobileViewport, updatePosition])
+
+  if (!open) return null
+
+  if (isMobileViewport) {
+    const portalStyle = style ?? (
+      anchorRef.current
+        ? getNoteCardColorDropdownStyle(anchorRef.current, null)
+        : null
+    )
+    if (!portalStyle) return null
+
+    return createPortal(
+      <div
+        ref={dropdownRef}
+        className="note-card-footer-dropdown note-card-color-dropdown note-card-color-dropdown-portal"
+        style={portalStyle}
+        role="menu"
+        aria-label="Label colors"
+      >
+        {children}
+      </div>,
+      document.body,
+    )
+  }
+
+  return (
+    <div
+      ref={dropdownRef}
+      className="note-card-footer-dropdown note-card-color-dropdown"
+      role="menu"
+      aria-label="Label colors"
+    >
+      {children}
+    </div>
+  )
+}
+
 const NoteCardFooterToolbar = ({
   copied,
   color,
@@ -950,7 +1045,10 @@ const NoteCardFooterToolbar = ({
   onDelete,
   isEditing = false,
   modalNav = null,
-}) => (
+}) => {
+  const labelButtonRef = useRef(null)
+
+  return (
   <div className="card-footer">
     <div className={`note-card-footer-bar${modalNav ? " note-card-footer-bar-modal" : ""}`}>
       {modalNav && (
@@ -974,6 +1072,7 @@ const NoteCardFooterToolbar = ({
       <div className="footer-actions">
       <div className="footer-action-slot">
         <button
+          ref={labelButtonRef}
           type="button"
           className={`action-btn${openMenu === "label" ? " action-btn-open" : ""}`}
           onClick={(event) => {
@@ -987,8 +1086,7 @@ const NoteCardFooterToolbar = ({
         >
           <img className="card-action-icon" src={menuLabelIcon} alt="" aria-hidden="true" />
         </button>
-        {openMenu === "label" && (
-          <div className="note-card-footer-dropdown note-card-color-dropdown" role="menu" aria-label="Label colors">
+        <NoteCardColorDropdownMenu anchorRef={labelButtonRef} open={openMenu === "label"}>
             {TOPIC_COLORS.map((topicColor, index) => (
               <button
                 key={topicColor.name}
@@ -1017,8 +1115,7 @@ const NoteCardFooterToolbar = ({
               aria-label="None"
               title="None"
             />
-          </div>
-        )}
+        </NoteCardColorDropdownMenu>
       </div>
 
       <div className="footer-action-slot">
@@ -1119,7 +1216,7 @@ const NoteCardFooterToolbar = ({
           aria-label="Delete note"
           title="Delete note"
         >
-          <img className="card-action-icon" src={menuDeleteIcon} alt="" aria-hidden="true" />
+          <img className="card-action-icon" src={trashIcon} alt="" aria-hidden="true" />
         </button>
       </div>
       </div>
@@ -1143,7 +1240,8 @@ const NoteCardFooterToolbar = ({
       )}
     </div>
   </div>
-)
+  )
+}
 
 const NoteCardSurface = forwardRef(function NoteCardSurface({
   number,
@@ -1380,7 +1478,17 @@ function NoteCardModal({
             }}
             aria-label="Close note"
           >
-            <img className="note-card-modal-close-icon" src={triDropdownIcon} alt="" aria-hidden="true" />
+            <svg
+              className="note-card-modal-close-icon"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
           {children}
         </div>
@@ -1443,6 +1551,7 @@ function NoteCardExpandedModal({
 
     function handlePointerDown(event) {
       if (modalCardRef.current?.contains(event.target)) return
+      if (event.target instanceof Element && event.target.closest(".note-card-color-dropdown-portal")) return
       setFooterMenu(null)
     }
 
@@ -1662,6 +1771,7 @@ function NoteCard({
     function handlePointerDown(event) {
       if (cardRef.current?.contains(event.target)) return
       if (modalCardRef.current?.contains(event.target)) return
+      if (event.target instanceof Element && event.target.closest(".note-card-color-dropdown-portal")) return
       setFooterMenu(null)
     }
 
@@ -2368,20 +2478,114 @@ function formatHistoryTimestamp(value) {
   }).format(new Date(value))
 }
 
-function NoteBatchMeta({ note }) {
+function NoteBatchMeta({ note, compact = false, countLabel = null }) {
   const hasTimestamp = Boolean(note.createdAt)
   const hasDetailLevel = note.detailLevel != null
   const splitModeLabel = getSplitModeLabel(note.splitMode)
 
-  if (!hasTimestamp && !hasDetailLevel && !splitModeLabel) return null
+  if (!countLabel && !hasTimestamp && !hasDetailLevel && !splitModeLabel) return null
 
   return (
     <div className="note-batch-meta">
+      {countLabel && (
+        <span className={compact ? "note-batch-count" : "notes-count"}>{countLabel}</span>
+      )}
       {hasTimestamp && <span className="note-batch-timestamp">{formatHistoryTimestamp(note.createdAt)}</span>}
       {(hasDetailLevel || splitModeLabel) && (
         <div className="note-batch-split-settings">
-          {hasDetailLevel && <DetailSlider value={note.detailLevel} readOnly />}
+          {hasDetailLevel && <DetailSlider value={note.detailLevel} readOnly compact={compact} />}
           {splitModeLabel && <span className="note-batch-split-mode">{splitModeLabel}</span>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const NOTES_FEED_VIEW_STORAGE_KEY = "prism-notes-feed-view"
+const DEFAULT_NOTES_FEED_VIEW = "list"
+
+const NOTES_FEED_VIEW_OPTIONS = [
+  { id: "grid", label: "Grid", icon: gridIcon },
+  { id: "list", label: "List", icon: listIcon },
+]
+
+function readStoredNotesFeedView() {
+  if (typeof localStorage === "undefined") return DEFAULT_NOTES_FEED_VIEW
+
+  const saved = localStorage.getItem(NOTES_FEED_VIEW_STORAGE_KEY)
+  return saved === "grid" || saved === "list" ? saved : DEFAULT_NOTES_FEED_VIEW
+}
+
+function NotesFeedViewMenu({ value, onChange }) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return undefined
+
+    function handleClick(event) {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setOpen(false)
+      }
+    }
+
+    document.addEventListener("mousedown", handleClick)
+    return () => document.removeEventListener("mousedown", handleClick)
+  }, [open])
+
+  function handleSelect(nextView) {
+    setOpen(false)
+    if (nextView !== value) {
+      onChange(nextView)
+    }
+  }
+
+  const activeLabel = NOTES_FEED_VIEW_OPTIONS.find(option => option.id === value)?.label ?? "List"
+
+  return (
+    <div className="notes-feed-view-menu" ref={containerRef}>
+      <button
+        type="button"
+        className={`notes-feed-view-button${open ? " notes-feed-view-button-open" : ""}`}
+        onClick={(event) => {
+          event.stopPropagation()
+          setOpen(prev => !prev)
+        }}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label={`Notes view: ${activeLabel}`}
+        title={`View: ${activeLabel}`}
+      >
+        <SortIcon />
+      </button>
+
+      {open && (
+        <div className="notes-feed-view-dropdown" role="menu" aria-label="Notes view">
+          {NOTES_FEED_VIEW_OPTIONS.map(option => {
+            const isActive = option.id === value
+
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={isActive}
+                className={`notes-feed-view-option${isActive ? " notes-feed-view-option-active" : ""}`}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  handleSelect(option.id)
+                }}
+              >
+                <img
+                  className="notes-feed-view-option-icon"
+                  src={option.icon}
+                  alt=""
+                  aria-hidden="true"
+                />
+                <span>{option.label}</span>
+              </button>
+            )
+          })}
         </div>
       )}
     </div>
@@ -3289,6 +3493,33 @@ function getAnchoredDropdownStyle(anchorEl, dropdownEl) {
 
   let left = rect.right - width
   left = Math.max(8, Math.min(left, window.innerWidth - width - 8))
+
+  return {
+    position: "fixed",
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(left)}px`,
+    zIndex: 700,
+  }
+}
+
+function getNoteCardColorDropdownStyle(anchorEl, dropdownEl) {
+  const gap = 4
+  const inset = 16
+  const anchorRect = anchorEl.getBoundingClientRect()
+  const dropdownRect = dropdownEl?.getBoundingClientRect()
+  const width = dropdownRect?.width ?? (dropdownEl?.offsetWidth ?? 200) * 1.2
+  const height = dropdownRect?.height ?? (dropdownEl?.offsetHeight ?? 40) * 1.2
+
+  let left = anchorRect.left + anchorRect.width / 2 - width / 2
+  if (left < inset) {
+    left = Math.max(inset, anchorRect.left)
+  } else if (left + width > window.innerWidth - inset) {
+    left = Math.min(anchorRect.right - width, window.innerWidth - width - inset)
+  }
+  left = Math.max(inset, Math.min(left, window.innerWidth - width - inset))
+
+  let top = anchorRect.top - gap - height
+  top = Math.max(inset, top)
 
   return {
     position: "fixed",
@@ -6246,6 +6477,7 @@ export default function App() {
   const [isMobileViewport, setIsMobileViewport] = useState(
     () => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches
   )
+  const [notesFeedView, setNotesFeedView] = useState(readStoredNotesFeedView)
   const [guestNavOpen, setGuestNavOpen] = useState(false)
   const [historyActiveTab, setHistoryActiveTab] = useState("chats")
 
@@ -6736,6 +6968,30 @@ export default function App() {
   const handleFocusNote = useCallback((note, index) => {
     setFocusedNoteKey(getNoteColorKey(note, index))
   }, [])
+
+  const clearFocusedNote = useCallback(() => {
+    setFocusedNoteKey(null)
+    setExpandedFeedIndex(null)
+  }, [])
+
+  useEffect(() => {
+    if (!focusedNoteKey) return undefined
+
+    function handlePointerDown(event) {
+      const target = event.target
+      if (!(target instanceof Element)) return
+
+      if (target.closest(".note-card")) return
+      if (target.closest(".history-cluster-note")) return
+      if (target.closest(".note-card-modal-shell")) return
+      if (target.closest(".note-card-options-dialog")) return
+
+      clearFocusedNote()
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown, true)
+    return () => document.removeEventListener("pointerdown", handlePointerDown, true)
+  }, [focusedNoteKey, clearFocusedNote])
 
   async function handleAiSearch(e) {
     e.preventDefault()
@@ -7685,37 +7941,23 @@ export default function App() {
   const handleExpandPasteBox = useCallback(() => {
     setInputCollapsed(false)
   }, [])
+  const notesCountLabel = conversationSearchResult && conversationShowRelevantNotesOnly
+    ? `${displayedNotes.length} relevant · ${visibleNotes.length} notes`
+    : `${visibleNotes.length} notes`
   const notesPanel = visibleNotes.length > 0 ? (
     <div
       id="notes-panel"
       className="notes-panel"
-      style={{ display: "flex", flexDirection: "column", gap: "20px" }}
     >
       <div className="notes-header">
-        <div className="notes-header-left">
-          <span className="notes-count">
-            {conversationSearchResult && conversationShowRelevantNotesOnly
-              ? `${displayedNotes.length} relevant · ${visibleNotes.length} notes`
-              : `${visibleNotes.length} notes`}
-          </span>
-          {saveMsg && (
+        {saveMsg && (
+          <div className="notes-header-left">
             <span className={`notes-save-msg${/^(Saved|Updated)/.test(saveMsg) ? " notes-save-msg-success" : ""}`}>
               {saveMsg}
             </span>
-          )}
-        </div>
+          </div>
+        )}
         <div className="notes-header-actions">
-          {transcript && !isMobileViewport && (
-            <button
-              type="button"
-              className="input-box notes-view-chats-button"
-              onClick={openFullConversationModal}
-              aria-label="View Chats"
-            >
-              <span className="notes-view-chats-label">View Chats</span>
-              <img className="notes-view-chats-icon" src={eyeIcon} alt="" aria-hidden="true" />
-            </button>
-          )}
           <form
             className={`input-box notes-search-form notes-search-form-inline${conversationQuery.trim() || conversationSearchFocused ? " notes-search-form-inline--expanded" : ""}`}
             onSubmit={handleConversationNotesSearch}
@@ -7796,10 +8038,34 @@ export default function App() {
       )}
 
       <NotesFeedFromDisplayed
+        className={isMobileViewport ? `notes-feed--${notesFeedView}` : ""}
+        masonry={isMobileViewport && notesFeedView === "grid"}
         displayedNotes={curatedDisplayedNotes}
         rowCapacity={noteFeedRowCapacity}
-        renderBatchStart={(note) => <NoteBatchMeta note={note} />}
-        renderBatchDivider={(note) => <NoteBatchMeta note={note} />}
+        renderBatchStart={(note) => (
+          <>
+            <NoteBatchMeta
+              note={note}
+              compact={isMobileViewport}
+              countLabel={notesCountLabel}
+            />
+            {isMobileViewport && (
+              <>
+                <div className="note-batch-start-rule" aria-hidden="true" />
+                <NotesFeedViewMenu
+                  value={notesFeedView}
+                  onChange={(nextView) => {
+                    setNotesFeedView(nextView)
+                    if (typeof localStorage !== "undefined") {
+                      localStorage.setItem(NOTES_FEED_VIEW_STORAGE_KEY, nextView)
+                    }
+                  }}
+                />
+              </>
+            )}
+          </>
+        )}
+        renderBatchDivider={(note) => <NoteBatchMeta note={note} compact={isMobileViewport} />}
         renderNote={({ note, index, size, feedIndex }) => {
           const noteColorKey = getNoteColorKey(note, index)
           const animationKey = getNoteAnimationKey(note)
@@ -8060,7 +8326,7 @@ export default function App() {
                 Sign in
               </button>
             )}
-            {isMobileViewport && user && transcript && (
+            {user && transcript && (
               <button
                 type="button"
                 className="nav-view-chats-button"
