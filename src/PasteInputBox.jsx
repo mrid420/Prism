@@ -144,7 +144,7 @@ export default function PasteInputBox({
 
   const inputPlaceholder = activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasFiles
     ? "Add more text or paste another chat link..."
-    : "Paste chat links or transcripts to split it into notes"
+    : "Paste links, drop transcripts or upload your AI chats"
 
   const showCompactAddMoreField = Boolean(
     activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasFiles || hasActiveTextAttachments,
@@ -198,7 +198,7 @@ export default function PasteInputBox({
   }, [loading, onUploadButtonClick])
 
   const uploadButton = (
-    <Tooltip label="Import a saved conversation">
+    <Tooltip label="Import any text file">
       <button
         className={`btn-upload${mobileComposer ? " btn-upload-composer" : ""}${uploadBtnPop ? " btn-upload-pop" : ""}`}
         onClick={handleUploadClick}

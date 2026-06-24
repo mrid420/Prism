@@ -161,7 +161,7 @@ body.modal-open {
   --guest-content-padding-top: 100px;   /* move all three down */
   --guest-content-gap: 24px;         /* space between title / subtitle / paste box */
   --guest-hero-margin-top: 0;        /* extra space above title only */
-  --guest-title-subtitle-gap: 24px;  /* space between title and subtitle */
+  --guest-title-subtitle-gap: 8px;  /* space between title and subtitle */
   --guest-subtitle-margin-top: 0;    /* extra space above subtitle (adds to title-subtitle-gap) */
   --guest-input-margin-top: 0;       /* extra space above paste box only */
   --guest-input-textarea-min-height: 180px; /* paste box textarea height (decrease = shorter) */
@@ -3180,24 +3180,25 @@ body.history-panel-resizing {
 /* ── Hero ── */
 /*
   Guest headline — edit :root variables below.
-  Line 1: "Turn endless AI chats into"
-  Line 2: "organised knowledge" — animated VIBGYOR gradient (--hero-guest-line2-gradient-duration in :root).
+  Single line: "Remember Everything" — line 2 size/weight; accent word uses animated VIBGYOR gradient.
   font-weight: 400–700 (Manrope Variable). Presets: --regular 400 · --medium 500 · --semibold 600 · --bold 700
-  Or add preset classes on each <span> in App.jsx (e.g. hero-title-guest-line2--bold).
+  Or add preset classes on the headline in App.jsx (e.g. hero-title-guest-line2--bold).
 */
 :root {
   --hero-guest-font-family: var(--font-ui);
-  --hero-guest-letter-spacing: -0.02em;
+  --hero-guest-letter-spacing: -0.01em;
   --hero-guest-line-height: 1.15;
 
   --hero-guest-line1-font-size: clamp(35px, 4.5vw, 49px);
   --hero-guest-line1-font-weight: 500;
   --hero-guest-line1-color: #ffffff;
 
-  --hero-guest-line2-font-size: clamp(35px, 4.5vw, 60px);
+  --hero-guest-line2-font-size: clamp(35px, 4.5vw, 65px);
   --hero-guest-line2-font-weight: 500;
   --hero-guest-line2-color: #ffffff;
   --hero-guest-line2-gradient-duration: 8s;
+  --hero-guest-accent-ry-kerning: 0.05em; /* r→y in "Everything" */
+  --hero-guest-accent-yt-kerning: 0.05em; /* y→t in "Everything" */
 }
 
 .hero {
@@ -3251,10 +3252,18 @@ body.history-panel-resizing {
 }
 
 .hero-title-guest-line2 {
+  display: block;
+  overflow-wrap: anywhere;
+  word-wrap: break-word;
   font-size: var(--hero-guest-line2-font-size);
   font-weight: var(--hero-guest-line2-font-weight);
   line-height: 1.35;
   padding-bottom: 0.08em;
+  color: var(--hero-guest-line1-color);
+  white-space: nowrap;
+}
+
+.hero-title-guest-line2-accent {
   background: linear-gradient(
     90deg,
     #8b6ad4,
@@ -3273,6 +3282,15 @@ body.history-panel-resizing {
   -webkit-background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
+}
+
+/* Manrope tightens r→y and y→t at span boundaries; nudge so spacing matches other pairs */
+.hero-title-guest-line2-accent-kerning-y {
+  margin-inline-start: var(--hero-guest-accent-ry-kerning);
+}
+
+.hero-title-guest-line2-accent-kerning-yt {
+  margin-inline-start: var(--hero-guest-accent-yt-kerning);
 }
 
 @keyframes hero-guest-vibgyor {
@@ -3294,7 +3312,7 @@ body.history-panel-resizing {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-title-guest-line2,
+  .hero-title-guest-line2-accent,
   .guest-pricing-tagline-accent {
     animation: none;
     background-size: 100% 100%;

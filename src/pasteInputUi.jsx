@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import Tooltip from "./Tooltip.jsx"
 
-const DETAIL_SLIDER_TOOLTIP = "Adjust how finely your chat gets split into notes"
+const DETAIL_SLIDER_BROAD_TOOLTIP = "Less Notes"
+const DETAIL_SLIDER_TRACK_TOOLTIP = "Choose number of notes"
+const DETAIL_SLIDER_GRANULAR_TOOLTIP = "More Notes"
 
 const DETAIL_SLIDER_SEGMENT_COUNT = 12
 
@@ -168,22 +170,24 @@ function DetailSliderFull({ value, onChange, disabled = false, readOnly = false 
     }
   }, [syncTrackMetrics])
 
-  const sliderTooltip = readOnly ? null : DETAIL_SLIDER_TOOLTIP
+  const broadTooltip = readOnly ? null : DETAIL_SLIDER_BROAD_TOOLTIP
+  const trackTooltip = readOnly ? null : DETAIL_SLIDER_TRACK_TOOLTIP
+  const granularTooltip = readOnly ? null : DETAIL_SLIDER_GRANULAR_TOOLTIP
 
   return (
     <div className={`detail-slider${readOnly ? " detail-slider-readonly" : ""}`}>
-      <Tooltip label={sliderTooltip} className="ui-tooltip-label">
+      <Tooltip label={broadTooltip} className="ui-tooltip-label">
         <button
           type="button"
           className="detail-slider-label detail-slider-label--broad detail-slider-label-btn"
           onClick={handleBroadClick}
           disabled={disabled || readOnly}
-          aria-label="Move detail level toward broad"
+          aria-label="Less Notes"
         >
           Broad
         </button>
       </Tooltip>
-      <Tooltip label={sliderTooltip} className="ui-tooltip-track">
+      <Tooltip label={trackTooltip} className="ui-tooltip-track">
         <div className="detail-slider-track-wrap" ref={trackWrapRef}>
           <div className="detail-slider-segments" ref={segmentsRef} aria-hidden="true">
             {Array.from({ length: DETAIL_SLIDER_SEGMENT_COUNT }, (_, index) => {
@@ -212,19 +216,19 @@ function DetailSliderFull({ value, onChange, disabled = false, readOnly = false 
               onChange={readOnly ? undefined : (e) => onChange?.(Number(e.target.value))}
               className="detail-slider-input"
               disabled={disabled || readOnly}
-              aria-label={readOnly ? `Detail level: ${value}` : "Note detail level"}
+              aria-label={readOnly ? `Detail level: ${value}` : "Choose number of notes"}
               tabIndex={readOnly ? -1 : 0}
             />
           </div>
         </div>
       </Tooltip>
-      <Tooltip label={sliderTooltip} className="ui-tooltip-label">
+      <Tooltip label={granularTooltip} className="ui-tooltip-label">
         <button
           type="button"
           className="detail-slider-label detail-slider-label--granular detail-slider-label-btn"
           onClick={handleGranularClick}
           disabled={disabled || readOnly}
-          aria-label="Move detail level toward granular"
+          aria-label="More Notes"
         >
           Granular
         </button>
@@ -268,7 +272,7 @@ export function SplitModeMenu({ mode, customKeywords, onModeChange, onCustomKeyw
 
   return (
     <div className="split-mode-menu" ref={containerRef}>
-      <Tooltip label="Choose how Prism reads your chat">
+      <Tooltip label="Choose between different Split Modes">
         <button
           className={`split-mode-trigger${open ? " split-mode-trigger-open" : ""}`}
           type="button"

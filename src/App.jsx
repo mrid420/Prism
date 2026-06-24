@@ -8467,19 +8467,18 @@ export default function App() {
               : user
                 ? authenticatedHeroTitle
                 : (
-                  <>
-                    <span className="hero-title-guest-line1">
-                      Turn endless AI chats into
+                  <span className="hero-title-guest-line2">
+                    Remember{" "}
+                    <span className="hero-title-guest-line2-accent">
+                      Ever<span className="hero-title-guest-line2-accent-kerning-y">y</span>
+                      <span className="hero-title-guest-line2-accent-kerning-yt">thing</span>
                     </span>
-                    <span className="hero-title-guest-line2">
-                      organised knowledge
-                    </span>
-                  </>
+                  </span>
                 )}
           </h1>
           {!activeConversationId && !activeCluster && (
             <p className="hero-subtitle">
-              What do you want to remember today?
+              {user ? "What do you want to remember today?" : "Paste it. Prism splits it."}
             </p>
           )}
         </div>
