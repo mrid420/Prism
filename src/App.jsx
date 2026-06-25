@@ -6522,6 +6522,8 @@ export default function App() {
   const [uploadedFileAttachments, setUploadedFileAttachments] = useState([])
   const [sessionSourceAttachments, setSessionSourceAttachments] = useState([])
   const [uploadBtnPop, setUploadBtnPop] = useState(false)
+  const [guestPasteTutorialStep, setGuestPasteTutorialStep] = useState(0)
+  const guestPasteBlockRef = useRef(null)
   const modalScrollYRef = useRef(0)
   const modalScrollLockRef = useRef(false)
   const aiSearchRequestRef = useRef(0)
@@ -6692,6 +6694,14 @@ export default function App() {
   const [detailLevel, setDetailLevel] = useState(50)
   const [splitMode, setSplitMode] = useState("topic")
   const [customKeywords, setCustomKeywords] = useState(readStoredCustomKeywords)
+
+  const handleGuestPasteTutorialComplete = useCallback((options = {}) => {
+    setGuestPasteTutorialStep(0)
+    if (options.resetDefaults) {
+      setSplitMode("topic")
+    }
+  }, [])
+
   const conversationCacheRef = useRef(new Map())
   const conversationLoadSeqRef = useRef(0)
   const fetchAccountInFlightRef = useRef(null)
@@ -8004,6 +8014,23 @@ export default function App() {
   const activeGuestNavHref = useGuestLandingNavSpy(isGuestLanding)
 
   useEffect(() => {
+    if (!isGuestLanding) setGuestPasteTutorialStep(0)
+  }, [isGuestLanding])
+
+  useEffect(() => {
+    if (!guestPasteTutorialStep) return undefined
+
+    const handlePointerDown = (event) => {
+      const inputBox = guestPasteBlockRef.current?.querySelector(".input-box--tutorial")
+      if (inputBox?.contains(event.target)) return
+      handleGuestPasteTutorialComplete({ resetDefaults: true })
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown)
+    return () => document.removeEventListener("pointerdown", handlePointerDown)
+  }, [guestPasteTutorialStep, handleGuestPasteTutorialComplete])
+
+  useEffect(() => {
     if (!isGuestLanding) return undefined
     const hash = window.location.hash
     if (!hash) return undefined
@@ -8483,7 +8510,10 @@ export default function App() {
           )}
         </div>
 
-        <div className={isGuestLanding ? "guest-paste-block" : "input-box-host"}>
+        <div
+          ref={isGuestLanding ? guestPasteBlockRef : undefined}
+          className={isGuestLanding ? `guest-paste-block${guestPasteTutorialStep > 0 ? " guest-paste-block--tutorial" : ""}` : "input-box-host"}
+        >
           {showPasteInputBox && (
           <PasteInputBox
             revision={pasteInputRevision}
@@ -8517,6 +8547,12 @@ export default function App() {
             uploadBtnPop={uploadBtnPop}
             onUploadBtnAnimationEnd={() => setUploadBtnPop(false)}
             onUploadButtonClick={handleUploadButtonClick}
+            {...(isGuestLanding ? {
+              guestPasteTutorialStep,
+              onGuestPasteTutorialStart: () => setGuestPasteTutorialStep(1),
+              onGuestPasteTutorialAdvance: () => setGuestPasteTutorialStep(prev => prev + 1),
+              onGuestPasteTutorialComplete: handleGuestPasteTutorialComplete,
+            } : {})}
           />
           )}
 

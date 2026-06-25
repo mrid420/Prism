@@ -9,6 +9,117 @@ import { DetailSlider, SplitModeMenu, CopyIcon, getSplitButtonLabel } from "./pa
 
 export const CHAT_UPLOAD_ACCEPT = ".txt,.rtf,.docx,.sdoc,.json,.md,.doc"
 
+const GUEST_PASTE_TUTORIAL_STEP1_ARIA_LABEL =
+  "Step 1: Paste, drop, or upload. Bring in your chats. Paste a share link from ChatGPT, Claude, Gemini or any AI platform. Or paste raw text — chat transcripts, notes, essays anything you want split. Or upload a file using the plus button below."
+
+const GUEST_PASTE_TUTORIAL_STEP2_ARIA_LABEL =
+  "Step 2: Control the detail. Drag the detail slider toward Granular for more smaller notes, or toward Broad for fewer, bigger notes. You can also tap the Broad or Granular labels to nudge it either way."
+
+const GUEST_PASTE_TUTORIAL_STEP3_ARIA_LABEL =
+  "Step 3: Choose your Split Mode, tell Prism what to look for using the split mode menu button."
+
+const GUEST_PASTE_TUTORIAL_STEP4_ARIA_LABEL =
+  "Step 4: Hit Split and split into notes."
+
+function GuestPasteTutorialInlineUploadIcon() {
+  return (
+    <span
+      className="guest-paste-tutorial-inline-upload-icon guest-paste-tutorial-control-glow"
+      aria-hidden="true"
+    >
+      +
+    </span>
+  )
+}
+
+function GuestPasteTutorialInlineSplitModeIcon() {
+  return (
+    <span
+      className="guest-paste-tutorial-inline-split-mode-icon guest-paste-tutorial-control-glow"
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+        <path d="M5 7h14M5 12h14M5 17h14" />
+      </svg>
+    </span>
+  )
+}
+
+function GuestPasteTutorialHintStep4() {
+  return (
+    <div
+      className="guest-paste-tutorial-step-panel guest-paste-tutorial-step4-panel"
+      role="note"
+      aria-label={GUEST_PASTE_TUTORIAL_STEP4_ARIA_LABEL}
+    >
+      <div className="guest-paste-tutorial-hint-content">
+        <p className="guest-paste-tutorial-hint-step">Step 4. Hit Split! And split into notes</p>
+      </div>
+    </div>
+  )
+}
+
+function GuestPasteTutorialHintStep3() {
+  return (
+    <div
+      className="guest-paste-tutorial-step-panel guest-paste-tutorial-step3-panel"
+      role="note"
+      aria-label={GUEST_PASTE_TUTORIAL_STEP3_ARIA_LABEL}
+    >
+      <div className="guest-paste-tutorial-hint-content">
+        <p className="guest-paste-tutorial-hint-step">
+          3. Choose your Split Mode, tell Prism what to look for using this button{" "}
+          <GuestPasteTutorialInlineSplitModeIcon />
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function GuestPasteTutorialHintStep2() {
+  return (
+    <div
+      className="guest-paste-tutorial-step-panel guest-paste-tutorial-step2-panel"
+      role="note"
+      aria-label={GUEST_PASTE_TUTORIAL_STEP2_ARIA_LABEL}
+    >
+      <div className="guest-paste-tutorial-hint-content">
+        <p className="guest-paste-tutorial-hint-step">2. Control the detail</p>
+        <p className="guest-paste-tutorial-hint-body">
+          Drag the detail slider toward <strong>Granular</strong> for more smaller notes, or toward{" "}
+          <strong>Broad</strong> for fewer, bigger notes.
+        </p>
+        <p className="guest-paste-tutorial-hint-body">
+          You can also tap the <strong>Broad</strong> or <strong>Granular</strong> labels to nudge it
+          either way.
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function GuestPasteTutorialHintStep1() {
+  return (
+    <div className="input-textarea-hint guest-paste-tutorial-hint" aria-hidden="true">
+      <div className="guest-paste-tutorial-hint-content">
+        <p className="guest-paste-tutorial-hint-step">1. Paste, drop, or upload</p>
+        <p className="guest-paste-tutorial-hint-lead">Bring in your chats</p>
+        <p className="guest-paste-tutorial-hint-body">
+          Paste a chat link from ChatGPT, Claude, Gemini or any AI platform.
+        </p>
+        <p className="guest-paste-tutorial-hint-body">
+          Or, paste raw text — chat transcripts, notes, essays anything you want split.
+        </p>
+        <p className="guest-paste-tutorial-hint-body guest-paste-tutorial-hint-upload-line">
+          Or, Upload a file directly using the button{" "}
+          <GuestPasteTutorialInlineUploadIcon />
+          {" "}below
+        </p>
+      </div>
+    </div>
+  )
+}
+
 function isExtractingChat(loading, loadingMessage) {
   return loading && loadingMessage !== "Importing file..."
 }
@@ -48,6 +159,10 @@ export default function PasteInputBox({
   uploadBtnPop = false,
   onUploadBtnAnimationEnd,
   onUploadButtonClick,
+  guestPasteTutorialStep = 0,
+  onGuestPasteTutorialStart,
+  onGuestPasteTutorialAdvance,
+  onGuestPasteTutorialComplete,
 }) {
   const [input, setInput] = useState(initialInput)
   const [pendingSourceAttachments, setPendingSourceAttachments] = useState([])
@@ -55,7 +170,16 @@ export default function PasteInputBox({
   const [isTextareaFocused, setIsTextareaFocused] = useState(false)
   const fileInputRef = useRef(null)
   const textareaRef = useRef(null)
+  const detailLevelRef = useRef(detailLevel)
+  const step2DetailBaselineRef = useRef(null)
+  const step2AdvancedRef = useRef(false)
+  const prevGuestPasteTutorialStepRef = useRef(guestPasteTutorialStep)
+  const guestPasteTutorialStepRef = useRef(guestPasteTutorialStep)
   const showExtractionAnimation = isExtractingChat(loading, loadingMessage)
+  const guestPasteTutorialActive = guestPasteTutorialStep > 0
+
+  detailLevelRef.current = detailLevel
+  guestPasteTutorialStepRef.current = guestPasteTutorialStep
 
   const resetTextareaHeight = useCallback(() => {
     const textarea = textareaRef.current
@@ -159,6 +283,104 @@ export default function PasteInputBox({
     hasContinuingTranscript,
   )
 
+  const guestPasteTutorialStep1Complete = Boolean(
+    pendingLinkAttachments.length > 0 ||
+    input.trim() ||
+    hasFiles,
+  )
+
+  useEffect(() => {
+    if (guestPasteTutorialStep !== 1 || !guestPasteTutorialStep1Complete) return undefined
+    onGuestPasteTutorialAdvance?.()
+  }, [guestPasteTutorialStep, guestPasteTutorialStep1Complete, onGuestPasteTutorialAdvance])
+
+  useEffect(() => {
+    if (guestPasteTutorialStep === 2 && prevGuestPasteTutorialStepRef.current !== 2) {
+      step2DetailBaselineRef.current = detailLevelRef.current
+      step2AdvancedRef.current = false
+    }
+    if (guestPasteTutorialStep !== 2) {
+      step2DetailBaselineRef.current = null
+      step2AdvancedRef.current = false
+    }
+    prevGuestPasteTutorialStepRef.current = guestPasteTutorialStep
+  }, [guestPasteTutorialStep])
+
+  useEffect(() => {
+    if (guestPasteTutorialStep !== 2) return undefined
+
+    const handlePointerUp = () => {
+      if (step2AdvancedRef.current) return
+      requestAnimationFrame(() => {
+        if (guestPasteTutorialStepRef.current !== 2) return
+        if (step2DetailBaselineRef.current === null) return
+        if (detailLevelRef.current === step2DetailBaselineRef.current) return
+        step2AdvancedRef.current = true
+        onGuestPasteTutorialAdvance?.()
+      })
+    }
+
+    window.addEventListener("pointerup", handlePointerUp)
+    return () => window.removeEventListener("pointerup", handlePointerUp)
+  }, [guestPasteTutorialStep, onGuestPasteTutorialAdvance])
+
+  const handleInfoClick = useCallback((event) => {
+    event.stopPropagation()
+    if (!onGuestPasteTutorialStart) return
+    if (guestPasteTutorialActive) {
+      onGuestPasteTutorialComplete?.({ resetDefaults: true })
+      return
+    }
+    onGuestPasteTutorialStart()
+    if (pasteBoxCollapsed) onExpand?.()
+    requestAnimationFrame(() => {
+      textareaRef.current?.scrollIntoView({ block: "center", behavior: "smooth" })
+      const prefersFinePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches
+      if (prefersFinePointer) {
+        textareaRef.current?.focus({ preventScroll: true })
+      }
+    })
+  }, [
+    guestPasteTutorialActive,
+    onGuestPasteTutorialStart,
+    onGuestPasteTutorialComplete,
+    pasteBoxCollapsed,
+    onExpand,
+  ])
+
+  const showTutorialHintStep1 = guestPasteTutorialStep === 1 && !mobileComposer
+
+  const showTutorialHintStep2 = guestPasteTutorialStep === 2 && !mobileComposer
+
+  const showTutorialHintStep3 = guestPasteTutorialStep === 3 && !mobileComposer
+
+  const showTutorialHintStep4 = guestPasteTutorialStep === 4 && !mobileComposer
+
+  const showTutorialHintBesideAttachments = (
+    showTutorialHintStep2 ||
+    showTutorialHintStep3 ||
+    showTutorialHintStep4
+  ) && hasAttachments
+  const showTutorialStep2AboveTextarea = showTutorialHintStep2 && !hasAttachments
+  const showTutorialStep3AboveTextarea = showTutorialHintStep3 && !hasAttachments
+  const showTutorialStep4AboveTextarea = showTutorialHintStep4 && !hasAttachments
+
+  const textareaPlaceholder = guestPasteTutorialActive
+    ? ""
+    : (mobileComposer ? "" : (showCompactAddMoreField ? inputPlaceholder : ""))
+
+  const showTextareaHint = !mobileComposer &&
+    !guestPasteTutorialActive &&
+    !input.trim() &&
+    !showCompactAddMoreField &&
+    !isTextareaFocused
+
+  const textareaAriaLabel = mobileComposer
+    ? "Paste or upload chat"
+    : guestPasteTutorialStep === 1
+      ? GUEST_PASTE_TUTORIAL_STEP1_ARIA_LABEL
+      : (!showCompactAddMoreField ? inputPlaceholder : undefined)
+
   const handlePasteBoxInputChange = useCallback((event) => {
     const value = event.target.value
     if (isOnlyUrlInput(value)) {
@@ -188,8 +410,18 @@ export default function PasteInputBox({
   }, [input, transcript])
 
   const handleRefractClick = useCallback(() => {
+    if (guestPasteTutorialStep === 4) {
+      onGuestPasteTutorialComplete?.()
+    }
     onRefract?.({ input, pendingSourceAttachments })
-  }, [input, onRefract, pendingSourceAttachments])
+  }, [guestPasteTutorialStep, onGuestPasteTutorialComplete, input, onRefract, pendingSourceAttachments])
+
+  const handleSplitModeChange = useCallback((modeId) => {
+    onSplitModeChange?.(modeId)
+    if (guestPasteTutorialStep === 3) {
+      onGuestPasteTutorialAdvance?.()
+    }
+  }, [guestPasteTutorialStep, onSplitModeChange, onGuestPasteTutorialAdvance])
 
   const handleUploadClick = useCallback(() => {
     if (loading) return
@@ -207,7 +439,12 @@ export default function PasteInputBox({
         type="button"
         aria-label="Import a saved conversation"
       >
-        <span aria-hidden="true">+</span>
+        <span
+          className={guestPasteTutorialStep === 1 ? "guest-paste-tutorial-upload-icon" : undefined}
+          aria-hidden="true"
+        >
+          +
+        </span>
       </button>
     </Tooltip>
   )
@@ -215,7 +452,7 @@ export default function PasteInputBox({
   const isCollapsed = mobileComposer ? false : pasteBoxCollapsed
 
   return (
-    <div className={`input-box input-box-has-paste${mobileComposer ? " input-box-mobile-composer" : ""}${!showExtractionAnimation && hasAttachments ? " input-box-has-attachments" : ""}${isCollapsed ? " input-box-collapsed" : ""}${showExtractionAnimation ? " input-box-extracting" : ""}`}>
+    <div className={`input-box input-box-has-paste${guestPasteTutorialActive ? " input-box--tutorial" : ""}${mobileComposer ? " input-box-mobile-composer" : ""}${!showExtractionAnimation && hasAttachments ? " input-box-has-attachments" : ""}${isCollapsed ? " input-box-collapsed" : ""}${showExtractionAnimation ? " input-box-extracting" : ""}`}>
       {showExtractionAnimation ? (
         <div className="input-box-extracting-body" aria-hidden="true">
           <P1SequenceLoader className="input-textarea-extraction-lottie" />
@@ -231,10 +468,11 @@ export default function PasteInputBox({
           <span className="input-label">{inputHeaderLabel}</span>
         ) : !isCollapsed ? (
           <button
-            className="input-info-button"
+            className={`input-info-button${guestPasteTutorialActive ? " input-info-button-active" : ""}`}
             type="button"
-            aria-label="Info"
-            title="Info"
+            aria-label={guestPasteTutorialActive ? "Exit paste tutorial" : "Start paste tutorial"}
+            title={guestPasteTutorialActive ? "Exit paste tutorial" : "Start paste tutorial"}
+            onClick={handleInfoClick}
           >
             <img className="input-label-icon" src={infoIcon} alt="" />
           </button>
@@ -277,28 +515,51 @@ export default function PasteInputBox({
             accept={CHAT_UPLOAD_ACCEPT}
             onChange={onFileUpload}
           />
-          <div className={`input-paste-body${hasAttachments ? " input-paste-body-has-attachments" : ""}${mobileComposer ? " input-paste-body-mobile-composer" : ""}`}>
-            {!mobileComposer && (
-            <ChatLinkAttachments
-              uploadedFileAttachments={uploadedFileAttachments}
-              onRemoveUploadedFile={onRemoveUploadedFile}
-              activeSourceAttachments={enrichedActiveAttachments}
-              visiblePendingLinkAttachments={visiblePendingLinkAttachments}
-              onOpenLink={onOpenLink}
-              onViewActiveAttachment={onViewActiveAttachment}
-              onRemovePendingLink={removePendingSourceAttachment}
-              formatTimestamp={formatTimestamp}
-            />
+          <div className={`input-paste-body${hasAttachments ? " input-paste-body-has-attachments" : ""}${showTutorialHintBesideAttachments ? " input-paste-body-has-tutorial-step-hint" : ""}${mobileComposer ? " input-paste-body-mobile-composer" : ""}`}>
+            {!mobileComposer && (hasAttachments || showTutorialHintBesideAttachments) && (
+            <div className={`input-paste-attachments-shell${showTutorialHintBesideAttachments ? " input-paste-attachments-shell--tutorial-hint" : ""}`}>
+              {hasAttachments && (
+              <ChatLinkAttachments
+                uploadedFileAttachments={uploadedFileAttachments}
+                onRemoveUploadedFile={onRemoveUploadedFile}
+                activeSourceAttachments={enrichedActiveAttachments}
+                visiblePendingLinkAttachments={visiblePendingLinkAttachments}
+                onOpenLink={onOpenLink}
+                onViewActiveAttachment={onViewActiveAttachment}
+                onRemovePendingLink={removePendingSourceAttachment}
+                formatTimestamp={formatTimestamp}
+              />
+              )}
+              {showTutorialHintStep2 && showTutorialHintBesideAttachments && <GuestPasteTutorialHintStep2 />}
+              {showTutorialHintStep3 && showTutorialHintBesideAttachments && <GuestPasteTutorialHintStep3 />}
+              {showTutorialHintStep4 && showTutorialHintBesideAttachments && <GuestPasteTutorialHintStep4 />}
+            </div>
             )}
 
-            <div className={`input-textarea-wrap${showPasteCopyButton && !mobileComposer ? " input-textarea-wrap-has-copy" : ""}${mobileComposer ? " input-textarea-wrap-mobile-composer" : ""}`}>
+            <div className={`input-textarea-wrap${showPasteCopyButton && !mobileComposer ? " input-textarea-wrap-has-copy" : ""}${mobileComposer ? " input-textarea-wrap-mobile-composer" : ""}${guestPasteTutorialStep === 1 ? " guest-paste-tutorial-textarea-glow" : ""}`}>
+              {showTutorialStep2AboveTextarea && (
+                <div className="input-paste-step-hint-above-textarea">
+                  <GuestPasteTutorialHintStep2 />
+                </div>
+              )}
+              {showTutorialStep3AboveTextarea && (
+                <div className="input-paste-step-hint-above-textarea">
+                  <GuestPasteTutorialHintStep3 />
+                </div>
+              )}
+              {showTutorialStep4AboveTextarea && (
+                <div className="input-paste-step-hint-above-textarea">
+                  <GuestPasteTutorialHintStep4 />
+                </div>
+              )}
               <div className={`input-textarea-field${mobileComposer ? " input-textarea-field-mobile-composer" : ""}`}>
                 {mobileComposer && uploadButton}
-                {!mobileComposer && !input.trim() && !showCompactAddMoreField && !isTextareaFocused && (
+                {!mobileComposer && showTextareaHint && (
                   <div className="input-textarea-hint" aria-hidden="true">
                     <span className="input-textarea-hint-text">{inputPlaceholder}</span>
                   </div>
                 )}
+                {showTutorialHintStep1 && <GuestPasteTutorialHintStep1 />}
                 <textarea
                   ref={textareaRef}
                   className="input-textarea"
@@ -306,8 +567,8 @@ export default function PasteInputBox({
                   onChange={handlePasteBoxInputChange}
                   onFocus={() => setIsTextareaFocused(true)}
                   onBlur={() => setIsTextareaFocused(false)}
-                  placeholder={mobileComposer ? "" : (showCompactAddMoreField ? inputPlaceholder : "")}
-                  aria-label={mobileComposer ? "Paste or upload chat" : (!showCompactAddMoreField ? inputPlaceholder : undefined)}
+                  placeholder={textareaPlaceholder}
+                  aria-label={textareaAriaLabel}
                 />
                 {showPasteCopyButton && !mobileComposer && (
                   <button
@@ -337,9 +598,10 @@ export default function PasteInputBox({
                 value={detailLevel}
                 onChange={onDetailLevelChange}
                 disabled={loading}
+                tutorialGlow={guestPasteTutorialStep === 2}
               />
               <button
-                className={`btn-refract${!canRefract && !loading ? " btn-refract-idle" : ""}${loading ? " btn-refract-loading" : ""}`}
+                className={`btn-refract${!canRefract && !loading ? " btn-refract-idle" : ""}${loading ? " btn-refract-loading" : ""}${guestPasteTutorialStep === 4 ? " guest-paste-tutorial-split-glow" : ""}`}
                 onClick={handleRefractClick}
                 disabled={loading}
                 type="button"
@@ -353,9 +615,11 @@ export default function PasteInputBox({
               <SplitModeMenu
                 mode={splitMode}
                 customKeywords={customKeywords}
-                onModeChange={onSplitModeChange}
+                onModeChange={handleSplitModeChange}
                 onCustomKeywordsChange={onCustomKeywordsChange}
                 disabled={loading}
+                tutorialGlow={guestPasteTutorialStep === 3}
+                tutorialAwaitingSelection={guestPasteTutorialStep === 3}
               />
             </div>
           </div>

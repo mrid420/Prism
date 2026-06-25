@@ -96,7 +96,7 @@ function DetailSliderCompact({ value, onChange, disabled = false, readOnly = fal
   )
 }
 
-export function DetailSlider({ value, onChange, disabled = false, readOnly = false, compact = false }) {
+export function DetailSlider({ value, onChange, disabled = false, readOnly = false, compact = false, tutorialGlow = false }) {
   if (compact) {
     return (
       <DetailSliderCompact
@@ -114,11 +114,12 @@ export function DetailSlider({ value, onChange, disabled = false, readOnly = fal
       onChange={onChange}
       disabled={disabled}
       readOnly={readOnly}
+      tutorialGlow={tutorialGlow}
     />
   )
 }
 
-function DetailSliderFull({ value, onChange, disabled = false, readOnly = false }) {
+function DetailSliderFull({ value, onChange, disabled = false, readOnly = false, tutorialGlow = false }) {
   const segmentsRef = useRef(null)
   const trackWrapRef = useRef(null)
 
@@ -175,7 +176,7 @@ function DetailSliderFull({ value, onChange, disabled = false, readOnly = false 
   const granularTooltip = readOnly ? null : DETAIL_SLIDER_GRANULAR_TOOLTIP
 
   return (
-    <div className={`detail-slider${readOnly ? " detail-slider-readonly" : ""}`}>
+    <div className={`detail-slider${readOnly ? " detail-slider-readonly" : ""}${tutorialGlow ? " guest-paste-tutorial-detail-glow" : ""}`}>
       <Tooltip label={broadTooltip} className="ui-tooltip-label">
         <button
           type="button"
@@ -253,7 +254,15 @@ function HamburgerIcon() {
   )
 }
 
-export function SplitModeMenu({ mode, customKeywords, onModeChange, onCustomKeywordsChange, disabled }) {
+export function SplitModeMenu({
+  mode,
+  customKeywords,
+  onModeChange,
+  onCustomKeywordsChange,
+  disabled,
+  tutorialGlow = false,
+  tutorialAwaitingSelection = false,
+}) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)
 
@@ -268,13 +277,13 @@ export function SplitModeMenu({ mode, customKeywords, onModeChange, onCustomKeyw
     return () => document.removeEventListener("mousedown", handleClick)
   }, [open])
 
-  const activeMode = SPLIT_MODES.find(item => item.id === mode) || SPLIT_MODES[0]
+  const showSelection = !tutorialAwaitingSelection
 
   return (
     <div className="split-mode-menu" ref={containerRef}>
       <Tooltip label="Choose between different Split Modes">
         <button
-          className={`split-mode-trigger${open ? " split-mode-trigger-open" : ""}`}
+          className={`split-mode-trigger${open ? " split-mode-trigger-open" : ""}${tutorialGlow ? " guest-paste-tutorial-split-mode-glow" : ""}`}
           type="button"
           onClick={() => setOpen(prev => !prev)}
           disabled={disabled}
@@ -290,13 +299,15 @@ export function SplitModeMenu({ mode, customKeywords, onModeChange, onCustomKeyw
         <div className="split-mode-dropdown" role="listbox" aria-label="Split mode">
           <p className="split-mode-dropdown-label">Split mode</p>
           <div className="split-mode-options">
-            {SPLIT_MODES.map(option => (
+            {SPLIT_MODES.map(option => {
+              const isActive = showSelection && mode === option.id
+              return (
               <button
                 key={option.id}
-                className={`split-mode-option${mode === option.id ? " split-mode-option-active" : ""}`}
+                className={`split-mode-option${isActive ? " split-mode-option-active" : ""}`}
                 type="button"
                 role="option"
-                aria-selected={mode === option.id}
+                aria-selected={isActive}
                 onClick={() => {
                   onModeChange(option.id)
                   if (option.id !== "custom") setOpen(false)
@@ -304,16 +315,17 @@ export function SplitModeMenu({ mode, customKeywords, onModeChange, onCustomKeyw
               >
                 <span className="split-mode-option-label-row">
                   <span className="split-mode-option-label">{option.label}</span>
-                  {option.default && (
+                  {option.default && !tutorialAwaitingSelection && (
                     <span className="split-mode-option-default">default</span>
                   )}
                 </span>
                 <span className="split-mode-option-desc">{option.description}</span>
               </button>
-            ))}
+              )
+            })}
           </div>
 
-          {mode === "custom" && (
+          {showSelection && mode === "custom" && (
             <div className="split-mode-keywords">
               <input
                 className="split-mode-keywords-input"
