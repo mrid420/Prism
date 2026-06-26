@@ -12,6 +12,8 @@ export default function SlideModalShell({
   onClose,
   overlayClassName = "",
   panelClassName = "",
+  dialogLabelledBy,
+  dialogDescribedBy,
   children,
 }) {
   const [mounted, setMounted] = useState(open)
@@ -19,8 +21,12 @@ export default function SlideModalShell({
   const onCloseRef = useRef(onClose)
   const prevOpenRef = useRef(open)
   const finishedExitRef = useRef(false)
+  const panelRef = useRef(null)
+  const previousFocusRef = useRef(null)
 
-  onCloseRef.current = onClose
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
 
   const finishExit = useCallback(() => {
     if (finishedExitRef.current) return
@@ -74,6 +80,30 @@ export default function SlideModalShell({
     return () => document.removeEventListener("keydown", handleKey)
   }, [mounted, exiting, beginClose])
 
+  useEffect(() => {
+    if (!mounted) return
+
+    previousFocusRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+
+    const frame = window.requestAnimationFrame(() => {
+      if (!panelRef.current) return
+      if (panelRef.current.contains(document.activeElement)) return
+      panelRef.current.focus({ preventScroll: true })
+    })
+
+    return () => {
+      window.cancelAnimationFrame(frame)
+
+      const previousFocus = previousFocusRef.current
+      previousFocusRef.current = null
+      if (previousFocus && document.contains(previousFocus)) {
+        previousFocus.focus({ preventScroll: true })
+      }
+    }
+  }, [mounted])
+
   function handlePanelAnimationEnd(event) {
     if (event.target !== event.currentTarget) return
     if (!exiting) return
@@ -105,7 +135,13 @@ export default function SlideModalShell({
       }}
     >
       <div
+        ref={panelRef}
         className={panelClass}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={dialogLabelledBy}
+        aria-describedby={dialogDescribedBy}
+        tabIndex={-1}
         onAnimationEnd={handlePanelAnimationEnd}
       >
         {typeof children === "function" ? children({ requestClose: beginClose }) : children}

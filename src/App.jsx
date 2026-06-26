@@ -689,25 +689,88 @@ function parseTranscriptToMessages(transcript) {
 }
 
 function ConversationModal({ open, segments = [], onClose }) {
-  const visibleSegments = segments.filter(segment => segment?.transcript?.trim())
+  const titleId = useId()
+  const descriptionId = useId()
+  const [copyStatus, setCopyStatus] = useState("idle")
+  const copyResetTimerRef = useRef(null)
+  const visibleSegments = useMemo(() => (
+    segments
+      .filter(segment => segment?.transcript?.trim())
+      .map(segment => ({
+        ...segment,
+        displayMessages: parseTranscriptToMessages(segment.transcript),
+      }))
+  ), [segments])
+  const transcriptText = useMemo(() => (
+    visibleSegments.map(segment => segment.transcript.trim()).join("\n\n---\n\n")
+  ), [visibleSegments])
+  const messageCount = visibleSegments.reduce((total, segment) => total + segment.displayMessages.length, 0)
+  const segmentLabel = `${visibleSegments.length} segment${visibleSegments.length === 1 ? "" : "s"}`
+  const messageLabel = messageCount > 0
+    ? `${messageCount} message${messageCount === 1 ? "" : "s"}`
+    : "Raw transcript"
+
+  useEffect(() => {
+    return () => {
+      if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current)
+    }
+  }, [])
+
+  const handleCopyTranscript = useCallback(async () => {
+    if (!transcriptText) return
+
+    try {
+      await navigator.clipboard.writeText(transcriptText)
+      setCopyStatus("copied")
+      if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current)
+      copyResetTimerRef.current = window.setTimeout(() => setCopyStatus("idle"), 1600)
+    } catch {
+      setCopyStatus("failed")
+    }
+  }, [transcriptText])
 
   return (
     <SlideModalShell
       open={open && visibleSegments.length > 0}
       onClose={onClose}
       overlayClassName="modal-overlay-front"
+      panelClassName="conversation-modal"
+      dialogLabelledBy={titleId}
+      dialogDescribedBy={descriptionId}
     >
       {({ requestClose }) => (
         <>
-          <div className="modal-header">
-            <span className="modal-title">Original Conversation</span>
-            <button className="modal-close" onClick={requestClose}>×</button>
+          <div className="modal-header conversation-modal-header">
+            <div className="conversation-modal-heading">
+              <span id={titleId} className="modal-title conversation-modal-title">Source Conversation</span>
+              <span id={descriptionId} className="conversation-modal-subtitle">
+                Review the chat Prism split into notes.
+              </span>
+            </div>
+            <div className="conversation-modal-actions">
+              <span className="conversation-modal-meta">{messageLabel} · {segmentLabel}</span>
+              <button
+                type="button"
+                className={`conversation-copy-button ${copyStatus === "copied" ? "conversation-copy-button-copied" : ""}`}
+                onClick={handleCopyTranscript}
+                disabled={!transcriptText}
+                aria-label="Copy source conversation transcript"
+              >
+                {copyStatus === "copied" ? "Copied" : copyStatus === "failed" ? "Copy failed" : "Copy"}
+              </button>
+              <button
+                type="button"
+                className="modal-close"
+                onClick={requestClose}
+                aria-label="Close source conversation"
+              >
+                ×
+              </button>
+            </div>
           </div>
 
-          <div className="modal-body">
+          <div className="modal-body conversation-modal-body">
             {visibleSegments.map((segment, segmentIndex) => {
-              const displayMessages = parseTranscriptToMessages(segment.transcript)
-
               return (
                 <Fragment key={segmentIndex}>
                   {segmentIndex > 0 && <div className="conversation-segment-divider" />}
@@ -716,7 +779,7 @@ function ConversationModal({ open, segments = [], onClose }) {
                       <span className="conversation-time-stamp">{formatHistoryTimestamp(segment.timestamp)}</span>
                     </div>
                   )}
-                  {displayMessages.length > 0 ? displayMessages.map((msg, i) => (
+                  {segment.displayMessages.length > 0 ? segment.displayMessages.map((msg, i) => (
                     <div key={i} className={msg.role === "human" ? "msg-row-human" : "msg-row-ai"}>
                       <div className={`msg-bubble ${msg.role === "human" ? "msg-bubble-human" : "msg-bubble-ai"}`}>
                         <span className={`msg-role ${msg.role === "human" ? "msg-role-human" : "msg-role-ai"}`}>
@@ -838,22 +901,35 @@ function SearchModalFlow({
   onViewConversation,
   onExportDestination,
 }) {
+  const titleId = useId()
+  const descriptionId = useId()
   const rowCapacity = useNoteFeedRowCapacity()
   const searchPlaceholder = signedIn
     ? "Search across everything you have saved in Prism."
     : "Ask about the notes in your current chat."
+  const searchCountLabel = `${searchSessions.length} previous search${searchSessions.length === 1 ? "" : "es"}`
 
   return (
     <SlideModalShell
       open={open}
       onClose={onClose}
       panelClassName="modal-search"
+      dialogLabelledBy={titleId}
+      dialogDescribedBy={descriptionId}
     >
       {({ requestClose }) => (
         <>
-          <div className="modal-header">
-            <span className="modal-title">Search notes</span>
-            <button className="modal-close" onClick={requestClose} aria-label="Close search">×</button>
+          <div className="modal-header notes-search-modal-header">
+            <div className="notes-search-modal-heading">
+              <span id={titleId} className="modal-title notes-search-modal-title">Search Notes</span>
+              <span id={descriptionId} className="notes-search-modal-subtitle">
+                Ask across saved notes and revisit recent searches.
+              </span>
+            </div>
+            <div className="notes-search-modal-actions">
+              <span className="notes-search-modal-meta">{searchCountLabel}</span>
+              <button className="modal-close" onClick={requestClose} aria-label="Close search">×</button>
+            </div>
           </div>
           <div className="modal-body notes-search-modal-body">
             <form className="notes-search-form" onSubmit={onSubmit}>
@@ -864,6 +940,7 @@ function SearchModalFlow({
                 placeholder={searchPlaceholder}
                 disabled={loading}
                 autoFocus
+                aria-label="Ask your notes"
               />
               <button className="btn-accent notes-search-button" type="submit" disabled={loading || !query.trim()}>
                 {loading && <span className="spinner" />}
@@ -6723,6 +6800,18 @@ export default function App() {
     }
   }, [])
 
+  useEffect(() => {
+    if (guestPasteTutorialStep === 3) {
+      setSplitMode(null)
+    }
+  }, [guestPasteTutorialStep])
+
+  useEffect(() => {
+    if (guestPasteTutorialStep === 0 && splitMode == null) {
+      setSplitMode("topic")
+    }
+  }, [guestPasteTutorialStep, splitMode])
+
   const conversationCacheRef = useRef(new Map())
   const conversationLoadSeqRef = useRef(0)
   const fetchAccountInFlightRef = useRef(null)
@@ -7377,11 +7466,12 @@ export default function App() {
       setTranscript(text)
       setLoadingMessage("Extracting topics...")
       const result = await refract(textToRefract, detailLevel, {
-        mode: splitMode,
+        mode: splitMode || "topic",
         customKeywords,
       })
       const appendedAt = batchTimestamp || new Date().toISOString()
-      const displayResult = result.map(note => ({ ...note, createdAt: appendedAt, detailLevel, splitMode }))
+      const resolvedSplitMode = splitMode || "topic"
+      const displayResult = result.map(note => ({ ...note, createdAt: appendedAt, detailLevel, splitMode: resolvedSplitMode }))
       completedDisplayResult = displayResult
       awaitingRevealNoteKeysRef.current = new Set(displayResult.map(getNoteAnimationKey))
       setEnterAnimationTick(tick => tick + 1)
@@ -8100,11 +8190,12 @@ export default function App() {
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
   const isGuestLanding = !user && !activeConversationId
   const showPasteInputBox = historyActiveTab !== "clusters"
+  const pasteTutorialAvailable = showPasteInputBox && (isGuestLanding || Boolean(user))
   const activeGuestNavHref = useGuestLandingNavSpy(isGuestLanding)
 
   useEffect(() => {
-    if (!isGuestLanding) setGuestPasteTutorialStep(0)
-  }, [isGuestLanding])
+    if (!pasteTutorialAvailable) setGuestPasteTutorialStep(0)
+  }, [pasteTutorialAvailable])
 
   useEffect(() => {
     if (!guestPasteTutorialStep) return undefined
@@ -8157,27 +8248,6 @@ export default function App() {
       className="notes-panel"
     >
       <div className="notes-header">
-        {!user && (
-        <div className="notes-header-toolbar">
-          <button
-            type="button"
-            className="notes-header-view-chat-button"
-            onClick={openFullConversationModal}
-            disabled={!canViewNotesPanelConversation}
-            aria-label="View chat"
-            title="View chat"
-          >
-            <img className="notes-header-view-chat-icon" src={eyeIcon} alt="" aria-hidden="true" />
-          </button>
-          <ShareMenu
-            variant="notes-header"
-            conversation={notesPanelConversation}
-            onShare={handleNotesPanelShare}
-            onOpenNotionExport={handleNotesPanelNotionExport}
-            shareStatus={canvasShareStatus}
-          />
-        </div>
-        )}
         {saveMsg && (
           <div className="notes-header-left">
             <span className={`notes-save-msg${/^(Saved|Updated)/.test(saveMsg) ? " notes-save-msg-success" : ""}`}>
@@ -8217,6 +8287,27 @@ export default function App() {
             {conversationSearchLoading ? "Searching..." : "Ask"}
           </button>
         </form>
+        {!user && (
+          <div className="notes-header-secondary-actions">
+            <button
+              type="button"
+              className="notes-header-view-chat-button"
+              onClick={openFullConversationModal}
+              disabled={!canViewNotesPanelConversation}
+              aria-label="View chat"
+              title="View chat"
+            >
+              <img className="notes-header-view-chat-icon" src={eyeIcon} alt="" aria-hidden="true" />
+            </button>
+            <ShareMenu
+              variant="notes-header"
+              conversation={notesPanelConversation}
+              onShare={handleNotesPanelShare}
+              onOpenNotionExport={handleNotesPanelNotionExport}
+              shareStatus={canvasShareStatus}
+            />
+          </div>
+        )}
         </div>
       </div>
 
@@ -8629,8 +8720,10 @@ export default function App() {
         </div>
 
         <div
-          ref={isGuestLanding ? guestPasteBlockRef : undefined}
-          className={isGuestLanding ? `guest-paste-block${guestPasteTutorialStep > 0 ? " guest-paste-block--tutorial" : ""}` : "input-box-host"}
+          ref={pasteTutorialAvailable ? guestPasteBlockRef : undefined}
+          className={isGuestLanding
+            ? `guest-paste-block${guestPasteTutorialStep > 0 ? " guest-paste-block--tutorial" : ""}`
+            : `input-box-host${guestPasteTutorialStep > 0 ? " guest-paste-block--tutorial" : ""}`}
         >
           {showPasteInputBox && (
           <PasteInputBox
@@ -8665,7 +8758,7 @@ export default function App() {
             uploadBtnPop={uploadBtnPop}
             onUploadBtnAnimationEnd={() => setUploadBtnPop(false)}
             onUploadButtonClick={handleUploadButtonClick}
-            {...(isGuestLanding ? {
+            {...(pasteTutorialAvailable ? {
               guestPasteTutorialStep,
               onGuestPasteTutorialStart: () => setGuestPasteTutorialStep(1),
               onGuestPasteTutorialAdvance: () => setGuestPasteTutorialStep(prev => prev + 1),

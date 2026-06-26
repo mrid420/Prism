@@ -315,7 +315,7 @@ export function SplitModeMenu({
               >
                 <span className="split-mode-option-label-row">
                   <span className="split-mode-option-label">{option.label}</span>
-                  {option.default && !tutorialAwaitingSelection && (
+                  {option.default && isActive && (
                     <span className="split-mode-option-default">default</span>
                   )}
                 </span>
