@@ -10,7 +10,7 @@ import { DetailSlider, SplitModeMenu, CopyIcon, getSplitButtonLabel } from "./pa
 export const CHAT_UPLOAD_ACCEPT = ".txt,.rtf,.docx,.sdoc,.json,.md,.doc"
 
 const GUEST_PASTE_TUTORIAL_STEP1_ARIA_LABEL =
-  "Step 1: Paste, drop, or upload. Bring in your chats. Paste a share link from ChatGPT, Claude, Gemini or any AI platform. Or paste raw text — chat transcripts, notes, essays anything you want split. Or upload a file using the plus button below."
+  "Step 1: Paste, drop, or upload. Paste a share link from ChatGPT, Claude, Gemini or any AI platform. Or paste raw text — chat transcripts, notes, essays anything you want split. Or upload a file using the plus button below."
 
 const GUEST_PASTE_TUTORIAL_STEP2_ARIA_LABEL =
   "Step 2: Control the detail. Drag the detail slider toward Granular for more smaller notes, or toward Broad for fewer, bigger notes. You can also tap the Broad or Granular labels to nudge it either way."
@@ -103,7 +103,6 @@ function GuestPasteTutorialHintStep1() {
     <div className="input-textarea-hint guest-paste-tutorial-hint" aria-hidden="true">
       <div className="guest-paste-tutorial-hint-content">
         <p className="guest-paste-tutorial-hint-step">1. Paste, drop, or upload</p>
-        <p className="guest-paste-tutorial-hint-lead">Bring in your chats</p>
         <p className="guest-paste-tutorial-hint-body">
           Paste a chat link from ChatGPT, Claude, Gemini or any AI platform.
         </p>
@@ -268,7 +267,7 @@ export default function PasteInputBox({
 
   const inputPlaceholder = activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasFiles
     ? "Add more text or paste another chat link..."
-    : "Paste links, drop transcripts or upload your AI chats"
+    : "Paste chat links, drop transcripts or upload your AI chats"
 
   const showCompactAddMoreField = Boolean(
     activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasFiles || hasActiveTextAttachments,

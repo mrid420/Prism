@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio'
 import { readJsonBody } from '../api/lib/localApi.js'
+import { isGeminiShareUrl } from './geminiUrl.js'
 
 function normalizeText(text) {
   return String(text || '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
@@ -329,7 +330,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'No URL provided' })
   }
 
-  if (!url.includes('gemini.google.com') && !url.includes('g.co/gemini')) {
+  if (!isGeminiShareUrl(url)) {
     return res.status(400).json({ error: 'Only Gemini share links are supported on this endpoint.' })
   }
 

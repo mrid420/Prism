@@ -6,35 +6,23 @@ export default function GuestPrivacy() {
     <section id="privacy" className="guest-privacy" aria-label="Privacy">
       <div className="guest-what-is-prism-text">
         <p>
-          <span className="guest-what-is-prism-lead">
-            Prism stores your chats and notes securely through Supabase and keeps them private by default.
-          </span>{" "}
+          <span className="guest-what-is-prism-lead">Your data stays yours. Period.</span>
+        </p>
+        <p>
           <span className="guest-what-is-prism-body">
-            Only you can access your data unless you intentionally share it.
+          <span className="guest-privacy-emphasis">Your conversations stay private.</span> All data is encrypted before it leaves your device.
+          <br /><span className="guest-privacy-emphasis">Prism never sells or shares your information.</span> AI only uses the context needed 
+          <br />to respond to your requests and <span className="guest-privacy-emphasis">not to train external models.</span>
           </span>
         </p>
         <p>
-          <span className="guest-what-is-prism-lead">
-            Prism does not sell user data, does not share stored chats or notes with third-party AI companies
-            for training,
-          </span>{" "}
-          <span className="guest-what-is-prism-body">
-            and is designed with a privacy-first approach to ensure your information remains secure and under
-            your control.
-          </span>
-        </p>
-        <p>
-          <span className="guest-what-is-prism-lead">
-            Read the privacy policy{" "}
-            <a
-              href={PRIVACY_POLICY_HREF}
-              className="guest-privacy-policy-link"
-              onClick={(event) => event.preventDefault()}
-            >
-              here
-            </a>
-            .
-          </span>
+          <a
+            href={PRIVACY_POLICY_HREF}
+            className="guest-privacy-policy-link guest-what-is-prism-lead"
+            onClick={(event) => event.preventDefault()}
+          >
+            Read the full privacy policy
+          </a>
         </p>
       </div>
     </section>

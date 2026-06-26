@@ -2,6 +2,7 @@ import * as cheerio from 'cheerio'
 import https from 'node:https'
 import process from 'node:process'
 import { readJsonBody } from '../api/lib/localApi.js'
+import { isGeminiShareUrl } from './geminiUrl.js'
 
 function normalizeText(text) {
   return String(text || '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
@@ -2127,7 +2128,7 @@ export default async function handler(req, res) {
   // Detect platform
   const isClaude = url.includes('claude.ai')
   const isChatGPT = url.includes('chatgpt.com') || url.includes('chat.openai.com')
-  const isGemini = url.includes('gemini.google.com') || url.includes('g.co/gemini')
+  const isGemini = isGeminiShareUrl(url)
   const isMeta = url.includes('meta.ai') || url.includes('artifacts.meta.ai')
   const isPerplexity = url.includes('perplexity.ai') || url.includes('pplx.ai')
   const isGrok = url.includes('grok.com') || url.includes('x.ai/grok') || url.includes('x.com/i/grok')

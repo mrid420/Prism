@@ -2042,69 +2042,52 @@ function AuthModal({ onClose }) {
 
   return (
     <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="modal" ref={ref} style={{ maxWidth: 400 }}>
-        <div className="modal-header">
-          <span className="modal-title">{mode === "signup" ? "Create your Prism account" : "Sign in to Prism"}</span>
-          <button className="modal-close" onClick={onClose}>×</button>
-        </div>
-        <div className="modal-body">
-            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <p style={{ color: "rgba(255,255,255,0.45)", margin: 0, lineHeight: 1.6 }}>
-                {mode === "signup"
-                  ? "Choose a username and password. Your chats and cards will save to this account automatically."
-                  : "Use your email and password to reopen your saved chats."}
-              </p>
-              {mode === "signup" && (
-                <input
-                  className="search-input"
-                  type="text"
-                  required
-                  minLength={3}
-                  placeholder="Username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  style={{ width: "100%", boxSizing: "border-box" }}
-                />
-              )}
+      <div className="modal modal-auth" ref={ref}>
+        <div className="auth-modal-panel">
+          <div className="auth-modal-head">
+            <button className="modal-close" type="button" onClick={onClose} aria-label="Close">×</button>
+          </div>
+          <form className="auth-modal-form" onSubmit={handleSubmit}>
+            <p className="split-mode-option-desc">
+              {mode === "signup"
+                ? "Choose a username and password. Your chats and cards will save to this account automatically."
+                : "Use your email and password to reopen your saved chats."}
+            </p>
+            {mode === "signup" && (
               <input
-                className="search-input"
-                type="email"
+                className="split-mode-keywords-input"
+                type="text"
                 required
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                style={{ width: "100%", boxSizing: "border-box" }}
+                minLength={3}
+                placeholder="Username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
               />
-              <input
-                className="search-input"
-                type="password"
-                required
-                minLength={6}
-                placeholder="Password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                style={{ width: "100%", boxSizing: "border-box" }}
-              />
-              {err && <p style={{ color: "#c07070", margin: 0, fontSize: 13 }}>{err}</p>}
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                <button
-                  className="btn-ghost"
-                  type="button"
-                  onClick={() => {
-                    setMode(mode === "signup" ? "signin" : "signup")
-                    setErr("")
-                  }}
-                >
-                  {mode === "signup" ? "I already have an account" : "Create account"}
-                </button>
-                <button className="btn-accent" type="submit" disabled={loading}>
-                  {loading ? "Working…" : mode === "signup" ? "Create account" : "Sign in"}
-                </button>
-              </div>
-            </form>
-        </div>
-        <div className="modal-footer">
-          <button className="btn-ghost" onClick={onClose}>Close</button>
+            )}
+            <input
+              className="split-mode-keywords-input"
+              type="email"
+              required
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <input
+              className="split-mode-keywords-input"
+              type="password"
+              required
+              minLength={6}
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            {err && <p className="auth-modal-error">{err}</p>}
+            <div className="auth-modal-actions">
+              <button className="btn-accent" type="submit" disabled={loading}>
+                {loading ? "Working…" : mode === "signup" ? "Create account" : "Continue"}
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     </div>
@@ -4191,9 +4174,11 @@ function HistorySortMenu({ options, value, onChange, ariaLabel = "Sort options",
 function ShareMenu({ conversation, onShare, onOpenNotionExport, shareStatus, variant = "history" }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)
-  const isActive = shareStatus?.id === conversation.id
+  const conversationKey = conversation?.id ?? "guest-session"
+  const isActive = shareStatus?.id === conversationKey
   const isCanvas = variant === "canvas"
   const isNav = variant === "nav"
+  const isNotesHeader = variant === "notes-header"
 
   useEffect(() => {
     if (!open) return
@@ -4215,12 +4200,48 @@ function ShareMenu({ conversation, onShare, onOpenNotionExport, shareStatus, var
     await onShare(conversation, destination)
   }
 
-  const menuClass = isNav ? "nav-share-menu" : isCanvas ? "canvas-share-menu" : "history-share-menu"
-  const buttonClass = isNav ? "nav-export-button" : isCanvas ? "canvas-share-button" : "history-share-button"
-  const buttonOpenClass = isNav ? "nav-export-button-open" : isCanvas ? "canvas-share-button-open" : "history-share-button-open"
-  const dropdownClass = isNav ? "nav-share-dropdown" : isCanvas ? "canvas-share-dropdown" : "history-share-dropdown"
-  const optionClass = isNav ? "nav-share-option" : isCanvas ? "canvas-share-option" : "history-share-option"
-  const statusClass = isNav ? "nav-share-status" : isCanvas ? "canvas-share-status" : "history-share-status"
+  const menuClass = isNotesHeader
+    ? "notes-header-share-menu"
+    : isNav
+      ? "nav-share-menu"
+      : isCanvas
+        ? "canvas-share-menu"
+        : "history-share-menu"
+  const buttonClass = isNotesHeader
+    ? "notes-header-export-button"
+    : isNav
+      ? "nav-export-button"
+      : isCanvas
+        ? "canvas-share-button"
+        : "history-share-button"
+  const buttonOpenClass = isNotesHeader
+    ? "notes-header-export-button-open"
+    : isNav
+      ? "nav-export-button-open"
+      : isCanvas
+        ? "canvas-share-button-open"
+        : "history-share-button-open"
+  const dropdownClass = isNotesHeader
+    ? "notes-header-share-dropdown"
+    : isNav
+      ? "nav-share-dropdown"
+      : isCanvas
+        ? "canvas-share-dropdown"
+        : "history-share-dropdown"
+  const optionClass = isNotesHeader
+    ? "notes-header-share-option"
+    : isNav
+      ? "nav-share-option"
+      : isCanvas
+        ? "canvas-share-option"
+        : "history-share-option"
+  const statusClass = isNotesHeader
+    ? "notes-header-share-status"
+    : isNav
+      ? "nav-share-status"
+      : isCanvas
+        ? "canvas-share-status"
+        : "history-share-status"
 
   return (
     <div
@@ -4236,11 +4257,11 @@ function ShareMenu({ conversation, onShare, onOpenNotionExport, shareStatus, var
         }}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={isNav ? "Export notes" : `Share ${conversation.title}`}
-        title={isNav ? "Export notes" : "Share chat"}
+        aria-label={isNotesHeader || isNav ? "Export notes" : `Share ${conversation.title}`}
+        title={isNotesHeader || isNav ? "Export notes" : "Share chat"}
       >
-        {isNav ? (
-          <img className="nav-export-icon" src={noteShareIcon} alt="" aria-hidden="true" />
+        {isNotesHeader || isNav ? (
+          <img className={isNotesHeader ? "notes-header-export-icon" : "nav-export-icon"} src={noteShareIcon} alt="" aria-hidden="true" />
         ) : (
           <ShareIcon />
         )}
@@ -7917,6 +7938,74 @@ export default function App() {
     }
   }
 
+  async function handleNotesPanelShare(conversation, destination) {
+    if (!notes.length) return
+
+    if (conversation?.id && conversation.id === activeConversationId) {
+      await handleCanvasShare(conversation, destination)
+      return
+    }
+
+    if (conversation?.id && user) {
+      await handleCanvasShare(conversation, destination)
+      return
+    }
+
+    setHistoryError("")
+    try {
+      const title = conversation?.title || "Prism notes"
+      const createdAt = conversation?.created_at || notes[0]?.createdAt || notes[0]?.created_at
+      const shareNotes = notes.map(note => ({
+        title: note.title,
+        content: note.content,
+      }))
+
+      await exportConversationShare({
+        title,
+        notes: shareNotes,
+        createdAt,
+        destination,
+      })
+
+      const message = getShareSuccessMessage(destination)
+      setCanvasShareStatus({ id: conversation?.id ?? "guest-session", message })
+      window.setTimeout(() => {
+        setCanvasShareStatus(current => (
+          current?.id === (conversation?.id ?? "guest-session") ? null : current
+        ))
+      }, 2200)
+    } catch (error) {
+      setHistoryError(error.message)
+    }
+  }
+
+  async function handleNotesPanelNotionExport(conversation) {
+    if (!user) {
+      setAuthOpen(true)
+      return
+    }
+
+    if (!notes.length) {
+      setHistoryError("This chat has no notes to share yet.")
+      return
+    }
+
+    if (!conversation?.id || conversation.id === activeConversationId) {
+      setNotionExportContext({
+        conversation: conversation || { id: null, title: "Prism notes" },
+        title: conversation?.title || "Prism notes",
+        notes: notes.map(note => ({
+          title: note.title,
+          content: note.content,
+        })),
+        autoExportAfterConnect: false,
+      })
+      return
+    }
+
+    await openNotionExport(conversation)
+  }
+
   async function handleExportSingleNote(note, destination) {
     if (destination === "notion") {
       if (!user) {
@@ -8054,12 +8143,41 @@ export default function App() {
   const notesCountLabel = conversationSearchResult && conversationShowRelevantNotesOnly
     ? `${displayedNotes.length} relevant · ${visibleNotes.length} notes`
     : `${visibleNotes.length} notes`
+  const notesPanelConversation = activeConversation || {
+    id: null,
+    title: "Prism notes",
+    created_at: notes[0]?.createdAt || notes[0]?.created_at || null,
+  }
+  const canViewNotesPanelConversation = Boolean(
+    getConversationSegmentsForView(transcript, activeSourceAttachments, notes).length,
+  )
   const notesPanel = visibleNotes.length > 0 ? (
     <div
       id="notes-panel"
       className="notes-panel"
     >
       <div className="notes-header">
+        {!user && (
+        <div className="notes-header-toolbar">
+          <button
+            type="button"
+            className="notes-header-view-chat-button"
+            onClick={openFullConversationModal}
+            disabled={!canViewNotesPanelConversation}
+            aria-label="View chat"
+            title="View chat"
+          >
+            <img className="notes-header-view-chat-icon" src={eyeIcon} alt="" aria-hidden="true" />
+          </button>
+          <ShareMenu
+            variant="notes-header"
+            conversation={notesPanelConversation}
+            onShare={handleNotesPanelShare}
+            onOpenNotionExport={handleNotesPanelNotionExport}
+            shareStatus={canvasShareStatus}
+          />
+        </div>
+        )}
         {saveMsg && (
           <div className="notes-header-left">
             <span className={`notes-save-msg${/^(Saved|Updated)/.test(saveMsg) ? " notes-save-msg-success" : ""}`}>
@@ -8568,9 +8686,14 @@ export default function App() {
             <div className="hero-line hero-line-bottom" aria-hidden="true" />
             <section id="what-is-prism" className="guest-what-is-prism">
               <p className="guest-what-is-prism-text">
-                <span className="guest-what-is-prism-lead">Prism turns every scattered conversations into structured, searchable notes.</span>{" "}
-                <span className="guest-what-is-prism-body">
-                All AI chats in one place. Designed for the multi AI life we live today.                </span>
+                <span className="guest-what-is-prism-lead">Your Second Brain for AI Conversations.</span>
+              </p>
+              <p className="guest-what-is-prism-text guest-what-is-prism-text--secondary">
+                <span className="guest-what-is-prism-lead">
+                  Prism turns every scattered conversations into structured, searchable notes.
+                  <br />
+                  All AI chats in one place. Designed for the multi AI life we live today.
+                </span>
               </p>
             </section>
             <section id="features" className="guest-features" aria-label="Features">
