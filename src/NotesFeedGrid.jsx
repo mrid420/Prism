@@ -47,14 +47,32 @@ export function NotesFeedGrid({ className = "", children }) {
   )
 }
 
+function getNoteDisplayNumber(item) {
+  return (item.index ?? 0) + 1
+}
+
 function packByNoteNumber(items, columnCount = NOTES_FEED_MASONRY_COLUMN_COUNT) {
   const columns = Array.from({ length: columnCount }, () => [])
 
-  for (const item of items) {
-    const noteNumber = (item.index ?? 0) + 1
-    const isSingleEvenNote = items.length === 1 && noteNumber % 2 === 0
-    const columnIndex = isSingleEvenNote || noteNumber % 2 === 1 ? 0 : 1
-    columns[columnIndex].push(item)
+  for (let i = 0; i < items.length; i += columnCount) {
+    const rowItems = items.slice(i, i + columnCount)
+
+    if (rowItems.length === 1) {
+      columns[0].push(rowItems[0])
+      continue
+    }
+
+    const [first, second] = rowItems
+    const firstNumber = getNoteDisplayNumber(first)
+    const secondNumber = getNoteDisplayNumber(second)
+
+    if (firstNumber <= secondNumber) {
+      columns[0].push(first)
+      columns[1].push(second)
+    } else {
+      columns[0].push(second)
+      columns[1].push(first)
+    }
   }
 
   return columns

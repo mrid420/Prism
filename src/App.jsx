@@ -50,7 +50,8 @@ import { useGuestLandingNavSpy } from "./useGuestLandingNavSpy.js"
 import { DetailSlider, getSplitModeLabel, CopyIcon, EyeIcon } from "./pasteInputUi.jsx"
 import { NOTE_CARD_TOUCH_LAYOUT_MQ } from "./noteCardUi.js"
 import { exportNoteCardAsPng } from "./lib/exportNoteCardPng.js"
-import { clearNoteCardSingleTap, createNoteCardTouchHandlers } from "./lib/noteCardTouch.js"
+import { createNoteCardPressHandlers } from "./lib/noteCardTouch.js"
+import { buildNotesCopyText, copyTextToClipboard } from "./lib/copyText.js"
 import {
   claimActiveHistoryMobileMenu,
   dismissActiveHistoryMobileMenu,
@@ -690,7 +691,6 @@ function parseTranscriptToMessages(transcript) {
 
 function ConversationModal({ open, segments = [], onClose }) {
   const titleId = useId()
-  const descriptionId = useId()
   const [copyStatus, setCopyStatus] = useState("idle")
   const copyResetTimerRef = useRef(null)
   const visibleSegments = useMemo(() => (
@@ -736,36 +736,35 @@ function ConversationModal({ open, segments = [], onClose }) {
       overlayClassName="modal-overlay-front"
       panelClassName="conversation-modal"
       dialogLabelledBy={titleId}
-      dialogDescribedBy={descriptionId}
     >
       {({ requestClose }) => (
         <>
           <div className="modal-header conversation-modal-header">
             <div className="conversation-modal-heading">
               <span id={titleId} className="modal-title conversation-modal-title">Source Conversation</span>
-              <span id={descriptionId} className="conversation-modal-subtitle">
-                Review the chat Prism split into notes.
-              </span>
             </div>
             <div className="conversation-modal-actions">
               <span className="conversation-modal-meta">{messageLabel} · {segmentLabel}</span>
-              <button
-                type="button"
-                className={`conversation-copy-button ${copyStatus === "copied" ? "conversation-copy-button-copied" : ""}`}
-                onClick={handleCopyTranscript}
-                disabled={!transcriptText}
-                aria-label="Copy source conversation transcript"
-              >
-                {copyStatus === "copied" ? "Copied" : copyStatus === "failed" ? "Copy failed" : "Copy"}
-              </button>
-              <button
-                type="button"
-                className="modal-close"
-                onClick={requestClose}
-                aria-label="Close source conversation"
-              >
-                ×
-              </button>
+              <div className="conversation-modal-action-buttons">
+                <button
+                  type="button"
+                  className={`conversation-copy-button ${copyStatus === "copied" ? "conversation-copy-button-copied" : ""}`}
+                  onClick={handleCopyTranscript}
+                  disabled={!transcriptText}
+                  aria-label={copyStatus === "copied" ? "Copied transcript" : copyStatus === "failed" ? "Copy failed" : "Copy source conversation transcript"}
+                  title={copyStatus === "copied" ? "Copied" : copyStatus === "failed" ? "Copy failed" : "Copy transcript"}
+                >
+                  <CopyIcon />
+                </button>
+                <button
+                  type="button"
+                  className="modal-close"
+                  onClick={requestClose}
+                  aria-label="Close source conversation"
+                >
+                  ×
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1104,7 +1103,94 @@ function NoteCardColorDropdownMenu({ anchorRef, open, children }) {
   )
 }
 
+function getNoteCardExportDropdownStyle(anchorEl, dropdownEl) {
+  const gap = 0
+  const inset = 16
+  const anchorRect = anchorEl.getBoundingClientRect()
+  const dropdownRect = dropdownEl?.getBoundingClientRect()
+  const width = dropdownEl?.offsetWidth ?? dropdownRect?.width ?? 160
+  const height = dropdownEl?.offsetHeight ?? dropdownRect?.height ?? 200
+
+  let left = anchorRect.right - width
+  left = Math.max(inset, Math.min(left, window.innerWidth - width - inset))
+
+  let top = anchorRect.bottom + gap
+  if (top + height > window.innerHeight - inset) {
+    top = Math.max(inset, anchorRect.top - gap - height)
+  }
+
+  return {
+    position: "fixed",
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(left)}px`,
+    zIndex: 700,
+  }
+}
+
+function NoteCardExportDropdownMenu({ anchorRef, open, children }) {
+  const dropdownRef = useRef(null)
+  const [style, setStyle] = useState(null)
+
+  const updatePosition = useCallback(() => {
+    const anchor = anchorRef.current
+    if (!anchor) return
+    setStyle(getNoteCardExportDropdownStyle(anchor, dropdownRef.current))
+  }, [anchorRef])
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setStyle(null)
+      return undefined
+    }
+
+    updatePosition()
+
+    let observer
+    const attachObserver = () => {
+      updatePosition()
+      const dropdown = dropdownRef.current
+      if (!dropdown || observer) return
+      observer = new ResizeObserver(updatePosition)
+      observer.observe(dropdown)
+    }
+
+    const rafId = requestAnimationFrame(attachObserver)
+    window.addEventListener("resize", updatePosition)
+    window.addEventListener("scroll", updatePosition, true)
+
+    return () => {
+      cancelAnimationFrame(rafId)
+      window.removeEventListener("resize", updatePosition)
+      window.removeEventListener("scroll", updatePosition, true)
+      observer?.disconnect()
+    }
+  }, [open, updatePosition])
+
+  if (!open) return null
+
+  const portalStyle = style ?? (
+    anchorRef.current
+      ? getNoteCardExportDropdownStyle(anchorRef.current, null)
+      : null
+  )
+  if (!portalStyle) return null
+
+  return createPortal(
+    <div
+      ref={dropdownRef}
+      className="note-card-footer-dropdown note-card-footer-menu note-card-footer-menu-portal"
+      style={portalStyle}
+      role="menu"
+      aria-label="Export options"
+    >
+      {children}
+    </div>,
+    document.body,
+  )
+}
+
 const NoteCardFooterToolbar = ({
+  variant = "card",
   copied,
   color,
   colorIndex,
@@ -1119,31 +1205,25 @@ const NoteCardFooterToolbar = ({
   onDelete,
   isEditing = false,
   modalNav = null,
+  selectionCount = 0,
 }) => {
   const labelButtonRef = useRef(null)
+  const exportButtonRef = useRef(null)
+  const isHeader = variant === "header"
 
-  return (
-  <div className="card-footer">
-    <div className={`note-card-footer-bar${modalNav ? " note-card-footer-bar-modal" : ""}`}>
-      {modalNav && (
-        <div className="note-card-modal-nav-slot">
-          {modalNav.canPrev && (
-            <button
-              className="note-card-modal-nav note-card-modal-nav-prev"
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                modalNav.onPrev?.()
-              }}
-              aria-label="Previous note"
-              title="Previous note"
-            >
-              <NoteCardModalNavPrevIcon />
-            </button>
-          )}
+  const actionButtons = (
+    <div className="footer-actions">
+      {isHeader && (
+        <div
+          className="footer-action-slot footer-action-slot-empty"
+          aria-label={selectionCount > 0 ? `${selectionCount} notes selected` : undefined}
+        >
+          {selectionCount > 0 ? (
+            <span className="notes-header-selection-count" aria-hidden="true">{selectionCount}</span>
+          ) : null}
         </div>
       )}
-      <div className="footer-actions">
+
       <div className="footer-action-slot">
         <button
           ref={labelButtonRef}
@@ -1200,7 +1280,7 @@ const NoteCardFooterToolbar = ({
             event.stopPropagation()
             onViewConversation?.(event)
           }}
-          disabled={!source?.trim() || !onViewConversation}
+          disabled={!onViewConversation}
           aria-label="View chat"
           title="View chat"
         >
@@ -1211,9 +1291,15 @@ const NoteCardFooterToolbar = ({
       <div className="footer-action-slot">
         <button
           type="button"
-          className="action-btn"
-          style={copied ? { color: color.dot, borderColor: `${color.dot}66` } : {}}
-          onClick={onCopy}
+          className={`action-btn${copied ? " action-btn-copied" : ""}`}
+          style={copied && !isHeader ? { color: color.dot, borderColor: `${color.dot}66` } : undefined}
+          onPointerDown={(event) => {
+            event.stopPropagation()
+          }}
+          onClick={(event) => {
+            event.stopPropagation()
+            onCopy?.(event)
+          }}
           aria-label={copied ? "Copied" : "Copy note"}
           title={copied ? "Copied" : "Copy note"}
         >
@@ -1223,20 +1309,40 @@ const NoteCardFooterToolbar = ({
 
       <div className="footer-action-slot">
         <button
+          ref={exportButtonRef}
           type="button"
           className={`action-btn action-btn-export${openMenu === "export" ? " action-btn-open" : ""}`}
           onClick={(event) => {
             event.stopPropagation()
+            if (isHeader) return
             onMenuToggle("export")
           }}
+          disabled={isHeader}
           aria-label="Export"
-          title="Export"
-          aria-expanded={openMenu === "export"}
-          aria-haspopup="menu"
+          title={isHeader ? "Export (coming soon)" : "Export"}
+          aria-expanded={!isHeader && openMenu === "export"}
+          aria-haspopup={isHeader ? undefined : "menu"}
         >
           <img className="card-action-icon" src={noteShareIcon} alt="" aria-hidden="true" />
         </button>
-        {openMenu === "export" && (
+        {openMenu === "export" && isHeader ? (
+          <NoteCardExportDropdownMenu anchorRef={exportButtonRef} open>
+            {NOTE_CARD_EXPORT_DESTINATIONS.map(option => (
+              <button
+                key={option.id}
+                type="button"
+                role="menuitem"
+                className="nav-share-option"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onExportSelect?.(option.id)
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </NoteCardExportDropdownMenu>
+        ) : openMenu === "export" ? (
           <div
             className="note-card-footer-dropdown note-card-footer-menu"
             role="menu"
@@ -1257,9 +1363,10 @@ const NoteCardFooterToolbar = ({
               </button>
             ))}
           </div>
-        )}
+        ) : null}
       </div>
 
+      {!isHeader && (
       <div className="footer-action-slot">
         <button
           type="button"
@@ -1278,6 +1385,7 @@ const NoteCardFooterToolbar = ({
           <img className="card-action-icon" src={menuRenameIcon} alt="" aria-hidden="true" />
         </button>
       </div>
+      )}
 
       <div className="footer-action-slot">
         <button
@@ -1293,7 +1401,39 @@ const NoteCardFooterToolbar = ({
           <img className="card-action-icon" src={trashIcon} alt="" aria-hidden="true" />
         </button>
       </div>
+    </div>
+  )
+
+  if (isHeader) {
+    return (
+      <div className="input-box notes-search-form-inline notes-header-note-actions" role="toolbar" aria-label="Note actions">
+        {actionButtons}
       </div>
+    )
+  }
+
+  return (
+  <div className="card-footer">
+    <div className={`note-card-footer-bar${modalNav ? " note-card-footer-bar-modal" : ""}`}>
+      {modalNav && (
+        <div className="note-card-modal-nav-slot">
+          {modalNav.canPrev && (
+            <button
+              className="note-card-modal-nav note-card-modal-nav-prev"
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                modalNav.onPrev?.()
+              }}
+              aria-label="Previous note"
+              title="Previous note"
+            >
+              <NoteCardModalNavPrevIcon />
+            </button>
+          )}
+        </div>
+      )}
+      {actionButtons}
       {modalNav && (
         <div className="note-card-modal-nav-slot">
           {modalNav.canNext && (
@@ -1353,6 +1493,7 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
   onEnterAnimationEnd,
   onContextMenu,
   onPointerDown,
+  onPointerMove,
   onPointerUp,
   onPointerCancel,
   modalNav = null,
@@ -1394,6 +1535,7 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
       }}
       onContextMenu={onContextMenu}
       onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
     >
@@ -1460,6 +1602,104 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
     </div>
   )
 })
+
+function SelectedNotesHeaderToolbar({
+  selectedEntries,
+  noteColors,
+  onColorChange,
+  onViewConversation,
+  onDelete,
+}) {
+  const [copied, setCopied] = useState(false)
+  const [footerMenu, setFooterMenu] = useState(null)
+  const selectionCount = selectedEntries.length
+  const selectionSignature = selectedEntries.map(entry => entry.key).join("|")
+  const sharedColorIndex = useMemo(() => {
+    if (!selectedEntries.length) return null
+    const indices = selectedEntries.map(({ key }) => noteColors[key])
+    const first = indices[0]
+    if (indices.every(index => index === first)) return first ?? null
+    return undefined
+  }, [selectedEntries, noteColors])
+  const color = getNoteCardColor(sharedColorIndex)
+
+  useEffect(() => {
+    setFooterMenu(null)
+    setCopied(false)
+  }, [selectionSignature])
+
+  useEffect(() => {
+    if (!footerMenu) return undefined
+
+    function handlePointerDown(event) {
+      if (event.target instanceof Element && event.target.closest(".notes-header-note-actions")) return
+      if (event.target instanceof Element && event.target.closest(".notes-selection-toolbar-fixed")) return
+      if (event.target instanceof Element && event.target.closest(".note-card-color-dropdown-portal")) return
+      if (event.target instanceof Element && event.target.closest(".note-card-footer-menu-portal")) return
+      setFooterMenu(null)
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown, true)
+    return () => document.removeEventListener("pointerdown", handlePointerDown, true)
+  }, [footerMenu])
+
+  function handleFooterMenuToggle(menu) {
+    setFooterMenu(prev => (prev === menu ? null : menu))
+  }
+
+  function handleSelectColor(nextColorIndex) {
+    onColorChange?.(nextColorIndex)
+    setFooterMenu(null)
+  }
+
+  async function handleCopy(event) {
+    event?.stopPropagation?.()
+    event?.preventDefault?.()
+    const text = buildNotesCopyText(selectedEntries.map(entry => entry.note))
+    if (!text) return
+    const didCopy = await copyTextToClipboard(text)
+    if (!didCopy) return
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  function handleDeleteClick(event) {
+    event?.stopPropagation?.()
+    setFooterMenu(null)
+    onDelete?.()
+  }
+
+  return (
+    <NoteCardFooterToolbar
+      variant="header"
+      selectionCount={selectionCount}
+      copied={copied}
+      color={color}
+      colorIndex={sharedColorIndex}
+      openMenu={footerMenu}
+      onMenuToggle={handleFooterMenuToggle}
+      onCopy={handleCopy}
+      onViewConversation={
+        selectedEntries.some(({ note }) => note?.source?.trim())
+          ? () => onViewConversation?.(selectedEntries)
+          : undefined
+      }
+      onSelectColor={handleSelectColor}
+      onDelete={handleDeleteClick}
+    />
+  )
+}
+
+function NotesSelectionToolbarPortal({ pinStyle, children }) {
+  if (!pinStyle) return null
+
+  return createPortal(
+    <div className="notes-selection-toolbar-fixed" style={pinStyle}>
+      {children}
+    </div>,
+    document.body,
+  )
+}
 
 function NoteCardModal({
   onClose,
@@ -1780,10 +2020,14 @@ function NoteCard({
   feedIndex,
   onExpandInFeed,
   highlighted = false,
+  selectionMode = false,
+  editRequested = false,
+  onEditRequestConsumed,
   enterDelay,
   awaitingReveal = false,
   onEnterAnimationEnd,
   onFocusNote,
+  onToggleSelect,
   onColorChange,
   onViewConversation,
   onExportDestination,
@@ -1795,6 +2039,7 @@ function NoteCard({
   const [cardModalOpen, setCardModalOpen] = useState(false)
   const [footerMenu, setFooterMenu] = useState(null)
   const [isEditing, setIsEditing] = useState(false)
+  const [isPressing, setIsPressing] = useState(false)
   const [draftTitle, setDraftTitle] = useState(title)
   const [draftContent, setDraftContent] = useState(content)
   const cardRef = useRef(null)
@@ -1802,8 +2047,7 @@ function NoteCard({
   const titleInputRef = useRef(null)
   const contentInputRef = useRef(null)
   const skipEditBlurCommitRef = useRef(false)
-  const cardId = useId()
-  const isTouchLayout = useNoteCardTouchLayout()
+  const isMobileViewport = useIsMobileViewport()
   const color = getNoteCardColor(colorIndex)
   const usesFeedExpandedModal = onExpandInFeed != null && feedIndex != null
 
@@ -1820,6 +2064,14 @@ function NoteCard({
       setDraftContent(content)
     }
   }, [title, content, isEditing])
+
+  useEffect(() => {
+    if (!editRequested || isEditing) return
+    setDraftTitle(title)
+    setDraftContent(content)
+    setIsEditing(true)
+    onEditRequestConsumed?.()
+  }, [editRequested, isEditing, title, content, onEditRequestConsumed])
 
   useLayoutEffect(() => {
     if (!isEditing) return
@@ -1889,29 +2141,35 @@ function NoteCard({
     }
   }
 
+  function handleCardPointerMove(event) {
+    touchHandlers.onPointerMove?.(event)
+  }
+
   function handleCardPointerUpMerged(event) {
     touchHandlers.onPointerUp?.(event)
     handleCardPointerUp(event)
   }
 
   const touchHandlers = useMemo(() => {
-    if (!isTouchLayout || isEditing) return {}
+    if (!isMobileViewport || isEditing) return {}
 
-    return createNoteCardTouchHandlers({
-      cardId,
+    return createNoteCardPressHandlers({
       onSingleTap: () => {
         setContextMenu(null)
-        onFocusNote?.()
-      },
-      onDoubleTap: () => {
-        setContextMenu(null)
-        onFocusNote?.()
+        if (selectionMode) {
+          onToggleSelect?.()
+          return
+        }
         openExpandedView()
       },
+      onLongPressRelease: () => {
+        setContextMenu(null)
+        onToggleSelect?.()
+      },
+      onHoldReady: () => setIsPressing(true),
+      onPressEnd: () => setIsPressing(false),
     })
-  }, [isTouchLayout, isEditing, cardId, usesFeedExpandedModal, feedIndex, onExpandInFeed, onFocusNote, openExpandedView])
-
-  useEffect(() => () => clearNoteCardSingleTap(), [])
+  }, [isMobileViewport, isEditing, onToggleSelect, selectionMode, openExpandedView])
 
   async function handleExportPng() {
     try {
@@ -2042,9 +2300,10 @@ function NoteCard({
         enterDelay={enterDelay}
         awaitingReveal={awaitingReveal}
         onEnterAnimationEnd={onEnterAnimationEnd}
-        className={getNoteCardSizeClass(size)}
+        className={`${getNoteCardSizeClass(size)}${isPressing ? " note-card--pressing" : ""}`}
         onContextMenu={handleRightClick}
         onPointerDown={handleCardPointerDown}
+        onPointerMove={handleCardPointerMove}
         onPointerUp={handleCardPointerUpMerged}
         onPointerCancel={touchHandlers.onPointerCancel}
         {...editingProps}
@@ -2460,8 +2719,16 @@ function HistoryDeleteConfirmModal({
 }) {
   const ref = useRef(null)
   const isPermanent = mode === "permanent"
-  const itemLabel = itemType === "cluster" ? "cluster" : itemType === "note" ? "note" : "chat"
-  const modalTitle = itemType === "note"
+  const itemLabel = itemType === "cluster"
+    ? "cluster"
+    : itemType === "notes"
+      ? "notes"
+      : itemType === "note"
+        ? "note"
+        : "chat"
+  const modalTitle = itemType === "notes"
+    ? "Delete notes"
+    : itemType === "note"
     ? "Delete note"
     : isPermanent
       ? `Delete ${itemLabel} permanently`
@@ -2491,7 +2758,11 @@ function HistoryDeleteConfirmModal({
         </div>
         <div className="modal-body history-delete-body">
           <p className="history-delete-message">
-            {itemType === "note" ? (
+            {itemType === "notes" ? (
+              <>
+                Permanently delete <span className="history-delete-item-title">{itemTitle}</span>? This cannot be undone.
+              </>
+            ) : itemType === "note" ? (
               <>
                 Permanently delete note <span className="history-delete-item-title">{itemTitle}</span>? This cannot be undone.
               </>
@@ -4419,7 +4690,19 @@ function NavMobileLogoMenu() {
           className="nav-mobile-logo-menu-dropdown"
           role="menu"
           aria-label="Menu"
-        />
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="nav-mobile-logo-menu-option"
+            onClick={(event) => {
+              event.stopPropagation()
+              setOpen(false)
+            }}
+          >
+            FREE
+          </button>
+        </div>
       )}
     </div>
   )
@@ -6638,6 +6921,8 @@ export default function App() {
   const [activeConversationId, setActiveConversationId] = useState(null)
   const [activeCluster, setActiveCluster] = useState(null)
   const [focusedNoteKey, setFocusedNoteKey] = useState(null)
+  const [selectedNoteKeys, setSelectedNoteKeys] = useState([])
+  const [editRequestNoteKey, setEditRequestNoteKey] = useState(null)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState("")
   const [conversationLoadingId, setConversationLoadingId] = useState(null)
@@ -6646,6 +6931,8 @@ export default function App() {
   const [mobileSidebarTransitionReady, setMobileSidebarTransitionReady] = useState(false)
   const [mobileSidebarDragging, setMobileSidebarDragging] = useState(false)
   const mobileSlideTrackRef = useRef(null)
+  const notesHeaderRef = useRef(null)
+  const selectionToolbarPinRafRef = useRef(null)
   const mobileSidebarSwipeEnabledRef = useRef(false)
   const mobileSidebarOpenRef = useRef(false)
   const mobileSidebarClosingRef = useRef(false)
@@ -6653,6 +6940,7 @@ export default function App() {
     () => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches
   )
   const [notesFeedView, setNotesFeedView] = useState(readStoredNotesFeedView)
+  const [selectionToolbarPin, setSelectionToolbarPin] = useState(null)
   const [guestNavOpen, setGuestNavOpen] = useState(false)
   const [historyActiveTab, setHistoryActiveTab] = useState("chats")
 
@@ -7145,24 +7433,173 @@ export default function App() {
   const handleExpandInFeed = useCallback((feedIndex) => {
     setExpandedFeedIndex(feedIndex)
     if (feedIndex != null) {
-      const entry = curatedDisplayedNotes[feedIndex]
-      if (entry) {
-        setFocusedNoteKey(getNoteColorKey(entry.note, entry.index))
-      }
+      setSelectedNoteKeys([])
+      setFocusedNoteKey(null)
     }
-  }, [curatedDisplayedNotes])
+  }, [])
+
+  const handleToggleNoteSelection = useCallback((note, index) => {
+    const key = getNoteColorKey(note, index)
+    setSelectedNoteKeys(prev => (
+      prev.includes(key) ? prev.filter(item => item !== key) : [...prev, key]
+    ))
+    setFocusedNoteKey(key)
+  }, [])
 
   const handleFocusNote = useCallback((note, index) => {
     setFocusedNoteKey(getNoteColorKey(note, index))
   }, [])
 
-  const clearFocusedNote = useCallback(() => {
+  const clearNoteSelection = useCallback(() => {
+    setSelectedNoteKeys([])
     setFocusedNoteKey(null)
+    setEditRequestNoteKey(null)
     setExpandedFeedIndex(null)
   }, [])
 
+  const clearFocusedNote = clearNoteSelection
+
+  const selectedNoteEntries = useMemo(() => {
+    if (!selectedNoteKeys.length) return []
+    const keySet = new Set(selectedNoteKeys)
+    return curatedDisplayedNotes
+      .filter(({ note, index }) => keySet.has(getNoteColorKey(note, index)))
+      .map(({ note, index }) => ({
+        note,
+        index,
+        key: getNoteColorKey(note, index),
+      }))
+  }, [selectedNoteKeys, curatedDisplayedNotes])
+
+  useLayoutEffect(() => {
+    const active = isMobileViewport && selectedNoteEntries.length > 0
+    if (!active) {
+      setSelectionToolbarPin(null)
+      return undefined
+    }
+
+    const updatePin = () => {
+      selectionToolbarPinRafRef.current = null
+      const header = notesHeaderRef.current
+      const scrollContainer = header?.closest(".app-mobile-main-column")
+      const anchor = header?.querySelector(".notes-header-actions")
+      if (!header || !scrollContainer || !anchor) {
+        setSelectionToolbarPin(null)
+        return
+      }
+
+      const anchorRect = anchor.getBoundingClientRect()
+      const stickTop = scrollContainer.getBoundingClientRect().top
+
+      if (anchorRect.top <= stickTop) {
+        setSelectionToolbarPin(prev => {
+          const next = {
+            top: stickTop,
+            left: anchorRect.left,
+            width: anchorRect.width,
+          }
+          if (prev?.top === next.top && prev?.left === next.left && prev?.width === next.width) return prev
+          return next
+        })
+      } else {
+        setSelectionToolbarPin(prev => (prev == null ? prev : null))
+      }
+    }
+
+    const scheduleUpdate = () => {
+      if (selectionToolbarPinRafRef.current != null) return
+      selectionToolbarPinRafRef.current = requestAnimationFrame(updatePin)
+    }
+
+    updatePin()
+
+    const scrollContainer = notesHeaderRef.current?.closest(".app-mobile-main-column")
+    scrollContainer?.addEventListener("scroll", scheduleUpdate, { passive: true })
+    window.addEventListener("resize", scheduleUpdate)
+
+    return () => {
+      scrollContainer?.removeEventListener("scroll", scheduleUpdate)
+      window.removeEventListener("resize", scheduleUpdate)
+      if (selectionToolbarPinRafRef.current != null) {
+        cancelAnimationFrame(selectionToolbarPinRafRef.current)
+        selectionToolbarPinRafRef.current = null
+      }
+    }
+  }, [isMobileViewport, selectedNoteEntries.length])
+
   useEffect(() => {
-    if (!focusedNoteKey) return undefined
+    setSelectedNoteKeys(prev => {
+      const validKeys = prev.filter(key =>
+        curatedDisplayedNotes.some(({ note, index }) => getNoteColorKey(note, index) === key)
+      )
+      return validKeys.length === prev.length ? prev : validKeys
+    })
+  }, [curatedDisplayedNotes])
+
+
+  useEffect(() => {
+    if (!isMobileViewport || selectedNoteKeys.length === 0) return undefined
+
+    const TAP_MOVE_TOLERANCE_PX = 12
+    let pointerStart = null
+
+    function shouldIgnoreDismissTarget(target) {
+      if (!(target instanceof Element)) return true
+      if (target.closest(".note-card")) return true
+      if (target.closest(".history-cluster-note")) return true
+      if (target.closest(".note-card-modal-shell")) return true
+      if (target.closest(".note-card-options-dialog")) return true
+      if (target.closest(".notes-header-note-actions")) return true
+      if (target.closest(".notes-selection-toolbar-fixed")) return true
+      if (target.closest(".note-card-color-dropdown-portal")) return true
+      if (target.closest(".note-card-footer-dropdown")) return true
+      if (target.closest(".note-card-footer-menu-portal")) return true
+      return false
+    }
+
+    function handlePointerDown(event) {
+      if (shouldIgnoreDismissTarget(event.target)) {
+        pointerStart = null
+        return
+      }
+
+      pointerStart = {
+        x: event.clientX,
+        y: event.clientY,
+      }
+    }
+
+    function handlePointerFinish(event) {
+      if (!pointerStart) return
+
+      const moved = Math.hypot(
+        event.clientX - pointerStart.x,
+        event.clientY - pointerStart.y,
+      )
+      pointerStart = null
+
+      if (moved > TAP_MOVE_TOLERANCE_PX) return
+      if (shouldIgnoreDismissTarget(event.target)) return
+
+      clearNoteSelection()
+    }
+
+    function handlePointerCancel() {
+      pointerStart = null
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown, true)
+    document.addEventListener("pointerup", handlePointerFinish, true)
+    document.addEventListener("pointercancel", handlePointerCancel, true)
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown, true)
+      document.removeEventListener("pointerup", handlePointerFinish, true)
+      document.removeEventListener("pointercancel", handlePointerCancel, true)
+    }
+  }, [isMobileViewport, selectedNoteKeys.length, clearNoteSelection])
+
+  useEffect(() => {
+    if (isMobileViewport || !focusedNoteKey) return undefined
 
     function handlePointerDown(event) {
       const target = event.target
@@ -7172,13 +7609,17 @@ export default function App() {
       if (target.closest(".history-cluster-note")) return
       if (target.closest(".note-card-modal-shell")) return
       if (target.closest(".note-card-options-dialog")) return
+      if (target.closest(".notes-header-note-actions")) return
+      if (target.closest(".notes-selection-toolbar-fixed")) return
+      if (target.closest(".note-card-color-dropdown-portal")) return
+      if (target.closest(".note-card-footer-dropdown")) return
 
-      clearFocusedNote()
+      clearNoteSelection()
     }
 
     document.addEventListener("pointerdown", handlePointerDown, true)
     return () => document.removeEventListener("pointerdown", handlePointerDown, true)
-  }, [focusedNoteKey, clearFocusedNote])
+  }, [isMobileViewport, focusedNoteKey, clearNoteSelection])
 
   async function handleAiSearch(e) {
     e.preventDefault()
@@ -7231,6 +7672,14 @@ export default function App() {
   function handleViewNoteConversation(note) {
     if (!note?.source?.trim()) return
     openConversationModal([{ transcript: note.source, timestamp: note.createdAt || null }])
+  }
+
+  function handleViewSelectedNotesConversation(entries) {
+    const segments = (Array.isArray(entries) ? entries : [])
+      .map(entry => entry?.note)
+      .filter(note => note?.source?.trim())
+      .map(note => ({ transcript: note.source, timestamp: note.createdAt || null }))
+    openConversationModal(segments)
   }
 
   function openConversationModal(segments) {
@@ -7619,6 +8068,7 @@ export default function App() {
     setActiveConversationId(null)
     setActiveCluster(null)
     setFocusedNoteKey(null)
+    setSelectedNoteKeys([])
     resetNoteEnterAnimations()
     setInputCollapsed(false)
     setInputCollapseEnabled(false)
@@ -7631,6 +8081,7 @@ export default function App() {
     scheduleNotesEnterAnimation(cluster?.notes ?? [])
     setActiveCluster(cluster)
     setFocusedNoteKey(null)
+    setSelectedNoteKeys([])
     setConversationQuery("")
     setConversationSearchError("")
     setConversationSearchResult(null)
@@ -7643,13 +8094,31 @@ export default function App() {
     setFocusedNoteKey(
       noteIndex != null && noteIndex >= 0 ? getNoteColorKey(note, noteIndex) : null
     )
+    setSelectedNoteKeys(
+      isMobileViewport && noteIndex != null && noteIndex >= 0
+        ? [getNoteColorKey(note, noteIndex)]
+        : []
+    )
     setConversationQuery("")
     setConversationSearchError("")
     setConversationSearchResult(null)
-  }, [closeMobileSidebar, scheduleNotesEnterAnimation])
+  }, [closeMobileSidebar, scheduleNotesEnterAnimation, isMobileViewport])
 
   useEffect(() => {
-    if (!focusedNoteKey) return undefined
+    if (!isMobileViewport || selectedNoteKeys.length !== 1) return undefined
+
+    const key = selectedNoteKeys[0]
+    const frame = requestAnimationFrame(() => {
+      document
+        .getElementById(`note-card-${key}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" })
+    })
+
+    return () => cancelAnimationFrame(frame)
+  }, [isMobileViewport, selectedNoteKeys, curatedDisplayedNotes])
+
+  useEffect(() => {
+    if (isMobileViewport || !focusedNoteKey) return undefined
 
     const frame = requestAnimationFrame(() => {
       document
@@ -7658,12 +8127,13 @@ export default function App() {
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [focusedNoteKey, curatedDisplayedNotes])
+  }, [isMobileViewport, focusedNoteKey, curatedDisplayedNotes])
 
   async function handleSelectConversation(id) {
     closeMobileSidebar()
     setActiveCluster(null)
     setFocusedNoteKey(null)
+    setSelectedNoteKeys([])
     if (id === activeConversationId) return
 
     setHistoryError("")
@@ -7820,12 +8290,20 @@ export default function App() {
   }
 
   async function handleConfirmChatDelete() {
-    if (!deleteConfirm?.item) return
+    if (!deleteConfirm) return
+    if (deleteConfirm.itemType !== "notes" && !deleteConfirm.item) return
 
     setDeleteConfirming(true)
     try {
-      if (deleteConfirm.itemType === "note") {
+      if (deleteConfirm.itemType === "notes") {
+        const items = [...deleteConfirm.items].sort((a, b) => b.index - a.index)
+        for (const entry of items) {
+          await handleDeleteNote(entry.note, entry.index)
+        }
+        clearNoteSelection()
+      } else if (deleteConfirm.itemType === "note") {
         await handleDeleteNote(deleteConfirm.item, deleteConfirm.index)
+        clearNoteSelection()
       } else if (deleteConfirm.mode === "permanent") {
         await handlePermanentDeleteConversation(deleteConfirm.item)
       } else {
@@ -8097,6 +8575,13 @@ export default function App() {
   }
 
   async function handleExportSingleNote(note, destination) {
+    await handleExportNotes([note], destination)
+  }
+
+  async function handleExportNotes(notes, destination) {
+    const noteList = Array.isArray(notes) ? notes : [notes]
+    if (!noteList.length) return
+
     if (destination === "notion") {
       if (!user) {
         setAuthOpen(true)
@@ -8104,9 +8589,9 @@ export default function App() {
       }
 
       setNotionExportContext({
-        conversation: activeConversation || { id: note.id, title: note.title },
-        title: note.title,
-        notes: [{ title: note.title, content: note.content }],
+        conversation: activeConversation || { id: noteList[0].id, title: noteList[0].title },
+        title: noteList.length === 1 ? noteList[0].title : `${noteList.length} notes`,
+        notes: noteList.map(note => ({ title: note.title, content: note.content })),
       })
       return
     }
@@ -8114,9 +8599,9 @@ export default function App() {
     setHistoryError("")
     try {
       await exportConversationShare({
-        title: note.title,
-        notes: [{ title: note.title, content: note.content }],
-        createdAt: note.createdAt || note.created_at || activeConversation?.created_at,
+        title: noteList.length === 1 ? noteList[0].title : `${noteList.length} notes`,
+        notes: noteList.map(note => ({ title: note.title, content: note.content })),
+        createdAt: noteList[0].createdAt || noteList[0].created_at || activeConversation?.created_at,
         destination,
       })
     } catch (error) {
@@ -8242,12 +8727,50 @@ export default function App() {
   const canViewNotesPanelConversation = Boolean(
     getConversationSegmentsForView(transcript, activeSourceAttachments, notes).length,
   )
+  const isMobileNotesSelectionActive = isMobileViewport && selectedNoteEntries.length > 0
+  const selectedNotesHeaderToolbar = (
+    <SelectedNotesHeaderToolbar
+      selectedEntries={selectedNoteEntries}
+      noteColors={noteColors}
+      onColorChange={(nextColorIndex) => {
+        setNoteColors(prev => {
+          const next = { ...prev }
+          for (const { key } of selectedNoteEntries) {
+            if (nextColorIndex == null) {
+              delete next[key]
+            } else {
+              next[key] = nextColorIndex
+            }
+          }
+          return next
+        })
+        if (activeConversationId) {
+          for (const { key } of selectedNoteEntries) {
+            writeStoredNoteColor(activeConversationId, key, nextColorIndex)
+          }
+        }
+      }}
+      onViewConversation={handleViewSelectedNotesConversation}
+      onDelete={() => {
+        if (selectedNoteEntries.length === 1) {
+          requestDeleteNote(selectedNoteEntries[0].note, selectedNoteEntries[0].index)
+          return
+        }
+        setDeleteConfirm({
+          itemType: "notes",
+          mode: "permanent",
+          items: selectedNoteEntries,
+          itemTitle: `${selectedNoteEntries.length} notes`,
+        })
+      }}
+    />
+  )
   const notesPanel = visibleNotes.length > 0 ? (
     <div
       id="notes-panel"
       className="notes-panel"
     >
-      <div className="notes-header">
+      <div className="notes-header" ref={notesHeaderRef}>
         {saveMsg && (
           <div className="notes-header-left">
             <span className={`notes-save-msg${/^(Saved|Updated)/.test(saveMsg) ? " notes-save-msg-success" : ""}`}>
@@ -8256,6 +8779,13 @@ export default function App() {
           </div>
         )}
         <div className="notes-header-actions">
+          {isMobileNotesSelectionActive ? (
+            selectionToolbarPin ? (
+              <div className="notes-header-selection-spacer" aria-hidden="true" />
+            ) : (
+              selectedNotesHeaderToolbar
+            )
+          ) : (
           <form
             className={`input-box notes-search-form notes-search-form-inline${conversationQuery.trim() || conversationSearchFocused ? " notes-search-form-inline--expanded" : ""}`}
             onSubmit={handleConversationNotesSearch}
@@ -8287,6 +8817,7 @@ export default function App() {
             {conversationSearchLoading ? "Searching..." : "Ask"}
           </button>
         </form>
+          )}
         {!user && (
           <div className="notes-header-secondary-actions">
             <button
@@ -8310,6 +8841,10 @@ export default function App() {
         )}
         </div>
       </div>
+
+      <NotesSelectionToolbarPortal pinStyle={isMobileNotesSelectionActive ? selectionToolbarPin : null}>
+        {selectedNotesHeaderToolbar}
+      </NotesSelectionToolbarPortal>
 
       {conversationSearchError && (
         <div className="error-box notes-search-error">{conversationSearchError}</div>
@@ -8397,8 +8932,16 @@ export default function App() {
             noteId={getNoteColorKey(note, index)}
             feedIndex={feedIndex}
             onExpandInFeed={handleExpandInFeed}
-            onFocusNote={() => handleFocusNote(note, index)}
-            highlighted={getNoteColorKey(note, index) === focusedNoteKey}
+            onFocusNote={!isMobileViewport ? () => handleFocusNote(note, index) : undefined}
+            onToggleSelect={() => handleToggleNoteSelection(note, index)}
+            selectionMode={isMobileViewport && selectedNoteKeys.length > 0}
+            highlighted={
+              isMobileViewport
+                ? selectedNoteKeys.includes(noteColorKey)
+                : getNoteColorKey(note, index) === focusedNoteKey
+            }
+            editRequested={editRequestNoteKey === noteColorKey}
+            onEditRequestConsumed={() => setEditRequestNoteKey(null)}
             number={index + 1}
             title={note.title}
             content={note.content}
@@ -8440,21 +8983,11 @@ export default function App() {
           onClose={() => setExpandedFeedIndex(null)}
           onNavigatePrev={() => setExpandedFeedIndex(prev => {
             if (prev == null || prev <= 0) return prev
-            const next = prev - 1
-            const entry = curatedDisplayedNotes[next]
-            if (entry) {
-              setFocusedNoteKey(getNoteColorKey(entry.note, entry.index))
-            }
-            return next
+            return prev - 1
           })}
           onNavigateNext={() => setExpandedFeedIndex(prev => {
             if (prev == null || prev >= curatedDisplayedNotes.length - 1) return prev
-            const next = prev + 1
-            const entry = curatedDisplayedNotes[next]
-            if (entry) {
-              setFocusedNoteKey(getNoteColorKey(entry.note, entry.index))
-            }
-            return next
+            return prev + 1
           })}
           colorIndex={noteColors[getNoteColorKey(expandedFeedEntry.note, expandedFeedEntry.index)]}
           onColorChange={(nextColorIndex) => {
@@ -8498,7 +9031,7 @@ export default function App() {
         <HistoryDeleteConfirmModal
           itemType={deleteConfirm.itemType}
           mode={deleteConfirm.mode}
-          itemTitle={deleteConfirm.item.title}
+          itemTitle={deleteConfirm.itemType === "notes" ? deleteConfirm.itemTitle : deleteConfirm.item.title}
           confirming={deleteConfirming}
           onConfirm={() => { void handleConfirmChatDelete() }}
           onCancel={() => {
