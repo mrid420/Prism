@@ -11892,7 +11892,7 @@ body.history-panel-resizing {
     --nav-section-link-font-size: 15px;
     --nav-actions-gap: 24px;
     --detail-slider-ui-scale: 1;
-    --split-mode-dropdown-scale: 1;
+    --split-mode-dropdown-scale: 0.85;
   }
 
   .app-guest {
