@@ -302,25 +302,25 @@ export function SplitModeMenu({
             {SPLIT_MODES.map(option => {
               const isActive = showSelection && mode === option.id
               return (
-              <button
+              <Tooltip
                 key={option.id}
-                className={`split-mode-option${isActive ? " split-mode-option-active" : ""}`}
-                type="button"
-                role="option"
-                aria-selected={isActive}
-                onClick={() => {
-                  onModeChange(option.id)
-                  if (option.id !== "custom") setOpen(false)
-                }}
+                label={option.description}
+                className="split-mode-option-tooltip"
               >
-                <span className="split-mode-option-label-row">
+                <button
+                  className={`split-mode-option${isActive ? " split-mode-option-active" : ""}`}
+                  type="button"
+                  role="option"
+                  aria-selected={isActive}
+                  title={option.description}
+                  onClick={() => {
+                    onModeChange(option.id)
+                    if (option.id !== "custom") setOpen(false)
+                  }}
+                >
                   <span className="split-mode-option-label">{option.label}</span>
-                  {option.default && isActive && (
-                    <span className="split-mode-option-default">default</span>
-                  )}
-                </span>
-                <span className="split-mode-option-desc">{option.description}</span>
-              </button>
+                </button>
+              </Tooltip>
               )
             })}
           </div>

@@ -136,6 +136,7 @@ export default function PasteInputBox({
   transcript = "",
   uploadedFileAttachments = [],
   onRemoveUploadedFile,
+  onViewUploadedFile,
   pasteBoxCollapsed = false,
   inputCollapseEnabled = false,
   onToggleCollapsed,
@@ -521,6 +522,7 @@ export default function PasteInputBox({
               <ChatLinkAttachments
                 uploadedFileAttachments={uploadedFileAttachments}
                 onRemoveUploadedFile={onRemoveUploadedFile}
+                onViewUploadedFile={onViewUploadedFile}
                 activeSourceAttachments={enrichedActiveAttachments}
                 visiblePendingLinkAttachments={visiblePendingLinkAttachments}
                 onOpenLink={onOpenLink}

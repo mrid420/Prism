@@ -901,7 +901,6 @@ function SearchModalFlow({
   onExportDestination,
 }) {
   const titleId = useId()
-  const descriptionId = useId()
   const rowCapacity = useNoteFeedRowCapacity()
   const searchPlaceholder = signedIn
     ? "Search across everything you have saved in Prism."
@@ -914,16 +913,12 @@ function SearchModalFlow({
       onClose={onClose}
       panelClassName="modal-search"
       dialogLabelledBy={titleId}
-      dialogDescribedBy={descriptionId}
     >
       {({ requestClose }) => (
         <>
           <div className="modal-header notes-search-modal-header">
             <div className="notes-search-modal-heading">
               <span id={titleId} className="modal-title notes-search-modal-title">Search Notes</span>
-              <span id={descriptionId} className="notes-search-modal-subtitle">
-                Ask across saved notes and revisit recent searches.
-              </span>
             </div>
             <div className="notes-search-modal-actions">
               <span className="notes-search-modal-meta">{searchCountLabel}</span>
@@ -1417,39 +1412,39 @@ const NoteCardFooterToolbar = ({
     <div className={`note-card-footer-bar${modalNav ? " note-card-footer-bar-modal" : ""}`}>
       {modalNav && (
         <div className="note-card-modal-nav-slot">
-          {modalNav.canPrev && (
-            <button
-              className="note-card-modal-nav note-card-modal-nav-prev"
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                modalNav.onPrev?.()
-              }}
-              aria-label="Previous note"
-              title="Previous note"
-            >
-              <NoteCardModalNavPrevIcon />
-            </button>
-          )}
+          <button
+            className={`note-card-modal-nav note-card-modal-nav-prev${modalNav.canPrev ? "" : " note-card-modal-nav-disabled"}`}
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              modalNav.onPrev?.()
+            }}
+            disabled={!modalNav.canPrev}
+            aria-label="Previous note"
+            title="Previous note"
+            aria-disabled={!modalNav.canPrev}
+          >
+            <NoteCardModalNavPrevIcon />
+          </button>
         </div>
       )}
       {actionButtons}
       {modalNav && (
         <div className="note-card-modal-nav-slot">
-          {modalNav.canNext && (
-            <button
-              className="note-card-modal-nav note-card-modal-nav-next"
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                modalNav.onNext?.()
-              }}
-              aria-label="Next note"
-              title="Next note"
-            >
-              <NoteCardModalNavNextIcon />
-            </button>
-          )}
+          <button
+            className={`note-card-modal-nav note-card-modal-nav-next${modalNav.canNext ? "" : " note-card-modal-nav-disabled"}`}
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              modalNav.onNext?.()
+            }}
+            disabled={!modalNav.canNext}
+            aria-label="Next note"
+            title="Next note"
+            aria-disabled={!modalNav.canNext}
+          >
+            <NoteCardModalNavNextIcon />
+          </button>
         </div>
       )}
     </div>
@@ -3908,23 +3903,20 @@ function getAnchoredDropdownStyle(anchorEl, dropdownEl) {
 }
 
 function getNoteCardColorDropdownStyle(anchorEl, dropdownEl) {
-  const gap = 4
+  const gap = 8
   const inset = 16
   const anchorRect = anchorEl.getBoundingClientRect()
   const dropdownRect = dropdownEl?.getBoundingClientRect()
   const width = dropdownRect?.width ?? (dropdownEl?.offsetWidth ?? 200) * 1.2
   const height = dropdownRect?.height ?? (dropdownEl?.offsetHeight ?? 40) * 1.2
 
-  let left = anchorRect.left + anchorRect.width / 2 - width / 2
-  if (left < inset) {
-    left = Math.max(inset, anchorRect.left)
-  } else if (left + width > window.innerWidth - inset) {
-    left = Math.min(anchorRect.right - width, window.innerWidth - width - inset)
-  }
+  let left = anchorRect.left
   left = Math.max(inset, Math.min(left, window.innerWidth - width - inset))
 
-  let top = anchorRect.top - gap - height
-  top = Math.max(inset, top)
+  let top = anchorRect.bottom + gap
+  if (top + height > window.innerHeight - inset) {
+    top = Math.max(inset, anchorRect.top - gap - height)
+  }
 
   return {
     position: "fixed",
@@ -5137,12 +5129,17 @@ function HistoryPanel({
   onToggleStar,
   onSignOut,
   onActiveTabChange,
+  historyTabResetKey = 0,
 }) {
   const [activeTab, setActiveTab] = useState("chats")
 
   useEffect(() => {
     onActiveTabChange?.(activeTab)
   }, [activeTab, onActiveTabChange])
+
+  useEffect(() => {
+    setActiveTab("chats")
+  }, [historyTabResetKey])
   const [sortMode, setSortMode] = useState(DEFAULT_HISTORY_SORT)
   const [clusterSortMode, setClusterSortMode] = useState(readStoredClusterSort)
   const [clusterViewCounts, setClusterViewCounts] = useState(readStoredClusterViews)
@@ -6943,6 +6940,7 @@ export default function App() {
   const [selectionToolbarPin, setSelectionToolbarPin] = useState(null)
   const [guestNavOpen, setGuestNavOpen] = useState(false)
   const [historyActiveTab, setHistoryActiveTab] = useState("chats")
+  const [historyTabResetKey, setHistoryTabResetKey] = useState(0)
 
   const closeMobileSidebar = useCallback(() => {
     dismissActiveHistoryMobileMenu()
@@ -7665,6 +7663,22 @@ export default function App() {
   }
 
   function openFullConversationModal() {
+    if (activeCluster) {
+      const seen = new Set()
+      const segments = (visibleNotes ?? [])
+        .filter(note => {
+          const source = note?.source?.trim()
+          if (!source || seen.has(source)) return false
+          seen.add(source)
+          return true
+        })
+        .map(note => ({
+          transcript: note.source,
+          timestamp: note.createdAt || note.created_at || null,
+        }))
+      openConversationModal(segments)
+      return
+    }
     const segments = getConversationSegmentsForView(transcript, activeSourceAttachments, notes)
     openConversationModal(segments)
   }
@@ -8058,6 +8072,8 @@ export default function App() {
 
   function handleNewChat() {
     closeMobileSidebar()
+    setHistoryActiveTab("chats")
+    setHistoryTabResetKey(key => key + 1)
     resetPasteInput("")
     setTranscript("")
     setNotes([])
@@ -8069,6 +8085,9 @@ export default function App() {
     setActiveCluster(null)
     setFocusedNoteKey(null)
     setSelectedNoteKeys([])
+    setEditRequestNoteKey(null)
+    setExpandedFeedIndex(null)
+    setModalOpen(false)
     resetNoteEnterAnimations()
     setInputCollapsed(false)
     setInputCollapseEnabled(false)
@@ -8709,6 +8728,12 @@ export default function App() {
     openAttachmentConversationModal(attachmentIndex, activeSourceAttachments)
   }, [activeSourceAttachments, notes, transcript])
 
+  const handleViewUploadedFile = useCallback((fileId) => {
+    const file = uploadedFileAttachments.find(item => item.id === fileId)
+    if (!file?.text?.trim()) return
+    openConversationModal([{ transcript: normalizeImportedText(file.text) }])
+  }, [uploadedFileAttachments])
+
   const handleTogglePasteCollapsed = useCallback(() => {
     setInputCollapsed(prev => !prev)
   }, [])
@@ -9113,6 +9138,7 @@ export default function App() {
             onToggleStar={handleToggleStar}
             onSignOut={handleSignOut}
             onActiveTabChange={handleHistoryActiveTabChange}
+            historyTabResetKey={historyTabResetKey}
           />
         )}
 
@@ -9174,7 +9200,18 @@ export default function App() {
                 Sign in
               </button>
             )}
-            {user && transcript && (
+            {user && isMobileViewport && (activeConversationId || activeCluster) && (
+              <button
+                type="button"
+                className="nav-new-chat-button"
+                onClick={handleNewChat}
+                aria-label="New chat"
+                title="New chat"
+              >
+                <img className="nav-new-chat-icon" src={addIcon} alt="" aria-hidden="true" />
+              </button>
+            )}
+            {user && (activeConversationId || activeCluster) && (
               <button
                 type="button"
                 className="nav-view-chats-button"
@@ -9187,10 +9224,10 @@ export default function App() {
             )}
             {isMobileViewport ? (
               <div className="nav-export-slot">
-                {user && activeConversation && visibleNotes.length > 0 && !activeCluster && (
+                {user && (activeConversationId || activeCluster) && visibleNotes.length > 0 && (
                   <ShareMenu
                     variant="nav"
-                    conversation={activeConversation}
+                    conversation={notesPanelConversation}
                     onShare={handleCanvasShare}
                     onOpenNotionExport={openNotionExport}
                     shareStatus={canvasShareStatus}
@@ -9198,10 +9235,10 @@ export default function App() {
                 )}
               </div>
             ) : (
-              user && activeConversation && visibleNotes.length > 0 && (
+              user && (activeConversationId || activeCluster) && visibleNotes.length > 0 && (
                 <ShareMenu
                   variant="nav"
-                  conversation={activeConversation}
+                  conversation={notesPanelConversation}
                   onShare={handleCanvasShare}
                   onOpenNotionExport={openNotionExport}
                   shareStatus={canvasShareStatus}
@@ -9267,6 +9304,7 @@ export default function App() {
             transcript={transcript}
             uploadedFileAttachments={uploadedFileAttachments}
             onRemoveUploadedFile={handleRemoveUploadedFile}
+            onViewUploadedFile={handleViewUploadedFile}
             pasteBoxCollapsed={pasteBoxCollapsed}
             inputCollapseEnabled={inputCollapseEnabled}
             onToggleCollapsed={handleTogglePasteCollapsed}

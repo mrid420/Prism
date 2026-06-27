@@ -11,6 +11,22 @@ import { platformFromUrl } from "./lib/platformFromUrl.js"
 
 export const MAX_LINK_ATTACHMENTS = 24
 
+const FILE_TYPE_LABELS = {
+  md: "MARKDOWN",
+  txt: "TEXT",
+  rtf: "RICH TEXT",
+  docx: "DOCX",
+  doc: "DOC",
+  json: "JSON",
+  sdoc: "SDOC",
+}
+
+function getFileTypeLabel(fileName, extension) {
+  const ext = (extension || fileName?.split(".").pop() || "").toLowerCase()
+  if (!ext) return "FILE"
+  return FILE_TYPE_LABELS[ext] || ext.toUpperCase()
+}
+
 function ViewChatIcon() {
   return (
     <svg
@@ -210,7 +226,27 @@ function TextAttachmentCardInner({ text, order, timestamp, formattedTimestamp, o
 
 export const TextAttachmentCard = memo(TextAttachmentCardInner)
 
-function FileAttachmentCardInner({ fileName, extension, lineCount, order, onRemove, onViewConversation }) {
+function FileAttachmentCardInner({
+  fileName,
+  extension,
+  lineCount,
+  text,
+  order,
+  onRemove,
+  onViewConversation,
+}) {
+  const [copied, setCopied] = useState(false)
+  const hasText = Boolean(text?.trim())
+  const fileTypeLabel = getFileTypeLabel(fileName, extension)
+
+  const handleCopy = useCallback(async (event) => {
+    event.stopPropagation()
+    if (!text?.trim()) return
+    await navigator.clipboard.writeText(text.trim())
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1800)
+  }, [text])
+
   const handleViewConversation = useCallback((event) => {
     event.stopPropagation()
     onViewConversation?.()
@@ -234,18 +270,44 @@ function FileAttachmentCardInner({ fileName, extension, lineCount, order, onRemo
         {order !== undefined && <div className="chat-link-order">#{order}</div>}
       </div>
       <div className="uploaded-file-name">{fileName}</div>
+      <div className="chat-link-url uploaded-file-type">
+        <span className="uploaded-file-type-name">{fileTypeLabel}</span>
+        <span className="uploaded-file-type-suffix">FILE</span>
+      </div>
       <div className="uploaded-file-meta">
         {lineCount > 0
           ? `${lineCount} line${lineCount === 1 ? "" : "s"}`
           : "Uploaded file"}
       </div>
+      {hasText && (
+        <button
+          className="chat-link-copy"
+          onClick={handleCopy}
+          type="button"
+          aria-label={copied ? "Copied file content" : "Copy file content"}
+          title={copied ? "Copied" : "Copy file content"}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect x="9" y="9" width="11" height="11" rx="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          </svg>
+        </button>
+      )}
       {onViewConversation && (
         <button
           className="chat-link-view"
           onClick={handleViewConversation}
           type="button"
-          aria-label="View imported conversation"
-          title="View imported conversation"
+          aria-label="View file content"
+          title="View file content"
         >
           <ViewChatIcon />
         </button>
@@ -259,6 +321,7 @@ export const FileAttachmentCard = memo(FileAttachmentCardInner)
 function ChatLinkAttachmentsInner({
   uploadedFileAttachments = [],
   onRemoveUploadedFile,
+  onViewUploadedFile,
   activeSourceAttachments,
   visiblePendingLinkAttachments,
   onOpenLink,
@@ -276,13 +339,15 @@ function ChatLinkAttachmentsInner({
 
   return (
     <div className="uploaded-file-preview input-attachment-preview input-link-attachments">
-      {uploadedFileAttachments.map((file, fileIndex) => (
+      {uploadedFileAttachments.map((file) => (
         <FileAttachmentCard
           key={file.id}
           fileName={file.fileName}
           extension={file.extension}
           lineCount={file.lineCount}
+          text={file.text}
           onRemove={onRemoveUploadedFile ? () => onRemoveUploadedFile(file.id) : undefined}
+          onViewConversation={onViewUploadedFile ? () => onViewUploadedFile(file.id) : undefined}
         />
       ))}
       {activeSourceAttachments.map((attachment, attachmentIndex) => (
@@ -301,6 +366,7 @@ function ChatLinkAttachmentsInner({
             fileName={attachment.fileName}
             extension={attachment.extension}
             lineCount={attachment.lineCount}
+            text={attachment.transcript}
             order={attachmentIndex + 1}
             onViewConversation={() => onViewActiveAttachment(attachmentIndex)}
           />
