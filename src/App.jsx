@@ -69,7 +69,7 @@ import {
   waitForScrollSettled,
 } from "./lib/noteCardEnterAnimation.js"
 import { platformFromUrl } from "./lib/platformFromUrl.js"
-import { refract } from "./lib/refract"
+import { refractStream } from "./lib/refract"
 import { logSplitTiming } from "./lib/splitTiming.js"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
 import { hydrateStoredClusters, hydrateStoredClusterSummaries, collectNoteIdsFromStoredClusters, purgeExpiredDeletedClusters, refreshNoteClusters } from "./lib/clusterNotes"
@@ -7999,21 +7999,46 @@ export default function App() {
       setTranscript(text)
       setLoadingMessage("Extracting topics...")
       logSplitTiming("OpenAI split call started")
-      const result = await refract(textToRefract, detailLevel, {
-        mode: splitMode || "topic",
-        customKeywords,
-      })
-      logSplitTiming(`OpenAI split call finished (${result.length} notes)`)
       const appendedAt = batchTimestamp || new Date().toISOString()
       const resolvedSplitMode = splitMode || "topic"
-      const displayResult = result.map(note => ({ ...note, createdAt: appendedAt, detailLevel, splitMode: resolvedSplitMode }))
+      const displayResult = []
+
+      const handleStreamedNote = (note) => {
+        const displayNote = { ...note, createdAt: appendedAt, detailLevel, splitMode: resolvedSplitMode }
+        displayResult.push(displayNote)
+
+        if (displayResult.length === 1) {
+          logSplitTiming("First streamed note received — revealing")
+          setLoading(false)
+          setLoadingMessage("")
+          setInputCollapsed(true)
+          setInputCollapseEnabled(true)
+          clearConversationSearch()
+          requestAnimationFrame(() => {
+            document.getElementById("notes-panel")?.scrollIntoView({ behavior: "smooth", block: "start" })
+          })
+        }
+
+        setNotes(isContinuingSession ? [...displayResult, ...existingNotes] : [...displayResult])
+        if (displayResult.length === 1) {
+          setNoteColors(isContinuingSession ? existingNoteColors : {})
+        }
+        scheduleNotesEnterAnimation([displayNote])
+      }
+
+      await refractStream(textToRefract, detailLevel, {
+        mode: resolvedSplitMode,
+        customKeywords,
+      }, { onNote: handleStreamedNote })
+
+      logSplitTiming(`OpenAI split call finished (${displayResult.length} notes)`)
+
+      if (displayResult.length === 0) {
+        throw new Error("The split did not return any notes. Try again, or adjust the detail level.")
+      }
+
       completedDisplayResult = displayResult
-      awaitingRevealNoteKeysRef.current = new Set(displayResult.map(getNoteAnimationKey))
-      setEnterAnimationTick(tick => tick + 1)
-      setNotes(isContinuingSession ? [...displayResult, ...existingNotes] : displayResult)
-      setNoteColors(isContinuingSession ? existingNoteColors : {})
-      clearConversationSearch()
-      logSplitTiming(`Notes committed to React state (${displayResult.length} cards, awaiting reveal)`)
+      logSplitTiming(`Notes committed to React state (${displayResult.length} cards)`)
 
       // Notes are already in React state, so clear the composer and let the
       // cards reveal immediately. The Supabase write runs in the background.
@@ -8087,9 +8112,6 @@ export default function App() {
       if (splitCompleted) {
         setInputCollapsed(true)
         setInputCollapseEnabled(true)
-        if (completedDisplayResult?.length) {
-          revealNotesAfterScroll(completedDisplayResult)
-        }
       }
     }
   }

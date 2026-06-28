@@ -1,4 +1,4 @@
-import { callOpenAI } from './client.js'
+import { callOpenAI, streamOpenAI } from './client.js'
 
 const notesSchema = {
   type: 'object',
@@ -64,6 +64,66 @@ function splitTranscriptIntoTurns(transcript) {
 
 function buildNumberedTranscript(turns) {
   return turns.map((turn, index) => `[T${index + 1}] ${turn}`).join('\n\n')
+}
+
+// Incrementally extracts complete note objects from a streamed
+// `{"notes":[ {...}, {...} ]}` payload. Feed it text chunks via push();
+// it returns any note objects that became complete since the last call.
+// The scanner is string- and escape-aware so braces/brackets inside note
+// text don't confuse the brace-depth tracking.
+function createNotesStreamParser() {
+  let buffer = ''
+  let cursor = 0
+  let inString = false
+  let escaped = false
+  let enteredArray = false
+  let depth = 0
+  let noteStart = -1
+
+  return function push(chunk) {
+    buffer += chunk
+    const completedNotes = []
+
+    for (; cursor < buffer.length; cursor++) {
+      const char = buffer[cursor]
+
+      if (inString) {
+        if (escaped) escaped = false
+        else if (char === '\\') escaped = true
+        else if (char === '"') inString = false
+        continue
+      }
+
+      if (char === '"') {
+        inString = true
+        continue
+      }
+
+      if (!enteredArray) {
+        if (char === '[') enteredArray = true
+        continue
+      }
+
+      if (char === '{') {
+        if (depth === 0) noteStart = cursor
+        depth++
+      } else if (char === '}') {
+        depth--
+        if (depth === 0 && noteStart >= 0) {
+          const objectText = buffer.slice(noteStart, cursor + 1)
+          noteStart = -1
+          try {
+            completedNotes.push(JSON.parse(objectText))
+          } catch {
+            // Incomplete/invalid object — skip; the final non-stream parse
+            // (if any) would catch genuine issues.
+          }
+        }
+      }
+    }
+
+    return completedNotes
+  }
 }
 
 function reconstructSource(turns, sourceTurns) {
@@ -163,4 +223,41 @@ export async function refract(transcript, detailLevel = 50, splitOptions = {}) {
     content: note?.content ?? '',
     source: reconstructSource(turns, note?.sourceTurns),
   }))
+}
+
+// Streaming variant of refract(). Invokes onNote(note) as each note finishes
+// generating, so the UI can reveal cards progressively. Resolves with
+// { count, usage } once the stream completes.
+export async function streamRefract(transcript, detailLevel = 50, splitOptions = {}, { onNote } = {}) {
+  if (typeof transcript !== 'string' || !transcript.trim()) {
+    throw new Error('Transcript must be a non-empty string.')
+  }
+
+  const turns = splitTranscriptIntoTurns(transcript)
+  const numberedTranscript = turns.length > 0 ? buildNumberedTranscript(turns) : transcript
+
+  const pushChunk = createNotesStreamParser()
+  let count = 0
+
+  const { usage } = await streamOpenAI({
+    instructions: getSplitInstructions(splitOptions.mode ?? 'topic', {
+      detailLevel,
+      customKeywords: splitOptions.customKeywords ?? '',
+    }),
+    input: numberedTranscript,
+    schema: notesSchema,
+    schemaName: 'notes_response',
+    onDelta: (delta) => {
+      for (const raw of pushChunk(delta)) {
+        count++
+        onNote?.({
+          title: raw?.title ?? '',
+          content: raw?.content ?? '',
+          source: reconstructSource(turns, raw?.sourceTurns),
+        })
+      }
+    },
+  })
+
+  return { count, usage }
 }

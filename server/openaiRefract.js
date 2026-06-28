@@ -1,5 +1,5 @@
 import { readJsonBody } from '../api/lib/localApi.js'
-import { refract } from './openai/refract.js'
+import { refract, streamRefract } from './openai/refract.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -12,11 +12,36 @@ export default async function handler(req, res) {
   const splitOptions = body?.splitOptions && typeof body.splitOptions === 'object'
     ? body.splitOptions
     : {}
+  const wantsStream = body?.stream === true
+
+  if (!wantsStream) {
+    try {
+      const notes = await refract(transcript, detailLevel, splitOptions)
+      return res.status(200).json({ notes })
+    } catch (error) {
+      return res.status(500).json({ error: error.message || 'Refract request failed.' })
+    }
+  }
+
+  res.statusCode = 200
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
+  res.setHeader('Cache-Control', 'no-cache, no-transform')
+  res.setHeader('Connection', 'keep-alive')
+  res.setHeader('X-Accel-Buffering', 'no')
+  if (typeof res.flushHeaders === 'function') res.flushHeaders()
+
+  const send = (payload) => {
+    res.write(`data: ${JSON.stringify(payload)}\n\n`)
+  }
 
   try {
-    const notes = await refract(transcript, detailLevel, splitOptions)
-    return res.status(200).json({ notes })
+    const { usage } = await streamRefract(transcript, detailLevel, splitOptions, {
+      onNote: (note) => send({ type: 'note', note }),
+    })
+    send({ type: 'done', usage: usage ?? null })
+    res.end()
   } catch (error) {
-    return res.status(500).json({ error: error.message || 'Refract request failed.' })
+    send({ type: 'error', error: error.message || 'Refract request failed.' })
+    res.end()
   }
 }

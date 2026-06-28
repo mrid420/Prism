@@ -55,10 +55,112 @@ export async function callOpenAI({ instructions, input, schema, schemaName, mode
     throw new Error(message)
   }
 
+  if (data?.usage) {
+    console.log('[OpenAI usage]', JSON.stringify(data.usage))
+  }
+
   const outputText = extractOutputText(data)
   if (!outputText) {
     throw new Error('OpenAI response did not include any text output.')
   }
 
   return outputText
+}
+
+// Streaming variant of callOpenAI. Invokes onDelta(textChunk) for each
+// incremental piece of the model's text output and resolves with { usage }
+// once the stream completes.
+export async function streamOpenAI({
+  instructions,
+  input,
+  schema,
+  schemaName,
+  model = 'gpt-4o-mini-2024-07-18',
+  onDelta,
+}) {
+  const response = await fetch(OPENAI_API_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${getOpenAIApiKey()}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      input,
+      instructions,
+      stream: true,
+      ...(schema
+        ? {
+            text: {
+              format: {
+                type: 'json_schema',
+                name: schemaName,
+                strict: true,
+                schema,
+              },
+            },
+          }
+        : {}),
+    }),
+  })
+
+  if (!response.ok || !response.body) {
+    const data = await response.json().catch(() => null)
+    const message =
+      data?.error?.message ||
+      data?.message ||
+      `OpenAI request failed with status ${response.status}.`
+    throw new Error(message)
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let usage = null
+
+  const handleEvent = (rawEvent) => {
+    const dataLines = rawEvent
+      .split('\n')
+      .filter(line => line.startsWith('data:'))
+    if (dataLines.length === 0) return
+
+    const json = dataLines.map(line => line.slice(5).trimStart()).join('\n')
+    if (!json || json === '[DONE]') return
+
+    let event
+    try {
+      event = JSON.parse(json)
+    } catch {
+      return
+    }
+
+    if (event.type === 'response.output_text.delta' && typeof event.delta === 'string') {
+      onDelta?.(event.delta)
+    } else if (event.type === 'response.completed' || event.type === 'response.incomplete') {
+      usage = event.response?.usage ?? usage
+    } else if (event.type === 'error') {
+      throw new Error(event.error?.message || event.message || 'OpenAI streaming error.')
+    }
+  }
+
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+
+    let separatorIndex
+    while ((separatorIndex = buffer.indexOf('\n\n')) !== -1) {
+      const rawEvent = buffer.slice(0, separatorIndex)
+      buffer = buffer.slice(separatorIndex + 2)
+      handleEvent(rawEvent)
+    }
+  }
+
+  if (buffer.trim()) handleEvent(buffer)
+
+  if (usage) {
+    console.log('[OpenAI usage]', JSON.stringify(usage))
+  }
+
+  return { usage }
 }
