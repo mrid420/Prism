@@ -8015,11 +8015,16 @@ export default function App() {
       clearConversationSearch()
       logSplitTiming(`Notes committed to React state (${displayResult.length} cards, awaiting reveal)`)
 
+      // Notes are already in React state, so clear the composer and let the
+      // cards reveal immediately. The Supabase write runs in the background.
+      resetPasteInput("")
+      setUploadedFileAttachments([])
+
       if (user) {
         setSaveMsg(continuingConversationId ? "Updating history..." : "Saving to history...")
-        logSplitTiming("Saving notes to Supabase started")
-        const conversation = continuingConversationId
-          ? await appendConversationWithCards({
+        logSplitTiming("Saving notes to Supabase started (background, non-blocking)")
+        const savePromise = continuingConversationId
+          ? appendConversationWithCards({
             id: continuingConversationId,
             transcript: text,
             notes: displayResult,
@@ -8027,33 +8032,40 @@ export default function App() {
             sourceType,
             sourceUrl,
           })
-          : await saveConversationWithCards({
+          : saveConversationWithCards({
             transcript: text,
             notes: displayResult,
             noteColors: {},
             sourceType,
             sourceUrl,
           })
-        logSplitTiming("Saving notes to Supabase finished (no per-note embeddings generated in this flow)")
-        setConversations(prev => {
-          const existing = prev.find(item => item.id === conversation.id)
-          const topicCount = continuingConversationId
-            ? (existing?.topic_count ?? 0) + displayResult.length
-            : displayResult.length
 
-          return [{
-            ...conversation,
-            starred: existing?.starred ?? conversation.starred ?? false,
-            last_viewed_at: existing?.last_viewed_at ?? conversation.last_viewed_at ?? null,
-            topic_count: topicCount,
-          }, ...prev.filter(item => item.id !== conversation.id)]
-        })
-        setActiveConversationId(conversation.id)
-        conversationCacheRef.current.delete(conversation.id)
-        setSaveMsg(continuingConversationId ? "Updated history" : "Saved to history")
-        setTimeout(() => setSaveMsg(""), 3000)
-        resetPasteInput("")
-        setUploadedFileAttachments([])
+        savePromise
+          .then(conversation => {
+            logSplitTiming("Saving notes to Supabase finished (background)")
+            setConversations(prev => {
+              const existing = prev.find(item => item.id === conversation.id)
+              const topicCount = continuingConversationId
+                ? (existing?.topic_count ?? 0) + displayResult.length
+                : displayResult.length
+
+              return [{
+                ...conversation,
+                starred: existing?.starred ?? conversation.starred ?? false,
+                last_viewed_at: existing?.last_viewed_at ?? conversation.last_viewed_at ?? null,
+                topic_count: topicCount,
+              }, ...prev.filter(item => item.id !== conversation.id)]
+            })
+            setActiveConversationId(conversation.id)
+            conversationCacheRef.current.delete(conversation.id)
+            setSaveMsg(continuingConversationId ? "Updated history" : "Saved to history")
+            setTimeout(() => setSaveMsg(""), 3000)
+          })
+          .catch(err => {
+            logSplitTiming(`Background Supabase save failed: ${err.message}`)
+            setSaveMsg("")
+            setError(`Your split is shown, but saving to history failed: ${err.message}`)
+          })
       } else {
         logSplitTiming("Skipping Supabase save (guest session)")
         if (sourceUrl) {
@@ -8062,8 +8074,6 @@ export default function App() {
             setSessionSourceAttachments(attachments)
           }
         }
-        resetPasteInput("")
-        setUploadedFileAttachments([])
       }
       splitCompleted = true
       logSplitTiming("Split flow completed, scheduling card reveal")

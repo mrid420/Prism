@@ -10,9 +10,12 @@ const notesSchema = {
         properties: {
           title: { type: 'string' },
           content: { type: 'string' },
-          source: { type: 'string' },
+          sourceTurns: {
+            type: 'array',
+            items: { type: 'integer' },
+          },
         },
-        required: ['title', 'content', 'source'],
+        required: ['title', 'content', 'sourceTurns'],
         additionalProperties: false,
       },
     },
@@ -22,7 +25,62 @@ const notesSchema = {
 }
 
 const SOURCE_RULES =
-  'The transcript is speaker-labelled with turns such as "User:" and assistant names. For each note, include a "source" field containing every conversation turn (user and assistant) that supports that note. Include complete turns, not partial quotes. Do not omit relevant back-and-forth exchanges. Do not include turns about unrelated content. Do not duplicate the same turn across notes unless it genuinely spans multiple notes. Do not include repeated UI labels. Return only the structured JSON that matches the schema.'
+  'The transcript is split into numbered turns, each prefixed with a marker like "[T1]", "[T2]". For each note, set "sourceTurns" to an array of the turn numbers (integers only, without the "T" prefix) for every conversation turn — user and assistant — that supports that note. Reference complete turns, not partial quotes, and do not omit relevant back-and-forth exchanges. Do not reference turns about unrelated content. Do not place the same turn number in more than one note unless that turn genuinely spans multiple notes. NEVER output the turn text itself — only the integer turn numbers. Return only the structured JSON that matches the schema.'
+
+const SPEAKER_LABEL_PATTERN = 'Human|User|You|Claude|ChatGPT|Gemini|Meta AI|Perplexity|Grok|DeepSeek|Kimi AI|Kimi|Assistant|AI'
+const SPEAKER_LINE_RE = new RegExp(`^(${SPEAKER_LABEL_PATTERN})\\s*:`, 'i')
+
+function splitTranscriptIntoTurns(transcript) {
+  const normalized = transcript.replace(/\r\n?/g, '\n').trim()
+  if (!normalized) return []
+
+  const lines = normalized.split('\n')
+  const hasSpeakerLabels = lines.some(line => SPEAKER_LINE_RE.test(line.trim()))
+
+  // No speaker labels (e.g. pasted prose or a document) — fall back to paragraphs.
+  if (!hasSpeakerLabels) {
+    return normalized
+      .split(/\n{2,}/)
+      .map(part => part.trim())
+      .filter(Boolean)
+  }
+
+  const turns = []
+  let current = null
+  for (const line of lines) {
+    if (SPEAKER_LINE_RE.test(line.trim())) {
+      if (current !== null) turns.push(current)
+      current = line
+    } else if (current === null) {
+      if (line.trim()) current = line
+    } else {
+      current += `\n${line}`
+    }
+  }
+  if (current !== null) turns.push(current)
+
+  return turns.map(turn => turn.trim()).filter(Boolean)
+}
+
+function buildNumberedTranscript(turns) {
+  return turns.map((turn, index) => `[T${index + 1}] ${turn}`).join('\n\n')
+}
+
+function reconstructSource(turns, sourceTurns) {
+  if (!Array.isArray(sourceTurns) || turns.length === 0) return ''
+
+  const seen = new Set()
+  for (const raw of sourceTurns) {
+    const index = Number(raw)
+    if (!Number.isInteger(index) || index < 1 || index > turns.length) continue
+    seen.add(index)
+  }
+
+  return Array.from(seen)
+    .sort((a, b) => a - b)
+    .map(index => turns[index - 1])
+    .join('\n\n')
+}
 
 function getTopicSplitInstructions(detailLevel) {
   const level = Math.max(0, Math.min(100, Number(detailLevel) || 50))
@@ -70,12 +128,15 @@ export async function refract(transcript, detailLevel = 50, splitOptions = {}) {
     throw new Error('Transcript must be a non-empty string.')
   }
 
+  const turns = splitTranscriptIntoTurns(transcript)
+  const numberedTranscript = turns.length > 0 ? buildNumberedTranscript(turns) : transcript
+
   const outputText = await callOpenAI({
     instructions: getSplitInstructions(splitOptions.mode ?? 'topic', {
       detailLevel,
       customKeywords: splitOptions.customKeywords ?? '',
     }),
-    input: transcript,
+    input: numberedTranscript,
     schema: notesSchema,
     schemaName: 'notes_response',
   })
@@ -87,8 +148,19 @@ export async function refract(transcript, detailLevel = 50, splitOptions = {}) {
     throw new Error('Could not parse OpenAI response as JSON.')
   }
 
-  if (Array.isArray(parsed)) return parsed
-  if (Array.isArray(parsed.notes)) return parsed.notes
+  const rawNotes = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.notes)
+      ? parsed.notes
+      : null
 
-  throw new Error('Unexpected response shape: ' + JSON.stringify(parsed).slice(0, 200))
+  if (!rawNotes) {
+    throw new Error('Unexpected response shape: ' + JSON.stringify(parsed).slice(0, 200))
+  }
+
+  return rawNotes.map(note => ({
+    title: note?.title ?? '',
+    content: note?.content ?? '',
+    source: reconstructSource(turns, note?.sourceTurns),
+  }))
 }
