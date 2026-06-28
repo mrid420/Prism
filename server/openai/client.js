@@ -55,10 +55,6 @@ export async function callOpenAI({ instructions, input, schema, schemaName, mode
     throw new Error(message)
   }
 
-  if (data?.usage) {
-    console.log('[OpenAI usage]', JSON.stringify(data.usage))
-  }
-
   const outputText = extractOutputText(data)
   if (!outputText) {
     throw new Error('OpenAI response did not include any text output.')
@@ -157,10 +153,6 @@ export async function streamOpenAI({
   }
 
   if (buffer.trim()) handleEvent(buffer)
-
-  if (usage) {
-    console.log('[OpenAI usage]', JSON.stringify(usage))
-  }
 
   return { usage }
 }

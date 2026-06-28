@@ -5,7 +5,6 @@ import P1SequenceLoader from "./P1SequenceLoader.jsx"
 import { ChatLinkAttachments, MAX_LINK_ATTACHMENTS } from "./ChatLinkCard.jsx"
 import { getUrlHost, isUrl } from "./lib/platformFromUrl.js"
 import Tooltip from "./Tooltip.jsx"
-import { startSplitTiming } from "./lib/splitTiming.js"
 import { DetailSlider, SplitModeMenu, CopyIcon, getSplitButtonLabel } from "./pasteInputUi.jsx"
 
 export const CHAT_UPLOAD_ACCEPT = ".txt,.rtf,.docx,.sdoc,.json,.md,.doc"
@@ -411,7 +410,6 @@ export default function PasteInputBox({
   }, [input, transcript])
 
   const handleRefractClick = useCallback(() => {
-    startSplitTiming(`Split button clicked (${input.trim().length} chars, ${pendingSourceAttachments.length} pending links)`)
     if (guestPasteTutorialStep === 4) {
       onGuestPasteTutorialComplete?.()
     }

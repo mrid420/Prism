@@ -70,7 +70,6 @@ import {
 } from "./lib/noteCardEnterAnimation.js"
 import { platformFromUrl } from "./lib/platformFromUrl.js"
 import { refractStream } from "./lib/refract"
-import { logSplitTiming } from "./lib/splitTiming.js"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
 import { hydrateStoredClusters, hydrateStoredClusterSummaries, collectNoteIdsFromStoredClusters, purgeExpiredDeletedClusters, refreshNoteClusters } from "./lib/clusterNotes"
 import {
@@ -7203,7 +7202,6 @@ export default function App() {
         const panel = document.getElementById("notes-panel")
 
         const startReveal = () => {
-          logSplitTiming(`Cards rendered on screen (reveal animation started, ${noteList.length} cards)`)
           awaitingRevealNoteKeysRef.current = new Set()
           scheduleNotesEnterAnimation(noteList)
         }
@@ -7810,12 +7808,10 @@ export default function App() {
     }
 
     if (!text && pendingLinks.length === 0) {
-      logSplitTiming("Split aborted — no text, links, or files")
       setError("Paste a chat, add a link, or upload a file to split.")
       setInputCollapsed(false)
       return
     }
-    logSplitTiming(`handleRefract started (guest=${!user}, continuing=${Boolean(continuingConversationId)}, ${textToRefract.length} chars to split)`)
     const existingConversation = continuingConversationId
       ? conversations.find(conversation => conversation.id === continuingConversationId)
       : null
@@ -7858,7 +7854,6 @@ export default function App() {
       if (pendingLinks.length > 0) {
         inputWasUrl = true
         setLoadingMessage("Fetching conversation...")
-        logSplitTiming(`Fetching ${pendingLinks.length} chat link(s) started`)
         let combinedTranscript = ""
 
         for (const link of pendingLinks) {
@@ -7890,7 +7885,6 @@ export default function App() {
           text = combinedTranscript
           textToRefract = combinedTranscript
         }
-        logSplitTiming(`Fetching chat link(s) finished (${text.length} chars)`)
       } else {
         inputWasUrl = isUrl(text)
 
@@ -7898,7 +7892,6 @@ export default function App() {
           sourceType = "url"
           sourceUrl = text
           setLoadingMessage("Fetching conversation...")
-          logSplitTiming("Fetching pasted URL started")
           const res = await fetch(fetchChatApiPath(text), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -7911,7 +7904,6 @@ export default function App() {
           if (!data?.transcript) throw new Error("The chat link response did not include a transcript.")
           text = data.transcript
           textToRefract = data.transcript
-          logSplitTiming(`Fetching pasted URL finished (${text.length} chars)`)
         }
       }
 
@@ -7998,7 +7990,6 @@ export default function App() {
 
       setTranscript(text)
       setLoadingMessage("Extracting topics...")
-      logSplitTiming("OpenAI split call started")
       const appendedAt = batchTimestamp || new Date().toISOString()
       const resolvedSplitMode = splitMode || "topic"
       const displayResult = []
@@ -8008,7 +7999,6 @@ export default function App() {
         displayResult.push(displayNote)
 
         if (displayResult.length === 1) {
-          logSplitTiming("First streamed note received — revealing")
           setLoading(false)
           setLoadingMessage("")
           setInputCollapsed(true)
@@ -8031,14 +8021,11 @@ export default function App() {
         customKeywords,
       }, { onNote: handleStreamedNote })
 
-      logSplitTiming(`OpenAI split call finished (${displayResult.length} notes)`)
-
       if (displayResult.length === 0) {
         throw new Error("The split did not return any notes. Try again, or adjust the detail level.")
       }
 
       completedDisplayResult = displayResult
-      logSplitTiming(`Notes committed to React state (${displayResult.length} cards)`)
 
       // Notes are already in React state, so clear the composer and let the
       // cards reveal immediately. The Supabase write runs in the background.
@@ -8047,7 +8034,6 @@ export default function App() {
 
       if (user) {
         setSaveMsg(continuingConversationId ? "Updating history..." : "Saving to history...")
-        logSplitTiming("Saving notes to Supabase started (background, non-blocking)")
         const savePromise = continuingConversationId
           ? appendConversationWithCards({
             id: continuingConversationId,
@@ -8067,7 +8053,6 @@ export default function App() {
 
         savePromise
           .then(conversation => {
-            logSplitTiming("Saving notes to Supabase finished (background)")
             setConversations(prev => {
               const existing = prev.find(item => item.id === conversation.id)
               const topicCount = continuingConversationId
@@ -8087,12 +8072,10 @@ export default function App() {
             setTimeout(() => setSaveMsg(""), 3000)
           })
           .catch(err => {
-            logSplitTiming(`Background Supabase save failed: ${err.message}`)
             setSaveMsg("")
             setError(`Your split is shown, but saving to history failed: ${err.message}`)
           })
       } else {
-        logSplitTiming("Skipping Supabase save (guest session)")
         if (sourceUrl) {
           const attachments = parseConversationSourceAttachments(sourceUrl)
           if (attachments.length > 0) {
@@ -8101,9 +8084,7 @@ export default function App() {
         }
       }
       splitCompleted = true
-      logSplitTiming("Split flow completed, scheduling card reveal")
     } catch (err) {
-      logSplitTiming(`Split failed: ${err.message}`)
       setError(err.message)
       setSaveMsg("")
     } finally {
