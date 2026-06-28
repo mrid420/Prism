@@ -1,6 +1,24 @@
 import { readJsonBody } from '../../api/lib/localApi.js'
 import { requireAuthUser, sendError } from '../../api/lib/auth.js'
-import { exportNotesToNotion, getNotionIntegration } from '../../api/lib/notion.js'
+import { exportNotesToNotion, getAppOrigin, getNotionIntegration, getNotionSettings } from '../../api/lib/notion.js'
+
+function normalizeExportNote(note) {
+  return {
+    id: note.id ? String(note.id) : null,
+    title: String(note.title || 'Untitled note').trim() || 'Untitled note',
+    content: String(note.content || ''),
+    source: String(note.source || ''),
+    colorIndex: note.colorIndex ?? note.color_index ?? null,
+    colorLabel: note.colorLabel ?? null,
+    splitMode: note.splitMode ?? note.split_mode ?? null,
+    conversationId: note.conversationId ? String(note.conversationId) : null,
+    conversationTitle: String(note.conversationTitle || note.sourceChat || '').trim(),
+    conversationSourceType: String(note.conversationSourceType || note.sourceType || '').trim(),
+    conversationSourceUrl: String(note.conversationSourceUrl || note.sourceUrl || '').trim(),
+    platform: String(note.platform || '').trim(),
+    clusterTitle: String(note.clusterTitle || '').trim(),
+  }
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -11,11 +29,13 @@ export default async function handler(req, res) {
     const user = await requireAuthUser(req)
     const body = req.body && typeof req.body === 'object' ? req.body : await readJsonBody(req)
     const destinationId = String(body.destinationId || '').trim()
-    const destinationType = body.destinationType === 'database' ? 'database' : 'page'
+    const mode = body.mode === 'pages' ? 'pages' : 'database'
+    const destinationType = 'page'
+    const databaseName = String(body.databaseName || '').trim()
     const notes = Array.isArray(body.notes) ? body.notes : []
 
-    if (!destinationId) {
-      const error = new Error('Choose a Notion page or database to export to.')
+    if (mode === 'pages' && !destinationId) {
+      const error = new Error('Choose a Notion page to export to.')
       error.statusCode = 400
       throw error
     }
@@ -33,19 +53,29 @@ export default async function handler(req, res) {
       throw error
     }
 
+    const settings = await getNotionSettings(user.id, integration.workspace_id)
     const exported = await exportNotesToNotion({
       accessToken: integration.access_token,
+      userId: user.id,
+      workspaceId: integration.workspace_id,
+      settings,
+      mode,
       destinationId,
       destinationType,
-      notes: notes.map(note => ({
-        title: String(note.title || 'Untitled note').trim() || 'Untitled note',
-        content: String(note.content || ''),
-      })),
+      databaseName,
+      notes: notes.map(normalizeExportNote),
+      appOrigin: getAppOrigin(req.headers?.origin),
     })
 
     return res.status(200).json({
-      exportedCount: exported.length,
-      pages: exported,
+      exportedCount: exported.exported?.length ?? 0,
+      skippedCount: exported.skipped?.length ?? 0,
+      databaseCreated: Boolean(exported.databaseCreated),
+      databaseId: exported.databaseId ?? null,
+      databaseUrl: exported.databaseUrl ?? null,
+      mode: exported.mode,
+      pages: exported.exported,
+      skipped: exported.skipped,
     })
   } catch (error) {
     sendError(res, error)

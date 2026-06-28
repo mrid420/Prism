@@ -2461,41 +2461,16 @@ function AuthModal({ open, onClose }) {
 }
 
 const NOTION_RETURN_STORAGE_KEY = "prism-notion-return"
-const NOTION_DEFAULT_DESTINATION_KEY = "prism-notion-default-destination"
 
-function readStoredNotionDestination() {
-  try {
-    const raw = localStorage.getItem(NOTION_DEFAULT_DESTINATION_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw)
-    if (!parsed?.id || !parsed?.type) return null
-    return parsed
-  } catch {
-    return null
-  }
-}
-
-function storeNotionDestination(destination) {
-  try {
-    localStorage.setItem(
-      NOTION_DEFAULT_DESTINATION_KEY,
-      JSON.stringify({
-        id: destination.id,
-        type: destination.type,
-        title: destination.title,
-      })
-    )
-  } catch {}
-}
-
-function pickNotionDestination(destinations) {
-  if (!destinations.length) return null
-  const stored = readStoredNotionDestination()
-  if (stored) {
-    const match = destinations.find(item => item.id === stored.id)
-    if (match) return match
-  }
-  return destinations[0]
+function NotionMark() {
+  return (
+    <svg viewBox="0 0 120 126" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+      <path
+        d="M20.6 18.3c4 3.2 5.5 3 13 2.5l70.6-4.2c1.5 0 .3-1.5-.2-1.7L92.3 6.3c-2.2-1.7-5.2-3.7-10.9-3.2L13 6.3c-2.5.2-3 1.5-2 2.5l9.6 9.5Zm4.3 16.7v74.3c0 4 2 5.5 6.5 5.2l77.6-4.5c4.5-.2 5-3 5-6.2V35.5c0-3.2-1.2-5-4-4.7l-81 4.7c-3 .2-4 1.7-4 4.5Zm76 4c.5 2.2 0 4.5-2.2 4.7l-3.7.7v54.8c-3.2 1.7-6.2 2.7-8.7 2.7-4 0-5-1.2-8-5L53.8 62.4v37.3l7.7 1.7s0 4.5-6.2 4.5l-17.2 1c-.5-1 0-3.5 1.7-4l4.5-1.2V48.2l-6.2-.5c-.5-2.2.7-5.5 4.2-5.7l18.5-1.2 25.5 39V44.5l-6.5-.7c-.5-2.7 1.5-4.7 4-4.9l16.8-1Z"
+        fill="currentColor"
+      />
+    </svg>
+  )
 }
 
 function NotionExportModal({ exportContext, onClose }) {
@@ -2504,12 +2479,15 @@ function NotionExportModal({ exportContext, onClose }) {
   const [workspaceName, setWorkspaceName] = useState("")
   const [destinations, setDestinations] = useState([])
   const [selectedDestinationId, setSelectedDestinationId] = useState("")
+  const [exportMode, setExportMode] = useState("database")
+  const [hasSavedDatabase, setHasSavedDatabase] = useState(false)
+  const [databaseName, setDatabaseName] = useState("Prism Notes")
   const [connecting, setConnecting] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [successMessage, setSuccessMessage] = useState("")
+  const [successNotionUrl, setSuccessNotionUrl] = useState("")
   const [err, setErr] = useState("")
   const [awaitingDestinationPick, setAwaitingDestinationPick] = useState(false)
-  const autoExportAttemptedRef = useRef(false)
 
   useEffect(() => {
     const handleKey = (event) => { if (event.key === "Escape") onClose() }
@@ -2517,31 +2495,66 @@ function NotionExportModal({ exportContext, onClose }) {
     return () => document.removeEventListener("keydown", handleKey)
   }, [onClose])
 
-  async function runExport(destination) {
-    if (!destination) {
-      setErr("Choose a Notion page or database.")
+  async function runExport() {
+    const needsDestination = exportMode === "pages" || !hasSavedDatabase
+    const destination = destinations.find(item => item.id === selectedDestinationId)
+
+    if (needsDestination && !destination) {
+      setErr("Choose a Notion page.")
+      setAwaitingDestinationPick(true)
+      return false
+    }
+
+    if (exportMode === "database" && !hasSavedDatabase && !databaseName.trim()) {
+      setErr("Name your Notion database.")
       return false
     }
 
     setExporting(true)
     setErr("")
     setSuccessMessage("")
-    setSelectedDestinationId(destination.id)
+    setSuccessNotionUrl("")
+    if (destination) setSelectedDestinationId(destination.id)
 
     try {
       const result = await exportNotesToNotion({
-        destinationId: destination.id,
-        destinationType: destination.type,
+        mode: exportMode,
+        destinationId: needsDestination ? destination.id : null,
+        destinationType: "page",
+        databaseName,
         notes: exportContext.notes,
       })
-      storeNotionDestination(destination)
-      setSuccessMessage(
-        `Exported ${result.exportedCount} note${result.exportedCount === 1 ? "" : "s"} to Notion.`
-      )
+
+      if (result.mode === "database" && (result.databaseCreated || result.databaseId)) {
+        setHasSavedDatabase(true)
+      }
+
+      const exportedCount = result.exportedCount ?? 0
+      const skippedCount = result.skippedCount ?? 0
+      setSuccessNotionUrl(exportMode === "database" ? result.databaseUrl || "" : "")
+      if (exportMode === "database") {
+        if (exportedCount === 0 && skippedCount > 0) {
+          setSuccessMessage(`All ${skippedCount} note${skippedCount === 1 ? "" : "s"} already exist in your Prism Notes database.`)
+        } else {
+          setSuccessMessage(
+            `Exported ${exportedCount} note${exportedCount === 1 ? "" : "s"} to your Prism Notes database${
+              skippedCount ? ` and skipped ${skippedCount} already exported note${skippedCount === 1 ? "" : "s"}` : ""
+            }.`
+          )
+        }
+      } else {
+        setSuccessMessage(
+          `Exported ${exportedCount} note${exportedCount === 1 ? "" : "s"} as Notion page${exportedCount === 1 ? "" : "s"}.`
+        )
+      }
       setAwaitingDestinationPick(false)
       return true
     } catch (error) {
       setErr(error.message)
+      if (error.code === "notion_database_missing" || error.code === "notion_database_parent_required") {
+        setHasSavedDatabase(false)
+        setExportMode("database")
+      }
       setAwaitingDestinationPick(true)
       return false
     } finally {
@@ -2551,13 +2564,14 @@ function NotionExportModal({ exportContext, onClose }) {
 
   useEffect(() => {
     let cancelled = false
-    autoExportAttemptedRef.current = false
 
     async function loadNotionState() {
       setLoading(true)
       setErr("")
       setSuccessMessage("")
+      setSuccessNotionUrl("")
       setAwaitingDestinationPick(false)
+      setExportMode("database")
 
       try {
         const status = await fetchNotionStatus()
@@ -2565,6 +2579,7 @@ function NotionExportModal({ exportContext, onClose }) {
 
         setConnected(Boolean(status.connected))
         setWorkspaceName(status.workspaceName || "")
+        setHasSavedDatabase(Boolean(status.hasDatabase))
 
         if (!status.connected) {
           setDestinations([])
@@ -2575,7 +2590,7 @@ function NotionExportModal({ exportContext, onClose }) {
         const destinationData = await fetchNotionDestinations()
         if (cancelled) return
 
-        const items = destinationData.destinations || []
+        const items = (destinationData.destinations || []).filter(item => item.type === "page")
         setDestinations(items)
 
         if (items.length === 0) {
@@ -2585,15 +2600,9 @@ function NotionExportModal({ exportContext, onClose }) {
           return
         }
 
-        const preferred = pickNotionDestination(items)
-        setSelectedDestinationId(preferred?.id || items[0].id)
-
-        if (preferred && !autoExportAttemptedRef.current) {
-          autoExportAttemptedRef.current = true
-          await runExport(preferred)
-          if (cancelled) return
-          return
-        }
+        const preferredId = status.pagesParentId || status.databaseParentPageId || items[0].id
+        const preferred = items.find(item => item.id === preferredId) || items[0]
+        setSelectedDestinationId(preferred?.id || "")
 
         setAwaitingDestinationPick(true)
       } catch (error) {
@@ -2627,113 +2636,214 @@ function NotionExportModal({ exportContext, onClose }) {
   }
 
   async function handleExport() {
-    const destination = destinations.find(item => item.id === selectedDestinationId)
-    await runExport(destination)
-  }
-
-  async function handleDestinationChange(event) {
-    const nextId = event.target.value
-    setSelectedDestinationId(nextId)
-    if (exporting || successMessage) return
-
-    const destination = destinations.find(item => item.id === nextId)
-    if (destination && awaitingDestinationPick) {
-      await runExport(destination)
-    }
+    await runExport()
   }
 
   const noteCount = exportContext.notes.length
   const selectedDestination = destinations.find(item => item.id === selectedDestinationId)
-  const showDestinationPicker = connected && !loading && (awaitingDestinationPick || exporting) && !successMessage
+  const showDestinationPicker = connected && !loading && !successMessage && (
+    exportMode === "pages" || !hasSavedDatabase
+  )
+  const exportLead = connected
+    ? exporting
+      ? exportMode === "database"
+        ? `Exporting ${noteCount} note${noteCount === 1 ? "" : "s"} to your Prism Notes database…`
+        : `Exporting ${noteCount} note${noteCount === 1 ? "" : "s"} as Notion page${noteCount === 1 ? "" : "s"}…`
+      : successMessage
+        ? `Your notes from "${exportContext.title}" are in Notion.`
+        : exportMode === "database"
+          ? hasSavedDatabase
+            ? `Add ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}" to your Prism Notes database. Already exported notes are skipped.`
+            : `Create a searchable Prism Notes database in Notion, then add ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}".`
+          : `Export ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}" as individual pages under a Notion page.`
+    : "Connect your Notion account to export notes into your workspace."
+  const exportButtonDisabled = exporting ||
+    (showDestinationPicker && !selectedDestinationId) ||
+    (exportMode === "database" && !hasSavedDatabase && !databaseName.trim())
 
   return (
-    <div className="modal-overlay" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <div className="modal notion-export-modal">
-        <div className="modal-header">
-          <span className="modal-title">Export to Notion</span>
-          <button className="modal-close" type="button" onClick={onClose}>×</button>
-        </div>
+    <div className="modal-overlay notion-export-overlay" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div className="notion-export-panel" role="dialog" aria-modal="true" aria-label="Export to Notion">
+        <button className="notion-export-close" type="button" onClick={onClose} aria-label="Close">×</button>
 
-        <div className="modal-body notion-export-body">
+        <p className="split-mode-dropdown-label notion-export-title">Export to Notion</p>
+
+        <div className="notion-export-content">
           <p className="notion-export-lead">
-            {connected
-              ? exporting
-                ? `Exporting ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}" to Notion…`
-                : successMessage
-                  ? `Your notes from "${exportContext.title}" are in Notion.`
-                  : `Choose where to send ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}". Each note becomes its own Notion page.`
-              : "Connect your Notion account to export each note as a separate page with its title and content."}
+            {exportLead}
           </p>
 
-          {loading && <p className="notion-export-muted">Checking Notion connection…</p>}
-          {exporting && !loading && <p className="notion-export-muted">Creating pages in Notion…</p>}
+          {connected && !loading && (
+            <p className="notion-export-status">
+              <span className="notion-export-status-dot" aria-hidden="true" />
+              Connected to {workspaceName || "Notion"}
+            </p>
+          )}
+
+          {connected && !loading && !successMessage && (
+            <div className="notion-export-mode-group" role="radiogroup" aria-label="Notion export mode">
+              <button
+                className={`notion-export-mode${exportMode === "pages" ? " notion-export-mode-active" : ""}`}
+                type="button"
+                role="radio"
+                aria-checked={exportMode === "pages"}
+                onClick={() => {
+                  setExportMode("pages")
+                  setErr("")
+                }}
+                disabled={exporting}
+              >
+                <span className="notion-export-mode-dot" aria-hidden="true" />
+                <span>
+                  <span className="notion-export-mode-title">Pages</span>
+                  <span className="notion-export-mode-description">Quick, one page per note</span>
+                </span>
+              </button>
+              <button
+                className={`notion-export-mode${exportMode === "database" ? " notion-export-mode-active" : ""}`}
+                type="button"
+                role="radio"
+                aria-checked={exportMode === "database"}
+                onClick={() => {
+                  setExportMode("database")
+                  setErr("")
+                }}
+                disabled={exporting}
+              >
+                <span className="notion-export-mode-dot" aria-hidden="true" />
+                <span>
+                  <span className="notion-export-mode-title">Database</span>
+                  <span className="notion-export-mode-description">Recommended — searchable, filterable</span>
+                </span>
+              </button>
+            </div>
+          )}
+
+          {(loading || (exporting && !loading)) && (
+            <p className="notion-export-progress" role="status">
+              <span className="spinner notion-export-spinner" aria-hidden="true" />
+              {loading ? "Checking Notion connection…" : exportMode === "database" ? "Adding rows in Notion…" : "Creating pages in Notion…"}
+            </p>
+          )}
 
           {showDestinationPicker && (
             <div className="notion-export-connected">
-              <p className="notion-export-workspace">
-                Connected to {workspaceName || "Notion"}
-              </p>
-
-              <label className="notion-export-label" htmlFor="notion-destination">
-                Destination page or database
+              <label className="split-mode-dropdown-label" htmlFor="notion-destination">
+                {exportMode === "database" ? "Create inside" : "Parent page"}
               </label>
               <select
                 id="notion-destination"
                 className="notion-export-select"
                 value={selectedDestinationId}
-                onChange={handleDestinationChange}
+                onChange={(event) => setSelectedDestinationId(event.target.value)}
                 disabled={exporting || destinations.length === 0}
               >
                 {destinations.length === 0 && (
-                  <option value="">No pages or databases found</option>
+                  <option value="">No pages found</option>
                 )}
                 {destinations.map(destination => (
                   <option key={destination.id} value={destination.id}>
-                    {destination.type === "database" ? "Database" : "Page"} · {destination.title}
+                    Page · {destination.title}
                   </option>
                 ))}
               </select>
 
+              {exportMode === "database" && !hasSavedDatabase && (
+                <>
+                  <label className="split-mode-dropdown-label" htmlFor="notion-database-name">
+                    Database name
+                  </label>
+                  <input
+                    id="notion-database-name"
+                    className="notion-export-input"
+                    type="text"
+                    value={databaseName}
+                    onChange={(event) => setDatabaseName(event.target.value)}
+                    disabled={exporting}
+                  />
+                </>
+              )}
+
               {selectedDestination && (
                 <p className="notion-export-hint">
-                  Notes will be created inside{" "}
-                  {selectedDestination.type === "database" ? "this database" : "this page"}.
+                  {exportMode === "database"
+                    ? "Prism will create and remember one database for this workspace."
+                    : "Each note will be created as a separate child page."}
                 </p>
               )}
             </div>
           )}
 
-          {err && <p className="notion-export-error">{err}</p>}
-          {successMessage && <p className="notion-export-success">{successMessage}</p>}
+          {err && (
+            <p className="notion-export-banner notion-export-banner--error" role="alert">
+              <svg className="notion-export-banner-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.3" />
+                <path d="M8 5v3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                <circle cx="8" cy="11" r="0.85" fill="currentColor" />
+              </svg>
+              <span>{err}</span>
+            </p>
+          )}
+          {successMessage && (
+            <p className="notion-export-banner notion-export-banner--success" role="status">
+              <svg className="notion-export-banner-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.3" />
+                <path d="m5.2 8.2 1.9 1.9 3.7-4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>
+                {successMessage}
+                {successNotionUrl && (
+                  <a
+                    className="notion-export-banner-link"
+                    href={successNotionUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View in Notion
+                  </a>
+                )}
+              </span>
+            </p>
+          )}
         </div>
 
-        <div className="modal-footer notion-export-footer">
-          <button className="btn-ghost" type="button" onClick={onClose}>
-            {successMessage ? "Close" : "Cancel"}
+        {!loading && !connected && (
+          <button
+            className="notion-export-action"
+            type="button"
+            onClick={handleConnect}
+            disabled={connecting}
+          >
+            {connecting ? (
+              <>
+                <span className="spinner notion-export-spinner" aria-hidden="true" />
+                Redirecting…
+              </>
+            ) : (
+              <>
+                <span className="notion-export-action-mark" aria-hidden="true">
+                  <NotionMark />
+                </span>
+                Connect Notion
+              </>
+            )}
           </button>
+        )}
 
-          {!loading && !connected && (
-            <button
-              className="btn-accent"
-              type="button"
-              onClick={handleConnect}
-              disabled={connecting}
-            >
-              {connecting ? "Redirecting…" : "Connect Notion"}
-            </button>
-          )}
-
-          {!loading && connected && awaitingDestinationPick && !successMessage && !exporting && (
-            <button
-              className="btn-accent"
-              type="button"
-              onClick={handleExport}
-              disabled={!selectedDestinationId || destinations.length === 0}
-            >
-              Export
-            </button>
-          )}
-        </div>
+        {!loading && connected && awaitingDestinationPick && !successMessage && !exporting && (
+          <button
+            className="notion-export-action"
+            type="button"
+            onClick={handleExport}
+            disabled={exportButtonDisabled}
+          >
+            {exportMode === "database"
+              ? hasSavedDatabase
+                ? "Export to Database"
+                : "Create Database & Export"
+              : "Export as Pages"}
+          </button>
+        )}
       </div>
     </div>
   )
@@ -8563,6 +8673,28 @@ export default function App() {
     }
   }
 
+  function buildNotionExportNote(note, index, conversation) {
+    const noteColorKey = getNoteColorKey(note, index)
+    const platform = collectConversationPlatforms({
+      ...conversation,
+      transcript: conversation?.transcript || transcript,
+    })[0]
+
+    return {
+      id: note.id ?? null,
+      title: note.title,
+      content: note.content,
+      source: note.source ?? "",
+      colorIndex: noteColors[noteColorKey] ?? note.colorIndex ?? note.color_index ?? null,
+      splitMode: note.splitMode ?? note.split_mode ?? null,
+      conversationId: note.conversationId ?? note.conversation_id ?? conversation?.id ?? null,
+      conversationTitle: conversation?.title || "Prism notes",
+      conversationSourceType: conversation?.source_type ?? conversation?.sourceType ?? null,
+      conversationSourceUrl: conversation?.source_url ?? conversation?.sourceUrl ?? null,
+      platform: platform ? PLATFORM_LABELS[platform] || "Other" : "Other",
+    }
+  }
+
   async function openNotionExport(conversation, { autoExportAfterConnect = false } = {}) {
     if (!user) {
       setAuthOpen(true)
@@ -8575,17 +8707,17 @@ export default function App() {
       let shareNotes = null
 
       if (conversation.id === activeConversationId && notes.length > 0) {
-        shareNotes = notes.map(note => ({
-          title: note.title,
-          content: note.content,
-        }))
+        const fullConversation = await loadConversation(conversation.id)
+        title = fullConversation.title
+        shareNotes = fullConversation.cards.map((card, index) =>
+          buildNotionExportNote(card, index, fullConversation)
+        )
       } else {
         const fullConversation = await loadConversation(conversation.id)
         title = fullConversation.title
-        shareNotes = fullConversation.cards.map(card => ({
-          title: card.title,
-          content: card.content,
-        }))
+        shareNotes = fullConversation.cards.map((card, index) =>
+          buildNotionExportNote(card, index, fullConversation)
+        )
       }
 
       if (!shareNotes.length) {
@@ -8669,15 +8801,22 @@ export default function App() {
     }
 
     if (!conversation?.id || conversation.id === activeConversationId) {
-      setNotionExportContext({
-        conversation: conversation || { id: null, title: "Prism notes" },
-        title: conversation?.title || "Prism notes",
-        notes: notes.map(note => ({
-          title: note.title,
-          content: note.content,
-        })),
-        autoExportAfterConnect: false,
-      })
+      try {
+        const exportConversation = conversation?.id
+          ? await loadConversation(conversation.id)
+          : { ...conversation, title: conversation?.title || "Prism notes", cards: notes, transcript }
+
+        setNotionExportContext({
+          conversation: conversation || { id: null, title: "Prism notes" },
+          title: exportConversation.title || conversation?.title || "Prism notes",
+          notes: (exportConversation.cards ?? notes).map((note, index) =>
+            buildNotionExportNote(note, index, exportConversation)
+          ),
+          autoExportAfterConnect: false,
+        })
+      } catch (error) {
+        setHistoryError(error.message)
+      }
       return
     }
 
@@ -8701,7 +8840,7 @@ export default function App() {
       setNotionExportContext({
         conversation: activeConversation || { id: noteList[0].id, title: noteList[0].title },
         title: noteList.length === 1 ? noteList[0].title : `${noteList.length} notes`,
-        notes: noteList.map(note => ({ title: note.title, content: note.content })),
+        notes: noteList.map((note, index) => buildNotionExportNote(note, index, activeConversation)),
       })
       return
     }

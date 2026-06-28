@@ -54,6 +54,7 @@ create table if not exists public.topic_cards (
   source text not null default '',
   color_index integer not null default 0,
   position integer not null default 0,
+  notion_page_id text,
   created_at timestamptz not null default now()
 );
 
@@ -66,8 +67,27 @@ alter table if exists public.topic_cards
 alter table if exists public.topic_cards
   add column if not exists split_mode text;
 
+alter table if exists public.topic_cards
+  add column if not exists notion_page_id text;
+
+create index if not exists topic_cards_user_notion_page_idx
+  on public.topic_cards (user_id, notion_page_id)
+  where notion_page_id is not null;
+
 create index if not exists conversations_user_created_idx
   on public.conversations (user_id, created_at desc);
+
+create table if not exists public.user_notion_settings (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  notion_workspace_id text not null,
+  notion_database_id text,
+  notion_database_parent_page_id text,
+  notion_pages_parent_id text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(user_id, notion_workspace_id)
+);
 
 create index if not exists topic_cards_conversation_position_idx
   on public.topic_cards (conversation_id, position);
@@ -82,12 +102,19 @@ alter table public.profiles enable row level security;
 alter table public.conversations enable row level security;
 alter table public.topic_cards enable row level security;
 alter table public.note_cluster_snapshots enable row level security;
+alter table public.user_notion_settings enable row level security;
 
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.profiles to authenticated;
 grant select, insert, update, delete on public.conversations to authenticated;
 grant select, insert, update, delete on public.topic_cards to authenticated;
 grant select, insert, update, delete on public.note_cluster_snapshots to authenticated;
+grant select, insert, update, delete on public.user_notion_settings to authenticated;
+grant all on public.profiles to service_role;
+grant all on public.conversations to service_role;
+grant all on public.topic_cards to service_role;
+grant all on public.note_cluster_snapshots to service_role;
+grant all on public.user_notion_settings to service_role;
 
 create or replace function public.set_updated_at()
 returns trigger
@@ -102,6 +129,12 @@ $$;
 drop trigger if exists set_conversations_updated_at on public.conversations;
 create trigger set_conversations_updated_at
   before update on public.conversations
+  for each row
+  execute function public.set_updated_at();
+
+drop trigger if exists set_user_notion_settings_updated_at on public.user_notion_settings;
+create trigger set_user_notion_settings_updated_at
+  before update on public.user_notion_settings
   for each row
   execute function public.set_updated_at();
 
@@ -231,6 +264,27 @@ create policy "Cluster snapshots are updatable by their owners"
 drop policy if exists "Cluster snapshots are deletable by their owners" on public.note_cluster_snapshots;
 create policy "Cluster snapshots are deletable by their owners"
   on public.note_cluster_snapshots for delete
+  using (user_id = auth.uid());
+
+drop policy if exists "Notion settings are viewable by their owners" on public.user_notion_settings;
+create policy "Notion settings are viewable by their owners"
+  on public.user_notion_settings for select
+  using (user_id = auth.uid());
+
+drop policy if exists "Notion settings are insertable by their owners" on public.user_notion_settings;
+create policy "Notion settings are insertable by their owners"
+  on public.user_notion_settings for insert
+  with check (user_id = auth.uid());
+
+drop policy if exists "Notion settings are updatable by their owners" on public.user_notion_settings;
+create policy "Notion settings are updatable by their owners"
+  on public.user_notion_settings for update
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+drop policy if exists "Notion settings are deletable by their owners" on public.user_notion_settings;
+create policy "Notion settings are deletable by their owners"
+  on public.user_notion_settings for delete
   using (user_id = auth.uid());
 
 create or replace function public.purge_expired_deleted_conversations()

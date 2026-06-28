@@ -21,7 +21,9 @@ async function notionRequest(path, options = {}) {
 
   const payload = await response.json().catch(() => ({}))
   if (!response.ok) {
-    throw new Error(payload.error || 'Notion request failed.')
+    const error = new Error(payload.error || 'Notion request failed.')
+    if (payload.code) error.code = payload.code
+    throw error
   }
 
   return payload
@@ -62,9 +64,9 @@ export async function startNotionOAuth() {
   return payload
 }
 
-export async function exportNotesToNotion({ destinationId, destinationType, notes }) {
+export async function exportNotesToNotion({ mode, destinationId, destinationType, databaseName, notes }) {
   return notionRequest('/api/notion/export', {
     method: 'POST',
-    body: JSON.stringify({ destinationId, destinationType, notes }),
+    body: JSON.stringify({ mode, destinationId, destinationType, databaseName, notes }),
   })
 }

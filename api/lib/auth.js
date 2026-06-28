@@ -40,5 +40,8 @@ export async function requireAuthUser(req) {
 
 export function sendError(res, error, fallbackMessage = 'Request failed.') {
   const statusCode = error.statusCode || 500
-  res.status(statusCode).json({ error: error.message || fallbackMessage })
+  res.status(statusCode).json({
+    error: error.message || fallbackMessage,
+    ...(error.code ? { code: error.code } : {}),
+  })
 }

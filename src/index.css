@@ -2023,7 +2023,8 @@ body.modal-open {
 .notes-feed-view-dropdown,
 .context-menu,
 .context-menu-flyout,
-.auth-modal-panel {
+.auth-modal-panel,
+.notion-export-panel {
   box-sizing: border-box;
   border-radius: var(--app-dropdown-radius);
   border: var(--app-dropdown-border);
@@ -2587,7 +2588,7 @@ body.history-panel-resizing {
 }
 
 .history-sort-option-active {
-  color: #c8b89a;
+  color: #ffffff;
   background: var(--surface-control-selected);
 }
 
@@ -5926,7 +5927,7 @@ body.history-panel-resizing {
 }
 
 .notes-feed-view-option-active {
-  color: #c8b89a;
+  color: #ffffff;
   background: rgba(200, 184, 154, 0.08);
 }
 
@@ -6691,6 +6692,24 @@ body.history-panel-resizing {
 
 .notes-feed-row > .note-card--size-lg {
   flex: var(--notes-feed-flex-lg) 1 0;
+}
+
+@media (min-width: 1024px) {
+  .notes-feed-row {
+    flex-wrap: wrap;
+  }
+
+  .notes-feed-row > .note-card--size-sm {
+    min-width: 260px;
+  }
+
+  .notes-feed-row > .note-card--size-md {
+    min-width: 390px;
+  }
+
+  .notes-feed-row > .note-card--size-lg {
+    min-width: 520px;
+  }
 }
 
 .note-batch-divider {
@@ -8208,10 +8227,50 @@ body.history-panel-resizing {
 
 .note-card-modal-card {
   --note-card-footer-icon-gap: 8.8px;
+  /* Expanded reading view gets its own breathing room instead of inheriting
+     the compact feed-card rhythm scaled up. */
+  --note-card-padding-block-edge: 16px;
+  --note-card-header-body-gap: 11px;
+  --card-body-footer-gap: 24px;
   height: auto;
   min-height: min(360px, calc(100vh - 96px));
   max-height: calc(100vh - 96px);
   box-shadow: inset 0 0 0 1px var(--note-stroke-color);
+}
+
+.note-card-modal-card .note-title {
+  margin-bottom: 14px;
+}
+
+.note-card-modal-card .note-content {
+  line-height: 1.75;
+  opacity: 0.74;
+}
+
+.note-card-modal-overlay {
+  animation: note-card-modal-overlay-in 200ms ease-out;
+}
+
+.note-card-modal-overlay .note-card-modal-card {
+  animation: note-card-modal-card-in 260ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+@keyframes note-card-modal-overlay-in {
+  from { background: rgba(0, 0, 0, 0); }
+}
+
+@keyframes note-card-modal-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-card-modal-overlay,
+  .note-card-modal-overlay .note-card-modal-card {
+    animation: none;
+  }
 }
 
 .note-card-modal-card.note-card--focused {
@@ -9181,64 +9240,275 @@ body.history-panel-resizing {
   color: rgba(255, 255, 255, 0.26);
 }
 
-.notion-export-modal {
-  max-width: 460px;
+.notion-export-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: min(360px, calc(100vw - 32px));
+  min-width: 300px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: var(--space-4);
+  box-sizing: border-box;
+  transform-origin: center center;
 }
 
-.notion-export-body {
-  gap: 14px;
+.notion-export-title {
+  padding-right: 32px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+}
+
+.notion-export-overlay {
+  animation: notion-overlay-in 200ms ease-out;
+}
+
+.notion-export-overlay .notion-export-panel {
+  animation: notion-modal-in 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes notion-overlay-in {
+  from { background: rgba(0, 0, 0, 0); }
+}
+
+@keyframes notion-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+}
+
+.notion-export-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  font-size: 20px;
+  line-height: 1;
+  color: #ffffff;
+  opacity: 0.45;
+  cursor: pointer;
+  font-family: var(--font-ui);
+  transition: opacity var(--transition-hover), transform var(--transition-control);
+}
+
+.notion-export-close:hover {
+  opacity: 0.85;
+}
+
+.notion-export-close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.notion-export-close:active {
+  transform: scale(0.92);
+}
+
+.notion-export-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-right: 4px;
+}
+
+.notion-export-content > * {
+  animation: notion-item-in 320ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+.notion-export-content > *:nth-child(1) { animation-delay: 60ms; }
+.notion-export-content > *:nth-child(2) { animation-delay: 100ms; }
+.notion-export-content > *:nth-child(3) { animation-delay: 140ms; }
+
+@keyframes notion-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 .notion-export-lead,
-.notion-export-muted,
-.notion-export-hint,
-.notion-export-workspace {
+.notion-export-hint {
   margin: 0;
   font-size: 13px;
-  line-height: 1.65;
-  color: rgba(255,255,255,0.48);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.notion-export-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-family: monospace;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: rgba(200, 184, 154, 0.52);
+}
+
+.notion-export-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6ec07a;
+  box-shadow: 0 0 0 3px rgba(110, 192, 122, 0.18);
+}
+
+.notion-export-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-family: Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+
+.notion-export-spinner {
+  width: 12px;
+  height: 12px;
+  border-color: rgba(255, 255, 255, 0.28);
+  border-top-color: transparent;
+}
+
+.notion-export-mode-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.notion-export-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  width: 100%;
+  padding: 12px 14px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  font-family: var(--font-ui);
+  cursor: pointer;
+  transition: background var(--transition-hover), border-color var(--transition-hover), color var(--transition-hover), transform var(--transition-control), box-shadow var(--transition-hover);
+}
+
+.notion-export-mode:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.notion-export-mode:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.notion-export-mode:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.notion-export-mode:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.notion-export-mode-active {
+  border-color: rgba(139, 106, 212, 0.24);
+  background: linear-gradient(135deg, rgba(139, 106, 212, 0.16), rgba(74, 127, 212, 0.08));
+  color: #ffffff;
+}
+
+.notion-export-mode-dot {
+  width: 9px;
+  height: 9px;
+  margin-top: 4px;
+  border-radius: 50%;
+  border: 1px solid rgba(245, 241, 232, 0.44);
+  box-shadow: inset 0 0 0 2px rgba(10, 14, 23, 0.9);
+}
+
+.notion-export-mode-active .notion-export-mode-dot {
+  background: #8b6ad4;
+  border-color: rgba(200, 184, 154, 0.56);
+}
+
+.notion-export-mode-title,
+.notion-export-mode-description {
+  display: block;
+}
+
+.notion-export-mode-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.notion-export-mode-description {
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-faint);
+}
+
+.notion-export-mode-active .notion-export-mode-description {
+  color: rgba(245, 241, 232, 0.48);
 }
 
 .notion-export-connected {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 
-.notion-export-workspace {
-  color: rgba(200,184,154,0.78);
-  font-size: 12px;
-}
-
-.notion-export-label {
-  font-family: monospace;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: rgba(255,255,255,0.28);
+.notion-export-connected .split-mode-dropdown-label:not(:first-child) {
+  margin-top: var(--space-2);
 }
 
 .notion-export-select {
   width: 100%;
   box-sizing: border-box;
-  padding: 10px 12px;
+  padding: 10px 36px 10px 12px;
+  border: 1px solid transparent;
   border-radius: var(--control-radius);
-  border: 1px solid var(--stroke-subtle);
-  background-color: var(--surface-control);
-  color: rgba(255,255,255,0.78);
+  background-color: transparent;
+  color: var(--text-secondary);
   font-family: var(--font-ui);
   font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
   outline: none;
   appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, rgba(255,255,255,0.28) 50%), linear-gradient(135deg, rgba(255,255,255,0.28) 50%, transparent 50%);
-  background-position: calc(100% - 14px) calc(50% - 2px), calc(100% - 9px) calc(50% - 2px);
+  background-image: linear-gradient(45deg, transparent 50%, rgba(255, 255, 255, 0.32) 50%), linear-gradient(135deg, rgba(255, 255, 255, 0.32) 50%, transparent 50%);
+  background-position: calc(100% - 16px) calc(50% - 2px), calc(100% - 11px) calc(50% - 2px);
   background-size: 5px 5px, 5px 5px;
   background-repeat: no-repeat;
+  transition: background-color var(--transition-hover), border-color var(--transition-hover), color var(--transition-hover), box-shadow var(--transition-hover), transform var(--transition-control);
 }
 
-.notion-export-select:focus {
-  border-color: var(--stroke-accent);
+.notion-export-select:hover:not(:disabled) {
+  color: var(--text-primary);
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+.notion-export-select:focus-visible {
+  border-color: rgba(139, 106, 212, 0.24);
+  background: linear-gradient(135deg, rgba(139, 106, 212, 0.16), rgba(74, 127, 212, 0.08));
   box-shadow: var(--focus-ring);
+}
+
+.notion-export-select:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .notion-export-select option {
@@ -9246,20 +9516,159 @@ body.history-panel-resizing {
   color: #f5f1e8;
 }
 
-.notion-export-error {
-  margin: 0;
+.notion-export-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
   font-size: 13px;
-  color: #c07070;
+  font-weight: 500;
+  outline: none;
+  transition: background var(--transition-hover), border-color var(--transition-hover), color var(--transition-hover), box-shadow var(--transition-hover);
 }
 
-.notion-export-success {
-  margin: 0;
-  font-size: 13px;
-  color: #8fd08f;
+.notion-export-input:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.055);
 }
 
-.notion-export-footer {
-  gap: 10px;
+.notion-export-input:focus-visible {
+  border-color: rgba(139, 106, 212, 0.24);
+  box-shadow: var(--focus-ring);
+}
+
+.notion-export-input:disabled {
+  opacity: 0.5;
+}
+
+.notion-export-connected .notion-export-hint {
+  margin-top: 2px;
+}
+
+.notion-export-hint {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+.notion-export-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--control-radius);
+  border: 1px solid transparent;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.notion-export-banner-icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+
+.notion-export-banner--error {
+  color: #d99393;
+  background: rgba(192, 112, 112, 0.1);
+  border-color: rgba(192, 112, 112, 0.24);
+}
+
+.notion-export-banner--success {
+  color: #92cf92;
+  background: rgba(110, 192, 122, 0.1);
+  border-color: rgba(110, 192, 122, 0.24);
+}
+
+.notion-export-banner-link {
+  display: inline-flex;
+  margin-left: 8px;
+  color: #b7e6b7;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color var(--transition-hover), opacity var(--transition-hover);
+}
+
+.notion-export-banner-link:hover {
+  color: #d2f5d2;
+  text-decoration: underline;
+}
+
+.notion-export-banner-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.notion-export-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  border: 1px solid rgba(139, 106, 212, 0.24);
+  border-radius: var(--control-radius);
+  background: linear-gradient(135deg, rgba(139, 106, 212, 0.16), rgba(74, 127, 212, 0.08));
+  color: #ffffff;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--transition-hover), border-color var(--transition-hover), color var(--transition-hover), transform var(--transition-control), box-shadow var(--transition-hover);
+}
+
+.notion-export-action:hover:not(:disabled) {
+  border-color: rgba(200, 184, 154, 0.18);
+  background: linear-gradient(135deg, rgba(139, 106, 212, 0.2), rgba(74, 127, 212, 0.11));
+}
+
+.notion-export-action:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.notion-export-action:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.notion-export-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.notion-export-action .notion-export-spinner {
+  border-color: rgba(255, 255, 255, 0.45);
+  border-top-color: transparent;
+}
+
+.notion-export-action-mark {
+  display: flex;
+  width: 14px;
+  height: 14px;
+  color: currentColor;
+}
+
+.notion-export-action-mark svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notion-export-overlay,
+  .notion-export-overlay .notion-export-panel,
+  .notion-export-content > * {
+    animation: none;
+  }
 }
 
 .history-delete-modal {
@@ -12026,8 +12435,10 @@ body.history-panel-resizing {
     max-width: 100%;
   }
 
-  .notion-export-modal {
-    max-width: 100%;
+  .notion-export-panel {
+    min-width: 0;
+    width: min(280px, calc(100vw - 32px));
+    max-width: calc(100vw - 32px);
   }
 
   .history-share-menu,
@@ -12041,7 +12452,8 @@ body.history-panel-resizing {
   .nav-mobile-logo-menu-dropdown,
   .note-card-footer-dropdown,
   .context-menu,
-  .auth-modal-panel {
+  .auth-modal-panel,
+  .notion-export-panel {
     max-width: calc(100vw - 32px);
   }
 
