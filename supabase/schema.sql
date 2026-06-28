@@ -6,6 +6,11 @@ create extension if not exists pgcrypto;
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   username text not null unique,
+  full_name text,
+  email text,
+  avatar_url text,
+  auth_provider text,
+  last_login_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -106,11 +111,36 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  profile_username text;
 begin
-  insert into public.profiles (id, username)
+  profile_username := coalesce(
+    nullif(new.raw_user_meta_data->>'username', ''),
+    nullif(split_part(new.email, '@', 1), ''),
+    'user'
+  );
+
+  while exists (select 1 from public.profiles where username = profile_username) loop
+    profile_username := profile_username || floor(random() * 10000)::text;
+  end loop;
+
+  insert into public.profiles (
+    id,
+    username,
+    full_name,
+    email,
+    avatar_url,
+    auth_provider,
+    last_login_at
+  )
   values (
     new.id,
-    coalesce(nullif(new.raw_user_meta_data->>'username', ''), split_part(new.email, '@', 1))
+    profile_username,
+    coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name'),
+    new.email,
+    coalesce(new.raw_user_meta_data->>'avatar_url', new.raw_user_meta_data->>'picture'),
+    coalesce(new.raw_app_meta_data->>'provider', 'email'),
+    now()
   )
   on conflict (id) do nothing;
 

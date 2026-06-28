@@ -70,12 +70,13 @@ import {
 } from "./lib/noteCardEnterAnimation.js"
 import { platformFromUrl } from "./lib/platformFromUrl.js"
 import { refract } from "./lib/refract"
+import { logSplitTiming } from "./lib/splitTiming.js"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
 import { hydrateStoredClusters, hydrateStoredClusterSummaries, collectNoteIdsFromStoredClusters, purgeExpiredDeletedClusters, refreshNoteClusters } from "./lib/clusterNotes"
 import {
   supabase,
-  signUpWithProfile,
   signInWithPassword,
+  signInWithGoogle,
   loadProfile,
   saveConversationWithCards,
   appendConversationWithCards,
@@ -2337,33 +2338,56 @@ function NoteCard({
   )
 }
 
-function AuthModal({ onClose }) {
-  const [mode, setMode] = useState("signin")
-  const [username, setUsername] = useState("")
+function AuthModal({ open, onClose }) {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [passwordVisible, setPasswordVisible] = useState(false)
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState("")
-  const ref = useRef(null)
+  const passwordRef = useRef(null)
 
   useEffect(() => {
-    const handleKey = (e) => { if (e.key === "Escape") onClose() }
-    document.addEventListener("keydown", handleKey)
-    return () => document.removeEventListener("keydown", handleKey)
-  }, [onClose])
+    if (!open) return
+    setEmail("")
+    setPassword("")
+    setPasswordVisible(false)
+    setErr("")
+    setLoading(false)
+  }, [open])
 
-  async function handleSubmit(e) {
-    e.preventDefault()
+  useEffect(() => {
+    if (passwordVisible) passwordRef.current?.focus()
+  }, [passwordVisible])
+
+  async function handleGoogleSignIn() {
     setLoading(true)
     setErr("")
 
     try {
-      if (mode === "signup") {
-        await signUpWithProfile({ username, email, password })
-      } else {
-        await signInWithPassword({ email, password })
+      await signInWithGoogle()
+    } catch (error) {
+      setErr(error.message)
+      setLoading(false)
+    }
+  }
+
+  async function handleSubmit(e, requestClose) {
+    e.preventDefault()
+    setErr("")
+
+    if (!passwordVisible) {
+      if (!email.trim()) {
+        setErr("Enter your email address.")
+        return
       }
-      onClose()
+      setPasswordVisible(true)
+      return
+    }
+
+    setLoading(true)
+    try {
+      await signInWithPassword({ email, password })
+      requestClose()
     } catch (error) {
       setErr(error.message)
     } finally {
@@ -2372,56 +2396,68 @@ function AuthModal({ onClose }) {
   }
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="modal modal-auth" ref={ref}>
+    <SlideModalShell open={open} onClose={onClose} panelClassName="modal-auth">
+      {({ requestClose }) => (
         <div className="auth-modal-panel">
-          <div className="auth-modal-head">
-            <button className="modal-close" type="button" onClick={onClose} aria-label="Close">×</button>
-          </div>
-          <form className="auth-modal-form" onSubmit={handleSubmit}>
-            <p className="split-mode-option-desc">
-              {mode === "signup"
-                ? "Choose a username and password. Your chats and cards will save to this account automatically."
-                : "Use your email and password to reopen your saved chats."}
-            </p>
-            {mode === "signup" && (
+          <button className="modal-close" type="button" onClick={requestClose} aria-label="Close">×</button>
+
+          <form className="auth-modal-form" onSubmit={(e) => handleSubmit(e, requestClose)}>
+            <p className="auth-modal-form-title">Continue with your Email</p>
+
+            <div className="auth-modal-fields">
               <input
-                className="split-mode-keywords-input"
-                type="text"
+                className="auth-modal-input"
+                type="email"
                 required
-                minLength={3}
-                placeholder="Username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Enter your Email address...."
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoFocus
               />
-            )}
-            <input
-              className="split-mode-keywords-input"
-              type="email"
-              required
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <input
-              className="split-mode-keywords-input"
-              type="password"
-              required
-              minLength={6}
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            {err && <p className="auth-modal-error">{err}</p>}
-            <div className="auth-modal-actions">
-              <button className="btn-accent" type="submit" disabled={loading}>
-                {loading ? "Working…" : mode === "signup" ? "Create account" : "Continue"}
-              </button>
+              {passwordVisible && (
+                <input
+                  ref={passwordRef}
+                  className="auth-modal-input auth-modal-input--password"
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="Enter your password...."
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              )}
             </div>
+
+            {err && <p className="auth-modal-error">{err}</p>}
+
+            <button className="auth-modal-submit" type="submit" disabled={loading}>
+              {loading ? "Working…" : "Continue"}
+            </button>
           </form>
+
+          <div className="auth-modal-divider">
+            <span>or continue with</span>
+          </div>
+
+          <button
+            className="auth-modal-google"
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={loading}
+          >
+            <span className="auth-modal-google-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                <path fill="#FBBC05" d="M5.84 14.1c-.22-.66-.35-1.36-.35-2.1s.13-1.44.35-2.1V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l3.66-2.84z" />
+                <path fill="#EA4335" d="M12 5.37c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.08 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06L5.84 9.9C6.71 7.3 9.14 5.37 12 5.37z" />
+              </svg>
+            </span>
+            <span className="auth-modal-google-word">Google</span>
+          </button>
         </div>
-      </div>
-    </div>
+      )}
+    </SlideModalShell>
   )
 }
 
@@ -3613,7 +3649,7 @@ function HistoryPanelCollapsedRail({
   onSelectCluster,
   onToggleClusterExpanded,
 }) {
-  const displayName = profile?.username || user.email?.split("@")[0] || "Account"
+  const displayName = historyDisplayName(user, profile)
   const initial = displayName.charAt(0).toUpperCase()
   const [starredOpen, setStarredOpen] = useState(false)
   const [starredTab, setStarredTab] = useState("chats")
@@ -3717,7 +3753,7 @@ function HistoryPanelCollapsedRail({
           aria-label={`Sign out as ${displayName}`}
           title={displayName}
         >
-          <span className="history-avatar" aria-hidden="true">{initial}</span>
+          <HistoryAvatar profile={profile} initial={initial} />
         </button>
       </div>
 
@@ -4957,8 +4993,27 @@ function HistoryClusterNote({ note, colorClass, selected = false, onSelect, sear
   )
 }
 
+function historyDisplayName(user, profile) {
+  return profile?.full_name || profile?.username || user.email?.split("@")[0] || "Account"
+}
+
+function HistoryAvatar({ profile, initial }) {
+  if (profile?.avatar_url) {
+    return (
+      <img
+        className="history-avatar history-avatar--image"
+        src={profile.avatar_url}
+        alt=""
+        referrerPolicy="no-referrer"
+      />
+    )
+  }
+
+  return <span className="history-avatar" aria-hidden="true">{initial}</span>
+}
+
 function getHistoryAccountMeta(user, profile) {
-  const displayName = profile?.username || user.email?.split("@")[0] || "Account"
+  const displayName = historyDisplayName(user, profile)
   const subscriptionTier = resolveSubscriptionTier(user, profile)
   return {
     displayName,
@@ -4969,7 +5024,7 @@ function getHistoryAccountMeta(user, profile) {
 }
 
 function HistoryAccountSection({ user, profile, onSignOut, chatCount, noteCount }) {
-  const displayName = profile?.username || user.email?.split("@")[0] || "Account"
+  const displayName = historyDisplayName(user, profile)
   const initial = displayName.charAt(0).toUpperCase()
   const chatLabel = chatCount === 1 ? "chat" : "chats"
   const noteLabel = noteCount === 1 ? "note" : "notes"
@@ -4984,7 +5039,7 @@ function HistoryAccountSection({ user, profile, onSignOut, chatCount, noteCount 
         onClick={onSignOut}
         aria-label={`Sign out as ${displayName}`}
       >
-        <span className="history-avatar" aria-hidden="true">{initial}</span>
+        <HistoryAvatar profile={profile} initial={initial} />
         <span className="history-panel-account-text">
           <span className="history-panel-account-heading">
             <span className="history-username">{displayName}</span>
@@ -5798,7 +5853,7 @@ function HistoryPanel({
                   onClick={onSignOut}
                   aria-label={`Sign out as ${accountMeta.displayName}`}
                 >
-                  <span className="history-avatar" aria-hidden="true">{accountMeta.initial}</span>
+                  <HistoryAvatar profile={profile} initial={accountMeta.initial} />
                 </button>
                 {mobileDrawerOpen && (
                   <button
@@ -7148,6 +7203,7 @@ export default function App() {
         const panel = document.getElementById("notes-panel")
 
         const startReveal = () => {
+          logSplitTiming(`Cards rendered on screen (reveal animation started, ${noteList.length} cards)`)
           awaitingRevealNoteKeysRef.current = new Set()
           scheduleNotesEnterAnimation(noteList)
         }
@@ -7224,12 +7280,19 @@ export default function App() {
       setHistoryError("")
       try {
         void purgeExpiredDeletedConversations().catch(() => {})
-        const [profileData, conversationData, deletedData] = await Promise.all([
-          loadProfile(),
+        const [profileResult, conversationData, deletedData] = await Promise.all([
+          loadProfile().then(
+            value => ({ ok: true, value }),
+            error => ({ ok: false, error })
+          ),
           loadConversations(),
           loadDeletedConversations(),
         ])
-        setProfile(profileData)
+        if (profileResult.ok) {
+          setProfile(profileResult.value)
+        } else {
+          setHistoryError(profileResult.error.message)
+        }
         setConversations(conversationData)
         setDeletedConversations(deletedData)
       } catch (error) {
@@ -7257,6 +7320,7 @@ export default function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null)
       if (session?.user) {
+        setAuthOpen(false)
         if (event === "SIGNED_IN") fetchAccount()
       } else {
         setProfile(null)
@@ -7746,10 +7810,12 @@ export default function App() {
     }
 
     if (!text && pendingLinks.length === 0) {
+      logSplitTiming("Split aborted — no text, links, or files")
       setError("Paste a chat, add a link, or upload a file to split.")
       setInputCollapsed(false)
       return
     }
+    logSplitTiming(`handleRefract started (guest=${!user}, continuing=${Boolean(continuingConversationId)}, ${textToRefract.length} chars to split)`)
     const existingConversation = continuingConversationId
       ? conversations.find(conversation => conversation.id === continuingConversationId)
       : null
@@ -7792,6 +7858,7 @@ export default function App() {
       if (pendingLinks.length > 0) {
         inputWasUrl = true
         setLoadingMessage("Fetching conversation...")
+        logSplitTiming(`Fetching ${pendingLinks.length} chat link(s) started`)
         let combinedTranscript = ""
 
         for (const link of pendingLinks) {
@@ -7823,6 +7890,7 @@ export default function App() {
           text = combinedTranscript
           textToRefract = combinedTranscript
         }
+        logSplitTiming(`Fetching chat link(s) finished (${text.length} chars)`)
       } else {
         inputWasUrl = isUrl(text)
 
@@ -7830,6 +7898,7 @@ export default function App() {
           sourceType = "url"
           sourceUrl = text
           setLoadingMessage("Fetching conversation...")
+          logSplitTiming("Fetching pasted URL started")
           const res = await fetch(fetchChatApiPath(text), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -7842,6 +7911,7 @@ export default function App() {
           if (!data?.transcript) throw new Error("The chat link response did not include a transcript.")
           text = data.transcript
           textToRefract = data.transcript
+          logSplitTiming(`Fetching pasted URL finished (${text.length} chars)`)
         }
       }
 
@@ -7928,10 +7998,12 @@ export default function App() {
 
       setTranscript(text)
       setLoadingMessage("Extracting topics...")
+      logSplitTiming("OpenAI split call started")
       const result = await refract(textToRefract, detailLevel, {
         mode: splitMode || "topic",
         customKeywords,
       })
+      logSplitTiming(`OpenAI split call finished (${result.length} notes)`)
       const appendedAt = batchTimestamp || new Date().toISOString()
       const resolvedSplitMode = splitMode || "topic"
       const displayResult = result.map(note => ({ ...note, createdAt: appendedAt, detailLevel, splitMode: resolvedSplitMode }))
@@ -7941,9 +8013,11 @@ export default function App() {
       setNotes(isContinuingSession ? [...displayResult, ...existingNotes] : displayResult)
       setNoteColors(isContinuingSession ? existingNoteColors : {})
       clearConversationSearch()
+      logSplitTiming(`Notes committed to React state (${displayResult.length} cards, awaiting reveal)`)
 
       if (user) {
         setSaveMsg(continuingConversationId ? "Updating history..." : "Saving to history...")
+        logSplitTiming("Saving notes to Supabase started")
         const conversation = continuingConversationId
           ? await appendConversationWithCards({
             id: continuingConversationId,
@@ -7960,6 +8034,7 @@ export default function App() {
             sourceType,
             sourceUrl,
           })
+        logSplitTiming("Saving notes to Supabase finished (no per-note embeddings generated in this flow)")
         setConversations(prev => {
           const existing = prev.find(item => item.id === conversation.id)
           const topicCount = continuingConversationId
@@ -7980,6 +8055,7 @@ export default function App() {
         resetPasteInput("")
         setUploadedFileAttachments([])
       } else {
+        logSplitTiming("Skipping Supabase save (guest session)")
         if (sourceUrl) {
           const attachments = parseConversationSourceAttachments(sourceUrl)
           if (attachments.length > 0) {
@@ -7990,7 +8066,9 @@ export default function App() {
         setUploadedFileAttachments([])
       }
       splitCompleted = true
+      logSplitTiming("Split flow completed, scheduling card reveal")
     } catch (err) {
+      logSplitTiming(`Split failed: ${err.message}`)
       setError(err.message)
       setSaveMsg("")
     } finally {
@@ -9051,7 +9129,7 @@ export default function App() {
         segments={modalSegments}
         onClose={() => setModalOpen(false)}
       />
-      {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
+      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
       {deleteConfirm && (
         <HistoryDeleteConfirmModal
           itemType={deleteConfirm.itemType}
@@ -9350,7 +9428,7 @@ export default function App() {
             <div className="hero-line hero-line-bottom" aria-hidden="true" />
             <section id="what-is-prism" className="guest-what-is-prism">
               <p className="guest-what-is-prism-text">
-                <span className="guest-what-is-prism-lead">Your Second Brain for AI Conversations.</span>
+                <span className="guest-what-is-prism-lead">Your AI Memory.</span>
               </p>
               <p className="guest-what-is-prism-text guest-what-is-prism-text--secondary">
                 <span className="guest-what-is-prism-lead">

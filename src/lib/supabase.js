@@ -127,28 +127,100 @@ export async function signInWithPassword({ email, password }) {
   return data
 }
 
+function authProviderFromUser(user) {
+  return user.app_metadata?.provider || user.identities?.[0]?.provider || "email"
+}
+
+function profileFieldsFromUser(user) {
+  const meta = user.user_metadata ?? {}
+  const email = user.email || meta.email || null
+  const fullName = meta.full_name || meta.name || null
+  const avatarUrl = meta.avatar_url || meta.picture || null
+  const username =
+    meta.username ||
+    (email ? email.split("@")[0] : null) ||
+    (fullName ? fullName.replace(/\s+/g, "").toLowerCase().slice(0, 24) : null) ||
+    "user"
+
+  return {
+    id: user.id,
+    username,
+    full_name: fullName,
+    email,
+    avatar_url: avatarUrl,
+    auth_provider: authProviderFromUser(user),
+    last_login_at: new Date().toISOString(),
+  }
+}
+
+export async function syncProfileFromAuth(user) {
+  requireUser(user)
+
+  const fields = profileFieldsFromUser(user)
+  const { data: existing, error: existingError } = await supabase
+    .from("profiles")
+    .select("id, username, created_at")
+    .eq("id", user.id)
+    .maybeSingle()
+
+  if (existingError) throw existingError
+
+  const oauthFields = {
+    full_name: fields.full_name,
+    email: fields.email,
+    avatar_url: fields.avatar_url,
+    auth_provider: fields.auth_provider,
+    last_login_at: fields.last_login_at,
+  }
+
+  if (existing) {
+    const { data, error } = await supabase
+      .from("profiles")
+      .update(oauthFields)
+      .eq("id", user.id)
+      .select("*")
+      .single()
+
+    if (error) throw error
+    return data
+  }
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .insert({
+      id: fields.id,
+      username: fields.username,
+      ...oauthFields,
+    })
+    .select("*")
+    .single()
+
+  if (error) throw error
+  return data
+}
+
+export async function signInWithGoogle() {
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: window.location.origin,
+      scopes: "email profile",
+      queryParams: {
+        prompt: "select_account",
+      },
+      skipBrowserRedirect: false,
+    },
+  })
+
+  if (error) throw error
+  return data
+}
+
 export async function loadProfile() {
   const { data: { user } } = await supabase.auth.getUser()
   requireUser(user)
 
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .maybeSingle()
-
-  if (error) throw error
-  if (data) return data
-
-  const username = user.user_metadata?.username || user.email?.split("@")[0] || "user"
-  const { data: createdProfile, error: createError } = await supabase
-    .from("profiles")
-    .upsert({ id: user.id, username }, { onConflict: "id" })
-    .select("*")
-    .single()
-
-  if (createError) throw createError
-  return createdProfile
+  return syncProfileFromAuth(user)
 }
 
 export async function saveTopicCards(notes, noteColors) {
