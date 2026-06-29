@@ -212,6 +212,26 @@ export async function saveNotionIntegration(userId, tokenPayload) {
   return row
 }
 
+export async function disconnectNotionIntegration(userId) {
+  const supabase = getSupabaseAdmin()
+  const { error: integrationError } = await supabase
+    .from('user_integrations')
+    .delete()
+    .eq('user_id', userId)
+    .eq('provider', NOTION_PROVIDER)
+
+  if (integrationError) throw integrationError
+
+  const { error: settingsError } = await supabase
+    .from('user_notion_settings')
+    .delete()
+    .eq('user_id', userId)
+
+  if (settingsError && !missingNotionSettingsTableError(settingsError)) {
+    throw settingsError
+  }
+}
+
 function missingNotionSettingsTableError(error) {
   const message = String(error?.message ?? '').toLowerCase()
   return message.includes('user_notion_settings') &&

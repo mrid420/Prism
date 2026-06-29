@@ -33,8 +33,23 @@ export async function fetchNotionStatus() {
   return notionRequest('/api/notion/status')
 }
 
-export async function fetchNotionDestinations() {
-  return notionRequest('/api/notion/destinations')
+let destinationsCache = null
+let destinationsCacheAt = 0
+const DESTINATIONS_CACHE_MS = 5 * 60 * 1000
+
+export async function fetchNotionDestinations({ refresh = false } = {}) {
+  if (
+    !refresh &&
+    destinationsCache &&
+    Date.now() - destinationsCacheAt < DESTINATIONS_CACHE_MS
+  ) {
+    return destinationsCache
+  }
+
+  const result = await notionRequest('/api/notion/destinations')
+  destinationsCache = result
+  destinationsCacheAt = Date.now()
+  return result
 }
 
 export async function startNotionOAuth() {
@@ -69,4 +84,11 @@ export async function exportNotesToNotion({ mode, destinationId, destinationType
     method: 'POST',
     body: JSON.stringify({ mode, destinationId, destinationType, databaseName, notes }),
   })
+}
+
+export async function disconnectNotion() {
+  const result = await notionRequest('/api/notion/disconnect', { method: 'POST' })
+  destinationsCache = null
+  destinationsCacheAt = 0
+  return result
 }

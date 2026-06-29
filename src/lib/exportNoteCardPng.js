@@ -44,32 +44,17 @@ function shouldIncludeNodeInPng(node) {
 
 function prepareNoteCardForPngExport(element) {
   const footerActions = element.querySelector(".footer-actions")
-  const exportHint = element.querySelector(".footer-meta-hint-export")
 
   const saved = {
     footerActionsDisplay: footerActions?.style.display ?? "",
-    exportHintDisplay: exportHint?.style.display ?? "",
-    exportHintAriaHidden: exportHint?.getAttribute("aria-hidden"),
   }
 
   element.classList.add(PNG_EXPORT_CLASS)
   if (footerActions) footerActions.style.display = "none"
-  if (exportHint) {
-    exportHint.style.display = ""
-    exportHint.removeAttribute("aria-hidden")
-  }
 
   return () => {
     element.classList.remove(PNG_EXPORT_CLASS)
     if (footerActions) footerActions.style.display = saved.footerActionsDisplay
-    if (exportHint) {
-      exportHint.style.display = saved.exportHintDisplay
-      if (saved.exportHintAriaHidden != null) {
-        exportHint.setAttribute("aria-hidden", saved.exportHintAriaHidden)
-      } else {
-        exportHint.setAttribute("aria-hidden", "true")
-      }
-    }
   }
 }
 

@@ -16,6 +16,15 @@ export default function AuthModal({ open, onClose }) {
   const passwordRef = useRef(null)
   const googleOAuthUrlRef = useRef("")
 
+  function beginGoogleRedirect(url) {
+    try {
+      sessionStorage.setItem("prism-auth-return", "1")
+    } catch {
+      // Ignore storage failures; bootstrap still works without the message.
+    }
+    window.location.assign(url)
+  }
+
   useEffect(() => {
     if (!open) return
 
@@ -53,7 +62,7 @@ export default function AuthModal({ open, onClose }) {
 
     const cachedUrl = googleOAuthUrlRef.current
     if (cachedUrl) {
-      window.location.assign(cachedUrl)
+      beginGoogleRedirect(cachedUrl)
       return
     }
 
@@ -81,10 +90,9 @@ export default function AuthModal({ open, onClose }) {
     setLoading(true)
     try {
       await signInWithPassword({ email, password })
-      requestClose()
+      // Modal closes from App once onAuthStateChange confirms the session.
     } catch (error) {
       setErr(error.message)
-    } finally {
       setLoading(false)
     }
   }

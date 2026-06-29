@@ -219,6 +219,11 @@ export async function getGoogleOAuthRedirectUrl() {
 
 export async function signInWithGoogle() {
   const url = await getGoogleOAuthRedirectUrl()
+  try {
+    sessionStorage.setItem("prism-auth-return", "1")
+  } catch {
+    // Ignore storage failures.
+  }
   window.location.assign(url)
   return { url }
 }

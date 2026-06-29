@@ -10,6 +10,7 @@ export async function loadApiRoutes() {
     notionStatusModule,
     notionDestinationsModule,
     notionExportModule,
+    notionDisconnectModule,
     devUnlockModule,
   ] = await Promise.all([
     import('../../server/fetchChat.js'),
@@ -22,6 +23,7 @@ export async function loadApiRoutes() {
     import('../../server/notion/status.js'),
     import('../../server/notion/destinations.js'),
     import('../../server/notion/export.js'),
+    import('../../server/notion/disconnect.js'),
     import('../../server/devUnlock.js'),
   ])
 
@@ -37,5 +39,6 @@ export async function loadApiRoutes() {
     '/api/notion/status': notionStatusModule.default,
     '/api/notion/destinations': notionDestinationsModule.default,
     '/api/notion/export': notionExportModule.default,
+    '/api/notion/disconnect': notionDisconnectModule.default,
   }
 }

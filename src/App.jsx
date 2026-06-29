@@ -7,7 +7,6 @@ import gridIcon from "../assets/grid.svg"
 import listIcon from "../assets/list.svg"
 import threeDotsIcon from "../assets/3dots_icon.svg"
 import menuStarIcon from "../assets/dropdown_icons/star.svg"
-import menuExportIcon from "../assets/dropdown_icons/export.svg"
 import menuRenameIcon from "../assets/dropdown_icons/rename.svg"
 import menuLabelIcon from "../assets/dropdown_icons/label-outline-svgrepo-com.svg"
 import menuDeleteIcon from "../assets/dropdown_icons/delete.svg"
@@ -98,11 +97,19 @@ import {
   updateConversationLabelColor,
 } from "./lib/supabase"
 import { getSubscriptionTierLabel, resolveSubscriptionTier } from "./lib/subscription.js"
+import {
+  readCachedConversations,
+  writeCachedConversations,
+  readCachedClusterSnapshot,
+  writeCachedClusterSnapshot,
+  clearHistorySidebarCache,
+} from "./lib/historySidebarCache.js"
 import { MessageMarkdown } from "./lib/lazyMessageMarkdown.jsx"
 import {
   exportNotesToNotion,
   fetchNotionDestinations,
   fetchNotionStatus,
+  disconnectNotion,
   startNotionOAuth,
 } from "./lib/notion"
 
@@ -1446,7 +1453,6 @@ const NoteCardFooterToolbar = ({
         </div>
       )}
     </div>
-    <span className="footer-meta-hint footer-meta-hint-export" aria-hidden>Exported from Prism</span>
   </div>
   )
 }
@@ -2352,6 +2358,7 @@ function NotionMark() {
 
 function NotionExportModal({ exportContext, onClose }) {
   const [loading, setLoading] = useState(true)
+  const [destinationsLoading, setDestinationsLoading] = useState(false)
   const [connected, setConnected] = useState(false)
   const [workspaceName, setWorkspaceName] = useState("")
   const [destinations, setDestinations] = useState([])
@@ -2365,6 +2372,7 @@ function NotionExportModal({ exportContext, onClose }) {
   const [successNotionUrl, setSuccessNotionUrl] = useState("")
   const [err, setErr] = useState("")
   const [awaitingDestinationPick, setAwaitingDestinationPick] = useState(false)
+  const notionPrefsRef = useRef({ pagesParentId: null, databaseParentPageId: null })
 
   useEffect(() => {
     const handleKey = (event) => { if (event.key === "Escape") onClose() }
@@ -2444,11 +2452,14 @@ function NotionExportModal({ exportContext, onClose }) {
 
     async function loadNotionState() {
       setLoading(true)
+      setDestinationsLoading(false)
       setErr("")
       setSuccessMessage("")
       setSuccessNotionUrl("")
       setAwaitingDestinationPick(false)
       setExportMode("database")
+      setDestinations([])
+      setSelectedDestinationId("")
 
       try {
         const status = await fetchNotionStatus()
@@ -2457,31 +2468,14 @@ function NotionExportModal({ exportContext, onClose }) {
         setConnected(Boolean(status.connected))
         setWorkspaceName(status.workspaceName || "")
         setHasSavedDatabase(Boolean(status.hasDatabase))
-
-        if (!status.connected) {
-          setDestinations([])
-          setSelectedDestinationId("")
-          return
+        notionPrefsRef.current = {
+          pagesParentId: status.pagesParentId || null,
+          databaseParentPageId: status.databaseParentPageId || null,
         }
 
-        const destinationData = await fetchNotionDestinations()
-        if (cancelled) return
-
-        const items = (destinationData.destinations || []).filter(item => item.type === "page")
-        setDestinations(items)
-
-        if (items.length === 0) {
-          setSelectedDestinationId("")
+        if (status.connected) {
           setAwaitingDestinationPick(true)
-          setErr("No Notion pages found. Open a page in Notion, add your Prism integration under Connections, then try again.")
-          return
         }
-
-        const preferredId = status.pagesParentId || status.databaseParentPageId || items[0].id
-        const preferred = items.find(item => item.id === preferredId) || items[0]
-        setSelectedDestinationId(preferred?.id || "")
-
-        setAwaitingDestinationPick(true)
       } catch (error) {
         if (!cancelled) setErr(error.message)
       } finally {
@@ -2493,13 +2487,55 @@ function NotionExportModal({ exportContext, onClose }) {
     return () => { cancelled = true }
   }, [exportContext.conversation.id, exportContext.autoExportAfterConnect])
 
+  useEffect(() => {
+    if (!connected || loading) return
+    if (exportMode !== "pages" && hasSavedDatabase) return
+    if (destinations.length > 0 || destinationsLoading) return
+
+    let cancelled = false
+
+    async function loadDestinations() {
+      setDestinationsLoading(true)
+      setErr("")
+
+      try {
+        const destinationData = await fetchNotionDestinations()
+        if (cancelled) return
+
+        const items = (destinationData.destinations || []).filter(item => item.type === "page")
+        setDestinations(items)
+
+        if (items.length === 0) {
+          setSelectedDestinationId("")
+          setErr("No Notion pages found. Open a page in Notion, add your Prism integration under Connections, then try again.")
+          return
+        }
+
+        const { pagesParentId, databaseParentPageId } = notionPrefsRef.current
+        const preferredId = pagesParentId || databaseParentPageId || items[0].id
+        const preferred = items.find(item => item.id === preferredId) || items[0]
+        setSelectedDestinationId(preferred?.id || "")
+      } catch (error) {
+        if (!cancelled) setErr(error.message)
+      } finally {
+        if (!cancelled) setDestinationsLoading(false)
+      }
+    }
+
+    loadDestinations()
+    return () => { cancelled = true }
+  }, [connected, loading, exportMode, hasSavedDatabase, destinations.length, destinationsLoading])
+
   async function handleConnect() {
     setConnecting(true)
     setErr("")
     try {
       sessionStorage.setItem(
         NOTION_RETURN_STORAGE_KEY,
-        JSON.stringify({ conversationId: exportContext.conversation.id })
+        JSON.stringify({
+          conversationId: exportContext.conversation.id,
+          returnTo: exportContext.returnTo || null,
+        })
       )
       const { url } = await startNotionOAuth()
       if (!url) {
@@ -2527,14 +2563,15 @@ function NotionExportModal({ exportContext, onClose }) {
         ? `Exporting ${noteCount} note${noteCount === 1 ? "" : "s"} to your Prism Notes database…`
         : `Exporting ${noteCount} note${noteCount === 1 ? "" : "s"} as Notion page${noteCount === 1 ? "" : "s"}…`
       : successMessage
-        ? `Your notes from "${exportContext.title}" are in Notion.`
+        ? successMessage
         : exportMode === "database"
           ? hasSavedDatabase
-            ? `Add ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}" to your Prism Notes database. Already exported notes are skipped.`
+            ? ""
             : `Create a searchable Prism Notes database in Notion, then add ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}".`
           : `Export ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}" as individual pages under a Notion page.`
     : "Connect your Notion account to export notes into your workspace."
   const exportButtonDisabled = exporting ||
+    destinationsLoading ||
     (showDestinationPicker && !selectedDestinationId) ||
     (exportMode === "database" && !hasSavedDatabase && !databaseName.trim())
 
@@ -2543,19 +2580,30 @@ function NotionExportModal({ exportContext, onClose }) {
       <div className="notion-export-panel" role="dialog" aria-modal="true" aria-label="Export to Notion">
         <button className="notion-export-close" type="button" onClick={onClose} aria-label="Close">×</button>
 
-        <p className="split-mode-dropdown-label notion-export-title">Export to Notion</p>
+        <p className="split-mode-dropdown-label notion-export-title">
+          <span>Export to Notion</span>
+          {connected && !loading && (
+            <span
+              className="notion-export-status-dot notion-export-title-dot"
+              title={`Connected to ${workspaceName || "Notion"}`}
+              aria-label={`Connected to ${workspaceName || "Notion"}`}
+              role="img"
+            />
+          )}
+        </p>
 
         <div className="notion-export-content">
-          <p className="notion-export-lead">
-            {exportLead}
+          <p className="notion-export-lead" role={successMessage ? "status" : undefined}>
+            {connected && !exporting && !successMessage && exportMode === "database" && hasSavedDatabase ? (
+              <>
+                {`Add ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}".`}
+                <br />
+                Already exported notes are skipped.
+              </>
+            ) : (
+              exportLead
+            )}
           </p>
-
-          {connected && !loading && (
-            <p className="notion-export-status">
-              <span className="notion-export-status-dot" aria-hidden="true" />
-              Connected to {workspaceName || "Notion"}
-            </p>
-          )}
 
           {connected && !loading && !successMessage && (
             <div className="notion-export-mode-group" role="radiogroup" aria-label="Notion export mode">
@@ -2596,10 +2644,16 @@ function NotionExportModal({ exportContext, onClose }) {
             </div>
           )}
 
-          {(loading || (exporting && !loading)) && (
+          {(loading || destinationsLoading || (exporting && !loading && !destinationsLoading)) && (
             <p className="notion-export-progress" role="status">
               <span className="spinner notion-export-spinner" aria-hidden="true" />
-              {loading ? "Checking Notion connection…" : exportMode === "database" ? "Adding rows in Notion…" : "Creating pages in Notion…"}
+              {loading
+                ? "Checking Notion connection…"
+                : destinationsLoading
+                  ? "Loading Notion pages…"
+                  : exportMode === "database"
+                    ? "Adding rows in Notion…"
+                    : "Creating pages in Notion…"}
             </p>
           )}
 
@@ -2613,9 +2667,12 @@ function NotionExportModal({ exportContext, onClose }) {
                 className="notion-export-select"
                 value={selectedDestinationId}
                 onChange={(event) => setSelectedDestinationId(event.target.value)}
-                disabled={exporting || destinations.length === 0}
+                disabled={exporting || destinationsLoading || destinations.length === 0}
               >
-                {destinations.length === 0 && (
+                {destinationsLoading && (
+                  <option value="">Loading pages…</option>
+                )}
+                {!destinationsLoading && destinations.length === 0 && (
                   <option value="">No pages found</option>
                 )}
                 {destinations.map(destination => (
@@ -2661,28 +2718,18 @@ function NotionExportModal({ exportContext, onClose }) {
               <span>{err}</span>
             </p>
           )}
-          {successMessage && (
-            <p className="notion-export-banner notion-export-banner--success" role="status">
-              <svg className="notion-export-banner-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.3" />
-                <path d="m5.2 8.2 1.9 1.9 3.7-4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <span>
-                {successMessage}
-                {successNotionUrl && (
-                  <a
-                    className="notion-export-banner-link"
-                    href={successNotionUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    View in Notion
-                  </a>
-                )}
-              </span>
-            </p>
-          )}
         </div>
+
+        {successMessage && successNotionUrl && (
+          <a
+            className="notion-export-action"
+            href={successNotionUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            View in Notion
+          </a>
+        )}
 
         {!loading && !connected && (
           <button
@@ -2806,6 +2853,179 @@ function HistoryDeleteConfirmModal({
           >
             {confirming ? "Deleting…" : isPermanent ? "Delete permanently" : "Move to Deleted"}
           </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function SettingsModal({ open, onClose, onEnableNotion }) {
+  const [notionConnected, setNotionConnected] = useState(false)
+  const [workspaceName, setWorkspaceName] = useState("")
+  const [loading, setLoading] = useState(true)
+  const [disconnecting, setDisconnecting] = useState(false)
+  const [err, setErr] = useState("")
+  const [render, setRender] = useState(open)
+  const [closing, setClosing] = useState(false)
+
+  useEffect(() => {
+    if (open) {
+      setRender(true)
+      setClosing(false)
+      return
+    }
+
+    setClosing(true)
+    const timeout = window.setTimeout(() => {
+      setRender(false)
+      setClosing(false)
+    }, 200)
+    return () => window.clearTimeout(timeout)
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+
+    const handleKey = (event) => {
+      if (event.key === "Escape" && !disconnecting) onClose()
+    }
+    document.addEventListener("keydown", handleKey)
+    return () => document.removeEventListener("keydown", handleKey)
+  }, [open, disconnecting, onClose])
+
+  useEffect(() => {
+    if (!open) return
+
+    let cancelled = false
+
+    async function loadSettings() {
+      setLoading(true)
+      setErr("")
+      try {
+        const status = await fetchNotionStatus()
+        if (cancelled) return
+        setNotionConnected(Boolean(status.connected))
+        setWorkspaceName(status.workspaceName || "")
+      } catch (error) {
+        if (!cancelled) setErr(error.message)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    loadSettings()
+    return () => { cancelled = true }
+  }, [open])
+
+  async function handleNotionConnectivityChange(event) {
+    const nextValue = event.target.value
+    if (nextValue === "enabled") {
+      if (!notionConnected) {
+        onEnableNotion()
+      }
+      return
+    }
+
+    if (!notionConnected || disconnecting) return
+
+    setDisconnecting(true)
+    setErr("")
+    try {
+      await disconnectNotion()
+      setNotionConnected(false)
+      setWorkspaceName("")
+    } catch (error) {
+      setErr(error.message)
+    } finally {
+      setDisconnecting(false)
+    }
+  }
+
+  if (!render) return null
+
+  const notionValue = notionConnected ? "enabled" : "disabled"
+  const dataState = closing ? "closed" : "open"
+  const statusText = loading
+    ? "Checking connection…"
+    : disconnecting
+      ? "Disconnecting…"
+      : notionConnected
+        ? workspaceName
+          ? `Connected to ${workspaceName}`
+          : "Connected"
+        : "Not connected"
+
+  return (
+    <div
+      className="modal-overlay settings-modal-overlay"
+      data-state={dataState}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !disconnecting) onClose()
+      }}
+    >
+      <div
+        className="settings-modal-panel"
+        data-state={dataState}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Settings"
+      >
+        <header className="settings-modal-header">
+          <p className="settings-modal-title">Settings</p>
+          <button
+            className="settings-modal-close"
+            type="button"
+            onClick={onClose}
+            disabled={disconnecting}
+            aria-label="Close settings"
+          >
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        <div className="settings-modal-content">
+          <div
+            className={`settings-modal-row${notionConnected ? " settings-modal-row-active" : ""}`}
+          >
+            <span className="settings-modal-row-icon" aria-hidden="true">
+              <NotionMark />
+            </span>
+            <span className="settings-modal-row-text">
+              <label className="settings-modal-label" htmlFor="settings-notion-connectivity">
+                Notion connectivity
+              </label>
+              <span className="settings-modal-row-status">
+                {(loading || disconnecting) && (
+                  <span className="spinner settings-modal-spinner" aria-hidden="true" />
+                )}
+                {!loading && !disconnecting && (
+                  <span
+                    className={`settings-modal-status-dot${notionConnected ? " settings-modal-status-dot-on" : ""}`}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="settings-modal-status-text">{statusText}</span>
+              </span>
+            </span>
+            <select
+              id="settings-notion-connectivity"
+              className="settings-modal-select"
+              value={notionValue}
+              onChange={handleNotionConnectivityChange}
+              disabled={loading || disconnecting}
+            >
+              <option value="disabled">Disabled</option>
+              <option value="enabled">Enabled</option>
+            </select>
+          </div>
+
+          {err && (
+            <p className="settings-modal-error" role="alert">
+              {err}
+            </p>
+          )}
         </div>
       </div>
     </div>
@@ -3838,7 +4058,6 @@ function HistoryPanelCollapsedRail({
 
 const HISTORY_ITEM_MENU_OPTIONS = [
   { id: "star", label: "Star", icon: menuStarIcon },
-  { id: "export", label: "Export", icon: menuExportIcon },
   { id: "rename", label: "Rename", icon: menuRenameIcon },
   { id: "label", label: "Label", icon: menuLabelIcon },
   { id: "delete", label: "Delete", icon: menuDeleteIcon },
@@ -4111,7 +4330,6 @@ function HistoryPanelDropdown({
 function HistoryItemMenu({
   conversation,
   onStar,
-  onExport,
   onRename,
   onLabel,
   onDelete,
@@ -4160,7 +4378,6 @@ function HistoryItemMenu({
     setOpen(false)
     setLabelSubmenuOpen(false)
     if (action === "star") onStar?.(conversation)
-    else if (action === "export") onExport?.(conversation)
     else if (action === "rename") onRename?.(conversation)
     else if (action === "restore") onRestore?.(conversation)
     else if (action === "delete") onDelete(conversation)
@@ -4722,6 +4939,42 @@ function NavMobileLogoMenu() {
   )
 }
 
+function HistoryListSkeleton({ count = 8, variant = "chat" }) {
+  return (
+    <>
+      {Array.from({ length: count }, (_, index) => (
+        <div
+          key={index}
+          className={`history-skeleton-row history-skeleton-row-${variant}`}
+          aria-hidden="true"
+        >
+          <div className="history-skeleton-line history-skeleton-line-title" />
+          {variant === "cluster" && (
+            <div className="history-skeleton-line history-skeleton-line-meta" />
+          )}
+        </div>
+      ))}
+    </>
+  )
+}
+
+function readInitialClusterState(userId) {
+  if (!userId) {
+    return { clusters: null, clustersLoaded: false }
+  }
+
+  const stored = readCachedClusterSnapshot(userId)
+  if (stored === null) {
+    return { clusters: null, clustersLoaded: false }
+  }
+
+  const purged = purgeExpiredDeletedClusters(stored)
+  return {
+    clusters: purged.length ? hydrateStoredClusterSummaries(purged) : [],
+    clustersLoaded: true,
+  }
+}
+
 function HistorySectionToggle({ label, expanded, onToggle }) {
   return (
     <button
@@ -4747,7 +5000,6 @@ function HistoryConversationRow({
   activeId,
   onSelectConversation,
   onStar,
-  onExport,
   onRenameConversation,
   onLabel,
   onDelete,
@@ -4859,7 +5111,6 @@ function HistoryConversationRow({
       <HistoryItemMenu
         conversation={conversation}
         onStar={onStar}
-        onExport={onExport}
         onRename={startRename}
         onLabel={onLabel}
         onDelete={onDelete}
@@ -4887,7 +5138,7 @@ function HistoryClusterRow({
   isMobileDrawer = false,
 }) {
   return (
-    <div className={`history-cluster ${expanded ? "history-cluster-expanded" : ""}${cluster.id === activeClusterId ? " history-cluster-active" : ""}`}>
+    <div className={`history-cluster ${expanded ? "history-cluster-expanded" : ""}${cluster.id === activeClusterId ? " history-cluster-active" : ""}${cluster.hydrating ? " history-cluster-hydrating" : ""}`}>
       <div
         className="history-cluster-row"
         onContextMenu={isMobileDrawer ? (event) => event.preventDefault() : undefined}
@@ -4920,7 +5171,10 @@ function HistoryClusterRow({
             className="history-cluster-title"
           />
           <span className="history-cluster-meta">
-            {cluster.noteCount} note{cluster.noteCount !== 1 ? "s" : ""} · {cluster.chatCount} chat{cluster.chatCount !== 1 ? "s" : ""}
+            {cluster.noteCount} note{cluster.noteCount !== 1 ? "s" : ""}
+            {cluster.hydrating
+              ? " · …"
+              : ` · ${cluster.chatCount} chat${cluster.chatCount !== 1 ? "s" : ""}`}
           </span>
         </button>
         <HistoryClusterMenu
@@ -5009,7 +5263,7 @@ function getHistoryAccountMeta(user, profile) {
   }
 }
 
-function HistoryAccountSection({ user, profile, onSignOut, chatCount, noteCount }) {
+function HistoryAccountSection({ user, profile, onSignOut, onOpenSettings, chatCount, noteCount }) {
   const displayName = historyDisplayName(user, profile)
   const initial = displayName.charAt(0).toUpperCase()
   const chatLabel = chatCount === 1 ? "chat" : "chats"
@@ -5044,6 +5298,7 @@ function HistoryAccountSection({ user, profile, onSignOut, chatCount, noteCount 
         className="history-panel-account-settings-button"
         aria-label="Settings"
         title="Settings"
+        onClick={onOpenSettings}
       >
         <HistorySettingsIcon />
       </button>
@@ -5161,7 +5416,6 @@ function HistoryPanel({
   onSelectClusterNote,
   activeClusterId,
   focusedNoteKey,
-  onExportConversation,
   onRenameConversation,
   onLabelConversation,
   onDeleteConversation,
@@ -5169,6 +5423,7 @@ function HistoryPanel({
   onRestoreConversation,
   onToggleStar,
   onSignOut,
+  onOpenSettings,
   onActiveTabChange,
   historyTabResetKey = 0,
 }) {
@@ -5186,12 +5441,13 @@ function HistoryPanel({
   const [clusterViewCounts, setClusterViewCounts] = useState(readStoredClusterViews)
   const [panelWidth, setPanelWidth] = useState(readStoredHistoryPanelWidth)
   const [isResizing, setIsResizing] = useState(false)
-  const [clusters, setClusters] = useState(null)
+  const initialClusterState = readInitialClusterState(user?.id)
+  const [clusters, setClusters] = useState(initialClusterState.clusters)
   const [clustersLoading, setClustersLoading] = useState(false)
   const [clustersRefreshing, setClustersRefreshing] = useState(false)
   const [clustersError, setClustersError] = useState("")
   const [expandedClusterIds, setExpandedClusterIds] = useState(() => new Set())
-  const [clustersLoaded, setClustersLoaded] = useState(false)
+  const [clustersLoaded, setClustersLoaded] = useState(initialClusterState.clustersLoaded)
   const [chatsListExpanded, setChatsListExpanded] = useState(true)
   const [starredListExpanded, setStarredListExpanded] = useState(false)
   const [deletedListExpanded, setDeletedListExpanded] = useState(false)
@@ -5221,6 +5477,7 @@ function HistoryPanel({
   const clustersRequestRef = useRef(0)
   const clusterCardsCacheRef = useRef(null)
   const clusterKnownTotalNotesRef = useRef(0)
+  const clustersBootstrappedRef = useRef(false)
 
   panelWidthRef.current = panelWidth
 
@@ -5452,7 +5709,11 @@ function HistoryPanel({
 
     const requestId = clustersRequestRef.current + 1
     clustersRequestRef.current = requestId
-    setClustersLoading(true)
+    const hadCachedClusters = clusters !== null
+    const showLoadingIndicator = !hadCachedClusters
+    if (showLoadingIndicator) {
+      setClustersLoading(true)
+    }
     setClustersError("")
 
     try {
@@ -5469,6 +5730,7 @@ function HistoryPanel({
         setExpandedClusterIds(new Set())
         clusterCardsCacheRef.current = null
         clusterKnownTotalNotesRef.current = totalNotes
+        writeCachedClusterSnapshot(user.id, [])
         return
       }
 
@@ -5490,6 +5752,7 @@ function HistoryPanel({
       setClusters(hydrateStoredClusters(purgedStored, notes))
       setExpandedClusterIds(new Set())
       clusterKnownTotalNotesRef.current = totalNotes
+      writeCachedClusterSnapshot(user.id, purgedStored)
 
       const assignedIds = new Set(snapshotNoteIds)
       if (totalNotes > assignedIds.size) {
@@ -5509,10 +5772,13 @@ function HistoryPanel({
 
         setClusters(grouped)
         clusterKnownTotalNotesRef.current = totalNotes
+        writeCachedClusterSnapshot(user.id, stored)
       }
     } catch (loadError) {
       if (clustersRequestRef.current !== requestId) return
-      setClusters([])
+      if (!hadCachedClusters) {
+        setClusters([])
+      }
       setClustersError(loadError.message)
     } finally {
       if (clustersRequestRef.current === requestId) {
@@ -5563,6 +5829,7 @@ function HistoryPanel({
       setClustersLoaded(true)
       clusterCardsCacheRef.current = cards
       clusterKnownTotalNotesRef.current = totalNotes
+      writeCachedClusterSnapshot(user.id, stored)
     } catch (refreshError) {
       if (clustersRequestRef.current !== requestId) return
       setClustersError(refreshError.message)
@@ -5574,12 +5841,17 @@ function HistoryPanel({
   }
 
   useEffect(() => {
-    if (!user) return
+    if (!user) {
+      clustersBootstrappedRef.current = false
+      return
+    }
     const needsInitialLoad = !clustersLoaded
     const needsRefresh = clustersLoaded && totalNotes > clusterKnownTotalNotesRef.current
-    if (!needsInitialLoad && !needsRefresh) return
+    const needsBootstrapRefresh = !clustersBootstrappedRef.current
+    if (!needsInitialLoad && !needsRefresh && !needsBootstrapRefresh) return
     if (clustersLoading) return
     if (needsRefresh) clusterCardsCacheRef.current = null
+    clustersBootstrappedRef.current = true
     loadStoredClusters()
   }, [user, totalNotes, clustersLoaded, clustersLoading])
 
@@ -5939,7 +6211,6 @@ function HistoryPanel({
                   activeId={activeId}
                   onSelectConversation={onSelectConversation}
                   onStar={onToggleStar}
-                  onExport={onExportConversation}
                   onRenameConversation={onRenameConversation}
                   onLabel={onLabelConversation}
                   onDelete={onDeleteConversation}
@@ -6037,7 +6308,10 @@ function HistoryPanel({
               )}
 
               <div className="history-list">
-                {displayHistoryEntries.map(entry => {
+                {loading && conversations.length === 0 ? (
+                  <HistoryListSkeleton count={8} variant="chat" />
+                ) : (
+                displayHistoryEntries.map(entry => {
                   if (entry.type === "divider") {
                     return (
                       <div key={`divider-${entry.platform}`} className="history-platform-divider">
@@ -6054,7 +6328,6 @@ function HistoryPanel({
                       activeId={activeId}
                       onSelectConversation={onSelectConversation}
                       onStar={onToggleStar}
-                      onExport={onExportConversation}
                       onRenameConversation={onRenameConversation}
                       onLabel={onLabelConversation}
                       onDelete={onDeleteConversation}
@@ -6062,7 +6335,8 @@ function HistoryPanel({
                       isMobileDrawer={isMobileDrawer}
                     />
                   )
-                })}
+                })
+                )}
               </div>
             </>
             )
@@ -6070,9 +6344,6 @@ function HistoryPanel({
             showMainListSection && (
             <>
               {clustersError && <p className="history-error">{clustersError}</p>}
-              {clustersLoading && !clusters?.length && (
-                <p className="history-empty">Loading clusters...</p>
-              )}
               {!clustersLoading && clustersLoaded && clusters && clusters.length === 0 && totalNotes > 0 && !isHistorySidebarSearchActive && (
                 <p className="history-empty">Click refresh to group your notes by topic.</p>
               )}
@@ -6084,7 +6355,10 @@ function HistoryPanel({
               )}
 
               <div className="history-list history-cluster-list">
-                {displayActiveClusters.map(cluster => (
+                {clustersLoading && clusters === null ? (
+                  <HistoryListSkeleton count={6} variant="cluster" />
+                ) : (
+                displayActiveClusters.map(cluster => (
                   <HistoryClusterRow
                     key={cluster.id}
                     cluster={cluster}
@@ -6099,7 +6373,8 @@ function HistoryPanel({
                     searchHighlightQuery={sidebarSearchHighlightQuery}
                     isMobileDrawer={isMobileDrawer}
                   />
-                ))}
+                ))
+                )}
               </div>
             </>
             )
@@ -6124,6 +6399,7 @@ function HistoryPanel({
           user={user}
           profile={profile}
           onSignOut={onSignOut}
+          onOpenSettings={onOpenSettings}
           chatCount={conversations.length}
           noteCount={totalNotes}
         />
@@ -6948,6 +7224,7 @@ export default function App() {
   const aiSearchRequestRef = useRef(0)
 
   const [user, setUser] = useState(null)
+  const [authReady, setAuthReady] = useState(false)
   const [profile, setProfile] = useState(null)
   const [authOpen, setAuthOpen] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
@@ -7116,6 +7393,7 @@ export default function App() {
   }, [])
   const [canvasShareStatus, setCanvasShareStatus] = useState(null)
   const [notionExportContext, setNotionExportContext] = useState(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [detailLevel, setDetailLevel] = useState(50)
   const [splitMode, setSplitMode] = useState("topic")
   const [customKeywords, setCustomKeywords] = useState(readStoredCustomKeywords)
@@ -7142,6 +7420,7 @@ export default function App() {
   const conversationCacheRef = useRef(new Map())
   const conversationLoadSeqRef = useRef(0)
   const fetchAccountInFlightRef = useRef(null)
+  const lastUserIdRef = useRef(null)
   const activeConversationIdRef = useRef(null)
   const animatedNoteKeysRef = useRef(new Set())
   const noteEnterDelaysRef = useRef({})
@@ -7208,6 +7487,11 @@ export default function App() {
     activeConversationIdRef.current = activeConversationId
   }, [activeConversationId])
 
+  useEffect(() => {
+    if (!user?.id || historyLoading) return
+    writeCachedConversations(user.id, conversations, deletedConversations)
+  }, [user?.id, conversations, deletedConversations, historyLoading])
+
   const applyConversationViewState = useCallback((viewState, { bumpPasteRevision = true } = {}) => {
     setActiveConversationId(viewState.id)
     setTranscript(viewState.transcript)
@@ -7265,13 +7549,15 @@ export default function App() {
       setHistoryError("")
       try {
         void purgeExpiredDeletedConversations().catch(() => {})
-        const [profileResult, conversationData, deletedData] = await Promise.all([
+        const userId = lastUserIdRef.current
+        const [profileResult, conversationData, deletedData, clusterSnapshot] = await Promise.all([
           loadProfile().then(
             value => ({ ok: true, value }),
             error => ({ ok: false, error })
           ),
           loadConversations(),
           loadDeletedConversations(),
+          loadNoteClusterSnapshot().catch(() => null),
         ])
         if (profileResult.ok) {
           setProfile(profileResult.value)
@@ -7280,6 +7566,12 @@ export default function App() {
         }
         setConversations(conversationData)
         setDeletedConversations(deletedData)
+        if (userId) {
+          writeCachedConversations(userId, conversationData, deletedData)
+          if (Array.isArray(clusterSnapshot?.clusters)) {
+            writeCachedClusterSnapshot(userId, clusterSnapshot.clusters)
+          }
+        }
       } catch (error) {
         setHistoryError(error.message)
       } finally {
@@ -7298,16 +7590,23 @@ export default function App() {
   }
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null)
-      if (session?.user) fetchAccount()
-    })
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null)
+
       if (session?.user) {
+        lastUserIdRef.current = session.user.id
         setAuthOpen(false)
-        if (event === "SIGNED_IN") fetchAccount()
-      } else {
+        if (event === "SIGNED_IN" || event === "INITIAL_SESSION") {
+          const cached = readCachedConversations(session.user.id)
+          if (cached) {
+            setConversations(cached.conversations)
+            setDeletedConversations(cached.deletedConversations)
+          }
+          fetchAccount()
+        }
+      } else if (event === "SIGNED_OUT") {
+        clearHistorySidebarCache(lastUserIdRef.current)
+        lastUserIdRef.current = null
         setProfile(null)
         setConversations([])
         setDeletedConversations([])
@@ -7334,8 +7633,21 @@ export default function App() {
         setLoadingMessage("")
         resetNoteEnterAnimations()
       }
+
+      if (event === "INITIAL_SESSION") {
+        sessionStorage.removeItem("prism-auth-return")
+        setAuthReady(true)
+      }
     })
-    return () => subscription.unsubscribe()
+
+    const authReadyFallback = window.setTimeout(() => {
+      setAuthReady(ready => ready || true)
+    }, 5000)
+
+    return () => {
+      subscription.unsubscribe()
+      window.clearTimeout(authReadyFallback)
+    }
   }, [])
 
   useEffect(() => {
@@ -7345,7 +7657,7 @@ export default function App() {
   }, [customKeywords])
 
   useEffect(() => {
-    const anyModalOpen = modalOpen || authOpen || searchOpen || Boolean(notionExportContext) || Boolean(deleteConfirm)
+    const anyModalOpen = modalOpen || authOpen || searchOpen || settingsOpen || Boolean(notionExportContext) || Boolean(deleteConfirm)
 
     if (anyModalOpen && !modalScrollLockRef.current) {
       modalScrollYRef.current = window.scrollY
@@ -7361,7 +7673,7 @@ export default function App() {
       document.body.style.top = ""
       window.scrollTo(0, scrollY)
     }
-  }, [modalOpen, authOpen, searchOpen, notionExportContext, deleteConfirm])
+  }, [modalOpen, authOpen, searchOpen, settingsOpen, notionExportContext, deleteConfirm])
 
   useEffect(() => {
     return () => {
@@ -7376,6 +7688,45 @@ export default function App() {
 
   async function handleSignOut() {
     await supabase.auth.signOut()
+  }
+
+  function openSettingsModal() {
+    setSettingsOpen(true)
+  }
+
+  function closeSettingsModal() {
+    setSettingsOpen(false)
+  }
+
+  function openNotionConnectFromSettings() {
+    if (!user) {
+      setAuthOpen(true)
+      return
+    }
+
+    const exportConversation = activeConversationId
+      ? conversations.find(item => item.id === activeConversationId)
+      : null
+
+    let context
+    if (exportConversation && notes.length > 0) {
+      context = {
+        ...buildNotionExportContextForActiveConversation(exportConversation),
+        returnTo: "settings",
+        autoExportAfterConnect: false,
+      }
+    } else {
+      context = {
+        conversation: exportConversation || { id: null, title: "Prism" },
+        title: exportConversation?.title || "Prism",
+        notes: [],
+        returnTo: "settings",
+        autoExportAfterConnect: false,
+      }
+    }
+
+    setSettingsOpen(false)
+    setNotionExportContext(context)
   }
 
   function openSearchModal() {
@@ -8572,6 +8923,25 @@ export default function App() {
     }
   }
 
+  function buildNotionExportContextForActiveConversation(conversation) {
+    const storedConversation = conversation?.id
+      ? conversations.find(item => item.id === conversation.id)
+      : null
+    const exportConversation = {
+      ...(storedConversation || {}),
+      ...(conversation || {}),
+      title: storedConversation?.title ?? conversation?.title ?? "Prism notes",
+      cards: notes,
+      transcript,
+    }
+
+    return {
+      conversation: conversation || { id: null, title: "Prism notes" },
+      title: exportConversation.title || "Prism notes",
+      notes: notes.map((note, index) => buildNotionExportNote(note, index, exportConversation)),
+    }
+  }
+
   async function openNotionExport(conversation, { autoExportAfterConnect = false } = {}) {
     if (!user) {
       setAuthOpen(true)
@@ -8580,32 +8950,29 @@ export default function App() {
 
     setHistoryError("")
     try {
-      let title = conversation.title
-      let shareNotes = null
+      let context
 
       if (conversation.id === activeConversationId && notes.length > 0) {
-        const fullConversation = await loadConversation(conversation.id)
-        title = fullConversation.title
-        shareNotes = fullConversation.cards.map((card, index) =>
-          buildNotionExportNote(card, index, fullConversation)
-        )
+        context = buildNotionExportContextForActiveConversation(conversation)
       } else {
         const fullConversation = await loadConversation(conversation.id)
-        title = fullConversation.title
-        shareNotes = fullConversation.cards.map((card, index) =>
+        const shareNotes = fullConversation.cards.map((card, index) =>
           buildNotionExportNote(card, index, fullConversation)
         )
+        context = {
+          conversation,
+          title: fullConversation.title,
+          notes: shareNotes,
+        }
       }
 
-      if (!shareNotes.length) {
+      if (!context.notes.length) {
         setHistoryError("This chat has no notes to share yet.")
         return
       }
 
       setNotionExportContext({
-        conversation,
-        title,
-        notes: shareNotes,
+        ...context,
         autoExportAfterConnect,
       })
     } catch (error) {
@@ -8678,22 +9045,16 @@ export default function App() {
     }
 
     if (!conversation?.id || conversation.id === activeConversationId) {
-      try {
-        const exportConversation = conversation?.id
-          ? await loadConversation(conversation.id)
-          : { ...conversation, title: conversation?.title || "Prism notes", cards: notes, transcript }
-
-        setNotionExportContext({
-          conversation: conversation || { id: null, title: "Prism notes" },
-          title: exportConversation.title || conversation?.title || "Prism notes",
-          notes: (exportConversation.cards ?? notes).map((note, index) =>
-            buildNotionExportNote(note, index, exportConversation)
-          ),
-          autoExportAfterConnect: false,
-        })
-      } catch (error) {
-        setHistoryError(error.message)
+      const context = buildNotionExportContextForActiveConversation(conversation)
+      if (!context.notes.length) {
+        setHistoryError("This chat has no notes to share yet.")
+        return
       }
+
+      setNotionExportContext({
+        ...context,
+        autoExportAfterConnect: false,
+      })
       return
     }
 
@@ -8762,7 +9123,12 @@ export default function App() {
     if (!saved) return
 
     try {
-      const { conversationId } = JSON.parse(saved)
+      const { conversationId, returnTo } = JSON.parse(saved)
+      if (returnTo === "settings") {
+        setSettingsOpen(true)
+        return
+      }
+
       const conversation = conversations.find(item => item.id === conversationId)
       if (conversation) {
         openNotionExport(conversation, { autoExportAfterConnect: true })
@@ -9151,6 +9517,23 @@ export default function App() {
     </div>
   ) : null
 
+  if (!authReady) {
+    const authReturnPending = typeof sessionStorage !== "undefined"
+      && sessionStorage.getItem("prism-auth-return") === "1"
+
+    return (
+      <div className="app app-auth-bootstrapping">
+        <div className="auth-bootstrap-shell" role="status" aria-live="polite">
+          <img className="auth-bootstrap-logo" src={prismLogo} alt="" aria-hidden="true" />
+          <span className="auth-bootstrap-spinner" aria-hidden="true" />
+          <p className="auth-bootstrap-text">
+            {authReturnPending ? "Signing you in…" : "Loading…"}
+          </p>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className={`app${!user ? " app-guest" : ""}${historyActiveTab === "clusters" && !isMobileViewport ? " app-history-clusters" : ""}`}>
       <ConversationModal
@@ -9159,6 +9542,11 @@ export default function App() {
         onClose={() => setModalOpen(false)}
       />
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
+      <SettingsModal
+        open={settingsOpen}
+        onClose={closeSettingsModal}
+        onEnableNotion={openNotionConnectFromSettings}
+      />
       {deleteConfirm && (
         <HistoryDeleteConfirmModal
           itemType={deleteConfirm.itemType}
@@ -9236,7 +9624,6 @@ export default function App() {
             onSelectClusterNote={handleSelectClusterNote}
             activeClusterId={activeCluster?.id ?? null}
             focusedNoteKey={focusedNoteKey}
-            onExportConversation={openNotionExport}
             onRenameConversation={handleRenameConversation}
             onLabelConversation={handleLabelConversation}
             onDeleteConversation={requestDeleteConversation}
@@ -9244,6 +9631,7 @@ export default function App() {
             onRestoreConversation={handleRestoreConversation}
             onToggleStar={handleToggleStar}
             onSignOut={handleSignOut}
+            onOpenSettings={openSettingsModal}
             onActiveTabChange={handleHistoryActiveTabChange}
             historyTabResetKey={historyTabResetKey}
           />

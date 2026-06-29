@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -110,6 +111,17 @@ function localApiPlugin() {
       handler(server) {
         const env = loadEnv(server.config.mode, server.config.envDir || process.cwd(), '')
         Object.assign(process.env, env)
+
+        const invalidateRoutes = (file) => {
+          if (typeof file !== 'string') return
+          const normalized = file.split(path.sep).join('/')
+          if (normalized.includes('/server/') || normalized.includes('/api/')) {
+            routesPromise = null
+          }
+        }
+        server.watcher.on('add', invalidateRoutes)
+        server.watcher.on('unlink', invalidateRoutes)
+
         server.middlewares.use(handleApiRequest)
       },
     },
