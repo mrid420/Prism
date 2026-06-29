@@ -116,11 +116,66 @@ function localApiPlugin() {
   }
 }
 
+function supabasePreconnectPlugin(env) {
+  return {
+    name: 'supabase-preconnect',
+    transformIndexHtml(html) {
+      const url = env.VITE_SUPABASE_URL
+      if (!url) return html
+
+      try {
+        const origin = new URL(url).origin
+        return html.replace(
+          '</head>',
+          `    <link rel="preconnect" href="${origin}" crossorigin />\n    <link rel="dns-prefetch" href="${origin}" />\n  </head>`,
+        )
+      } catch {
+        return html
+      }
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   Object.assign(process.env, env)
 
   return {
-    plugins: [react(), localApiPlugin()],
+    plugins: [react(), localApiPlugin(), supabasePreconnectPlugin(env)],
+    build: {
+      modulePreload: {
+        resolveDependencies(_filename, deps) {
+          return deps.filter((dep) =>
+            !dep.includes('markdown')
+            && !dep.includes('export-')
+            && !dep.includes('mammoth')
+            && !dep.includes('P1SequenceLoader')
+            && !dep.includes('exportNoteCardPng')
+            && !dep.includes('messageMarkdown'),
+          )
+        },
+      },
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return
+
+            if (id.includes('@supabase/supabase-js')) return 'supabase'
+            if (
+              id.includes('react-markdown')
+              || id.includes('remark-')
+              || id.includes('micromark')
+              || id.includes('mdast-')
+              || id.includes('unist-')
+            ) {
+              return 'markdown'
+            }
+            if (id.includes('html-to-image')) return 'export'
+            if (id.includes('mammoth')) return 'mammoth'
+            if (id.includes('react-dom') || id.includes('/react/')) return 'react-vendor'
+          },
+        },
+      },
+    },
   }
 })

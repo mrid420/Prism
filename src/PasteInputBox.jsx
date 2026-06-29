@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import infoIcon from "../assets/info_icon.svg"
 import triDropdownIcon from "../assets/tri_dropdown.svg"
-import P1SequenceLoader from "./P1SequenceLoader.jsx"
+const P1SequenceLoader = lazy(() => import("./P1SequenceLoader.jsx"))
 import { ChatLinkAttachments, MAX_LINK_ATTACHMENTS } from "./ChatLinkCard.jsx"
 import { getUrlHost, isUrl } from "./lib/platformFromUrl.js"
 import Tooltip from "./Tooltip.jsx"
@@ -455,7 +455,9 @@ export default function PasteInputBox({
     <div className={`input-box input-box-has-paste${guestPasteTutorialActive ? " input-box--tutorial" : ""}${mobileComposer ? " input-box-mobile-composer" : ""}${!showExtractionAnimation && hasAttachments ? " input-box-has-attachments" : ""}${isCollapsed ? " input-box-collapsed" : ""}${showExtractionAnimation ? " input-box-extracting" : ""}`}>
       {showExtractionAnimation ? (
         <div className="input-box-extracting-body" aria-hidden="true">
-          <P1SequenceLoader className="input-textarea-extraction-lottie" />
+          <Suspense fallback={null}>
+            <P1SequenceLoader className="input-textarea-extraction-lottie" />
+          </Suspense>
         </div>
       ) : (
         <>

@@ -26,6 +26,7 @@ import triDropdownIcon from "../assets/tri_dropdown.svg"
 import noteShareIcon from "../assets/share.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
 import SlideModalShell from "./SlideModalShell.jsx"
+import AuthModal from "./AuthModal.jsx"
 import {
   NotesFeedFromDisplayed,
   useNoteFeedRowCapacity,
@@ -49,7 +50,6 @@ import {
 import { useGuestLandingNavSpy } from "./useGuestLandingNavSpy.js"
 import { DetailSlider, getSplitModeLabel, CopyIcon, EyeIcon } from "./pasteInputUi.jsx"
 import { NOTE_CARD_TOUCH_LAYOUT_MQ } from "./noteCardUi.js"
-import { exportNoteCardAsPng } from "./lib/exportNoteCardPng.js"
 import { createNoteCardPressHandlers } from "./lib/noteCardTouch.js"
 import { buildNotesCopyText, copyTextToClipboard } from "./lib/copyText.js"
 import {
@@ -74,8 +74,6 @@ import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/
 import { hydrateStoredClusters, hydrateStoredClusterSummaries, collectNoteIdsFromStoredClusters, purgeExpiredDeletedClusters, refreshNoteClusters } from "./lib/clusterNotes"
 import {
   supabase,
-  signInWithPassword,
-  signInWithGoogle,
   loadProfile,
   saveConversationWithCards,
   appendConversationWithCards,
@@ -100,7 +98,7 @@ import {
   updateConversationLabelColor,
 } from "./lib/supabase"
 import { getSubscriptionTierLabel, resolveSubscriptionTier } from "./lib/subscription.js"
-import { MessageMarkdown } from "./lib/messageMarkdown"
+import { MessageMarkdown } from "./lib/lazyMessageMarkdown.jsx"
 import {
   exportNotesToNotion,
   fetchNotionDestinations,
@@ -1888,6 +1886,7 @@ function NoteCardExpandedModal({
     setFooterMenu(null)
     if (destination === "png") {
       try {
+        const { exportNoteCardAsPng } = await import("./lib/exportNoteCardPng.js")
         await exportNoteCardAsPng(modalCardRef.current, { title: note.title, number: index + 1 })
       } catch (error) {
         console.error("Failed to export note card as PNG:", error)
@@ -2168,6 +2167,7 @@ function NoteCard({
 
   async function handleExportPng() {
     try {
+      const { exportNoteCardAsPng } = await import("./lib/exportNoteCardPng.js")
       await exportNoteCardAsPng(cardRef.current, { title, number })
     } catch (error) {
       console.error("Failed to export note card as PNG:", error)
@@ -2334,129 +2334,6 @@ function NoteCard({
         />
       )}
     </>
-  )
-}
-
-function AuthModal({ open, onClose }) {
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [passwordVisible, setPasswordVisible] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [err, setErr] = useState("")
-  const passwordRef = useRef(null)
-
-  useEffect(() => {
-    if (!open) return
-    setEmail("")
-    setPassword("")
-    setPasswordVisible(false)
-    setErr("")
-    setLoading(false)
-  }, [open])
-
-  useEffect(() => {
-    if (passwordVisible) passwordRef.current?.focus()
-  }, [passwordVisible])
-
-  async function handleGoogleSignIn() {
-    setLoading(true)
-    setErr("")
-
-    try {
-      await signInWithGoogle()
-    } catch (error) {
-      setErr(error.message)
-      setLoading(false)
-    }
-  }
-
-  async function handleSubmit(e, requestClose) {
-    e.preventDefault()
-    setErr("")
-
-    if (!passwordVisible) {
-      if (!email.trim()) {
-        setErr("Enter your email address.")
-        return
-      }
-      setPasswordVisible(true)
-      return
-    }
-
-    setLoading(true)
-    try {
-      await signInWithPassword({ email, password })
-      requestClose()
-    } catch (error) {
-      setErr(error.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <SlideModalShell open={open} onClose={onClose} panelClassName="modal-auth">
-      {({ requestClose }) => (
-        <div className="auth-modal-panel">
-          <button className="modal-close" type="button" onClick={requestClose} aria-label="Close">×</button>
-
-          <form className="auth-modal-form" onSubmit={(e) => handleSubmit(e, requestClose)}>
-            <p className="auth-modal-form-title">Continue with your Email</p>
-
-            <div className="auth-modal-fields">
-              <input
-                className="auth-modal-input"
-                type="email"
-                required
-                placeholder="Enter your Email address...."
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoFocus
-              />
-              {passwordVisible && (
-                <input
-                  ref={passwordRef}
-                  className="auth-modal-input auth-modal-input--password"
-                  type="password"
-                  required
-                  minLength={6}
-                  placeholder="Enter your password...."
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              )}
-            </div>
-
-            {err && <p className="auth-modal-error">{err}</p>}
-
-            <button className="auth-modal-submit" type="submit" disabled={loading}>
-              {loading ? "Working…" : "Continue"}
-            </button>
-          </form>
-
-          <div className="auth-modal-divider">
-            <span>or continue with</span>
-          </div>
-
-          <button
-            className="auth-modal-google"
-            type="button"
-            onClick={handleGoogleSignIn}
-            disabled={loading}
-          >
-            <span className="auth-modal-google-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24" focusable="false">
-                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                <path fill="#FBBC05" d="M5.84 14.1c-.22-.66-.35-1.36-.35-2.1s.13-1.44.35-2.1V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l3.66-2.84z" />
-                <path fill="#EA4335" d="M12 5.37c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.08 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06L5.84 9.9C6.71 7.3 9.14 5.37 12 5.37z" />
-              </svg>
-            </span>
-            <span className="auth-modal-google-word">Google</span>
-          </button>
-        </div>
-      )}
-    </SlideModalShell>
   )
 }
 

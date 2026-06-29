@@ -199,7 +199,7 @@ export async function syncProfileFromAuth(user) {
   return data
 }
 
-export async function signInWithGoogle() {
+export async function getGoogleOAuthRedirectUrl() {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
@@ -208,12 +208,19 @@ export async function signInWithGoogle() {
       queryParams: {
         prompt: "select_account",
       },
-      skipBrowserRedirect: false,
+      skipBrowserRedirect: true,
     },
   })
 
   if (error) throw error
-  return data
+  if (!data?.url) throw new Error("Could not start Google sign-in.")
+  return data.url
+}
+
+export async function signInWithGoogle() {
+  const url = await getGoogleOAuthRedirectUrl()
+  window.location.assign(url)
+  return { url }
 }
 
 export async function loadProfile() {
