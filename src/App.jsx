@@ -123,6 +123,7 @@ import {
   buildClusterTitleMap,
   downloadObsidianExport,
 } from "./lib/obsidian"
+import { downloadLogseqExport } from "./lib/logseq"
 
 const TOPIC_COLORS = [
   { name: "Violet", colorClass: "color-violet", dot: "#8b6ad4" },
@@ -2873,6 +2874,99 @@ function ObsidianExportModal({ exportContext, onClose }) {
   )
 }
 
+function LogseqExportModal({ exportContext, onClose }) {
+  const [exporting, setExporting] = useState(false)
+  const [successMessage, setSuccessMessage] = useState("")
+  const [err, setErr] = useState("")
+
+  useEffect(() => {
+    const handleKey = (event) => { if (event.key === "Escape") onClose() }
+    document.addEventListener("keydown", handleKey)
+    return () => document.removeEventListener("keydown", handleKey)
+  }, [onClose])
+
+  async function runExport() {
+    setExporting(true)
+    setErr("")
+    setSuccessMessage("")
+
+    try {
+      const result = await downloadLogseqExport(exportContext.notes, {
+        zipBasename: sanitizeShareFilename(exportContext.title || "prism-logseq-export"),
+        clusterName: exportContext.clusterName,
+      })
+      setSuccessMessage(`Downloaded ${result.fileCount} page${result.fileCount === 1 ? "" : "s"} as a zip file.`)
+      return true
+    } catch (error) {
+      setErr(error.message)
+      return false
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const noteCount = exportContext.notes.length
+  const exportLead = exporting
+    ? `Preparing ${noteCount} note${noteCount === 1 ? "" : "s"} for Logseq…`
+    : successMessage
+      ? successMessage
+      : `Export ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}" as Logseq pages.`
+
+  return (
+    <div className="modal-overlay notion-export-overlay" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div className="notion-export-panel" role="dialog" aria-modal="true" aria-label="Export to Logseq">
+        <button className="notion-export-close" type="button" onClick={onClose} aria-label="Close">×</button>
+
+        <p className="split-mode-dropdown-label notion-export-title">
+          <span>Export to Logseq</span>
+        </p>
+
+        <div className="notion-export-content">
+          <p className="notion-export-lead" role={successMessage ? "status" : undefined}>
+            {exportLead}
+          </p>
+
+          {exporting && (
+            <p className="notion-export-progress" role="status">
+              <span className="spinner notion-export-spinner" aria-hidden="true" />
+              Building Logseq pages…
+            </p>
+          )}
+
+          <p className="notion-export-hint">
+            {successMessage
+              ? "Unzip the download, then copy the pages folder contents into your Logseq graph's pages folder."
+              : exportContext.clusterName
+                ? `Notes export as flat markdown pages with Logseq properties. A cluster index page for "${exportContext.clusterName}" is included. Unzip and copy the pages folder into your Logseq graph.`
+                : "Notes export as flat markdown pages with Logseq properties inside a pages folder. Unzip the download and copy those files into your Logseq graph's pages folder."}
+          </p>
+
+          {err && (
+            <p className="notion-export-banner notion-export-banner--error" role="alert">
+              <svg className="notion-export-banner-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.3" />
+                <path d="M8 5v3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                <circle cx="8" cy="11" r="0.85" fill="currentColor" />
+              </svg>
+              <span>{err}</span>
+            </p>
+          )}
+        </div>
+
+        {!exporting && !successMessage && (
+          <button
+            className="notion-export-action"
+            type="button"
+            onClick={runExport}
+          >
+            Export
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function GoogleDocsExportModal({ exportContext, onClose }) {
   const [loading, setLoading] = useState(true)
   const [connected, setConnected] = useState(false)
@@ -4062,7 +4156,7 @@ const SHARE_DESTINATIONS = [
   { id: "obsidian", label: "Obsidian" },
   { id: "google-docs", label: "Google Docs" },
   { id: "logseq", label: "Logseq" },
-  { id: "markdown", label: "Markdown file" },
+  { id: "markdown", label: "Text file" },
 ]
 
 const NOTE_CARD_EXPORT_DESTINATIONS = [
@@ -4085,9 +4179,9 @@ function escapeYamlString(value) {
   return String(value || "").replace(/"/g, '\\"')
 }
 
-function buildShareNotesMarkdown(title, notes) {
-  const body = notes.map(note => `## ${note.title}\n\n${note.content}`).join("\n\n---\n\n")
-  return `# ${title}\n\n${body}`
+function buildShareNotesText(title, notes) {
+  const body = notes.map(note => `${note.title}\n\n${note.content}`).join("\n\n---\n\n")
+  return `${title}\n\n${body}`
 }
 
 function buildObsidianShareMarkdown(title, notes, createdAt) {
@@ -4133,21 +4227,20 @@ function downloadShareFile(filename, content, mimeType = "text/markdown") {
 }
 
 async function exportConversationShare({ title, notes, createdAt, destination }) {
-  const markdown = buildShareNotesMarkdown(title, notes)
-  const filename = `${sanitizeShareFilename(title)}.md`
+  const textFilename = `${sanitizeShareFilename(title)}.txt`
 
   switch (destination) {
     case "google-docs":
       await navigator.clipboard.writeText(buildGoogleDocsShareText(title, notes))
       return
     case "obsidian":
-      downloadShareFile(filename, buildObsidianShareMarkdown(title, notes, createdAt))
+      downloadShareFile(`${sanitizeShareFilename(title)}.md`, buildObsidianShareMarkdown(title, notes, createdAt))
       return
     case "logseq":
-      downloadShareFile(filename, buildLogseqShareMarkdown(title, notes, createdAt))
+      downloadShareFile(`${sanitizeShareFilename(title)}.md`, buildLogseqShareMarkdown(title, notes, createdAt))
       return
     case "markdown":
-      downloadShareFile(filename, markdown)
+      downloadShareFile(textFilename, buildShareNotesText(title, notes), "text/plain")
       return
     default:
       throw new Error("Unknown share destination.")
@@ -4163,7 +4256,7 @@ function getShareSuccessMessage(destination) {
     case "logseq":
       return "Downloaded for Logseq"
     case "markdown":
-      return "Markdown file downloaded"
+      return "Text file downloaded"
     default:
       return "Shared"
   }
@@ -5143,7 +5236,7 @@ function HistorySortMenu({ options, value, onChange, ariaLabel = "Sort options",
   )
 }
 
-function ShareMenu({ conversation, onShare, onOpenNotionExport, onOpenGoogleDocsExport, onOpenObsidianExport, shareStatus, variant = "history" }) {
+function ShareMenu({ conversation, onShare, onOpenNotionExport, onOpenGoogleDocsExport, onOpenObsidianExport, onOpenLogseqExport, shareStatus, variant = "history" }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)
   const conversationKey = conversation?.id ?? "guest-session"
@@ -5175,6 +5268,10 @@ function ShareMenu({ conversation, onShare, onOpenNotionExport, onOpenGoogleDocs
     }
     if (destination === "obsidian" && onOpenObsidianExport) {
       onOpenObsidianExport(conversation)
+      return
+    }
+    if (destination === "logseq" && onOpenLogseqExport) {
+      onOpenLogseqExport(conversation)
       return
     }
     await onShare(conversation, destination)
@@ -7796,6 +7893,7 @@ export default function App() {
   const [notionExportContext, setNotionExportContext] = useState(null)
   const [googleDocsExportContext, setGoogleDocsExportContext] = useState(null)
   const [obsidianExportContext, setObsidianExportContext] = useState(null)
+  const [logseqExportContext, setLogseqExportContext] = useState(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [detailLevel, setDetailLevel] = useState(50)
   const [splitMode, setSplitMode] = useState("topic")
@@ -8060,7 +8158,7 @@ export default function App() {
   }, [customKeywords])
 
   useEffect(() => {
-    const anyModalOpen = modalOpen || authOpen || searchOpen || settingsOpen || Boolean(notionExportContext) || Boolean(googleDocsExportContext) || Boolean(obsidianExportContext) || Boolean(deleteConfirm)
+    const anyModalOpen = modalOpen || authOpen || searchOpen || settingsOpen || Boolean(notionExportContext) || Boolean(googleDocsExportContext) || Boolean(obsidianExportContext) || Boolean(logseqExportContext) || Boolean(deleteConfirm)
 
     if (anyModalOpen && !modalScrollLockRef.current) {
       modalScrollYRef.current = window.scrollY
@@ -8076,7 +8174,7 @@ export default function App() {
       document.body.style.top = ""
       window.scrollTo(0, scrollY)
     }
-  }, [modalOpen, authOpen, searchOpen, settingsOpen, notionExportContext, googleDocsExportContext, obsidianExportContext, deleteConfirm])
+  }, [modalOpen, authOpen, searchOpen, settingsOpen, notionExportContext, googleDocsExportContext, obsidianExportContext, logseqExportContext, deleteConfirm])
 
   useEffect(() => {
     return () => {
@@ -9298,6 +9396,11 @@ export default function App() {
   async function handleShareConversation(conversation, destination) {
     setHistoryError("")
     try {
+      if (destination === "logseq") {
+        await openLogseqExport(conversation)
+        return null
+      }
+
       let title = conversation.title
       let createdAt = conversation.created_at
       let shareNotes = null
@@ -9435,6 +9538,45 @@ export default function App() {
     }
 
     return context
+  }
+
+  function buildLogseqExportContext(conversation, { selectedEntries = null } = {}) {
+    const context = buildObsidianExportContext(conversation, { selectedEntries })
+    if (!context) return null
+
+    return {
+      ...context,
+      clusterName: !selectedEntries?.length && activeCluster?.title ? activeCluster.title : null,
+    }
+  }
+
+  async function openLogseqExport(conversation, { selectedEntries = null } = {}) {
+    setHistoryError("")
+    try {
+      let context = buildLogseqExportContext(conversation, { selectedEntries })
+
+      if (!context) {
+        const fullConversation = await loadConversation(conversation.id)
+        const shareNotes = fullConversation.cards.map((card, index) =>
+          buildNotionExportNote(card, index, fullConversation)
+        )
+        context = {
+          conversation,
+          title: fullConversation.title,
+          notes: enrichObsidianExportNotes(shareNotes),
+          clusterName: null,
+        }
+      }
+
+      if (!context.notes.length) {
+        setHistoryError("This chat has no notes to share yet.")
+        return
+      }
+
+      setLogseqExportContext(context)
+    } catch (error) {
+      setHistoryError(error.message)
+    }
   }
 
   async function openObsidianExport(conversation, { selectedEntries = null } = {}) {
@@ -9650,6 +9792,34 @@ export default function App() {
     await openGoogleDocsExport(conversation)
   }
 
+  async function handleNavLogseqExport(conversation) {
+    await openLogseqExport(conversation, {
+      selectedEntries: selectedNoteEntries.length > 0 ? selectedNoteEntries : null,
+    })
+  }
+
+  async function handleNotesPanelLogseqExport(conversation) {
+    if (!notes.length) {
+      setHistoryError("This chat has no notes to share yet.")
+      return
+    }
+
+    const selectedEntries = selectedNoteEntries.length > 0 ? selectedNoteEntries : null
+
+    if (!conversation?.id || conversation.id === activeConversationId) {
+      const context = buildLogseqExportContext(conversation, { selectedEntries })
+      if (!context?.notes.length) {
+        setHistoryError("This chat has no notes to share yet.")
+        return
+      }
+
+      setLogseqExportContext(context)
+      return
+    }
+
+    await openLogseqExport(conversation, { selectedEntries })
+  }
+
   async function handleNavObsidianExport(conversation) {
     await openObsidianExport(conversation, {
       selectedEntries: selectedNoteEntries.length > 0 ? selectedNoteEntries : null,
@@ -9723,6 +9893,18 @@ export default function App() {
         return
       }
       setObsidianExportContext(context)
+      return
+    }
+
+    if (destination === "logseq") {
+      const context = buildLogseqExportContext(activeConversation, {
+        selectedEntries: noteList.map((note, index) => ({ note, index })),
+      })
+      if (!context?.notes.length) {
+        setHistoryError("No notes to export.")
+        return
+      }
+      setLogseqExportContext(context)
       return
     }
 
@@ -10020,6 +10202,7 @@ export default function App() {
               onOpenNotionExport={handleNotesPanelNotionExport}
               onOpenGoogleDocsExport={handleNotesPanelGoogleDocsExport}
               onOpenObsidianExport={handleNotesPanelObsidianExport}
+              onOpenLogseqExport={handleNotesPanelLogseqExport}
               shareStatus={canvasShareStatus}
             />
           </div>
@@ -10265,6 +10448,12 @@ export default function App() {
           onClose={() => setObsidianExportContext(null)}
         />
       )}
+      {logseqExportContext && (
+        <LogseqExportModal
+          exportContext={logseqExportContext}
+          onClose={() => setLogseqExportContext(null)}
+        />
+      )}
       <SearchModalFlow
         open={searchOpen}
         onClose={closeSearchModal}
@@ -10427,6 +10616,7 @@ export default function App() {
                     onOpenNotionExport={openNotionExport}
                     onOpenGoogleDocsExport={openGoogleDocsExport}
                     onOpenObsidianExport={handleNavObsidianExport}
+                    onOpenLogseqExport={handleNavLogseqExport}
                     shareStatus={canvasShareStatus}
                   />
                 )}
@@ -10440,6 +10630,7 @@ export default function App() {
                   onOpenNotionExport={openNotionExport}
                   onOpenGoogleDocsExport={openGoogleDocsExport}
                   onOpenObsidianExport={handleNavObsidianExport}
+                  onOpenLogseqExport={handleNavLogseqExport}
                   shareStatus={canvasShareStatus}
                 />
               )
