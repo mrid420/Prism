@@ -119,6 +119,10 @@ import {
   disconnectGoogleDocs,
   startGoogleDocsOAuth,
 } from "./lib/googleDocs"
+import {
+  buildClusterTitleMap,
+  downloadObsidianExport,
+} from "./lib/obsidian"
 
 const TOPIC_COLORS = [
   { name: "Violet", colorClass: "color-violet", dot: "#8b6ad4" },
@@ -2773,6 +2777,102 @@ function GoogleDocsMark() {
   )
 }
 
+function ObsidianExportModal({ exportContext, onClose }) {
+  const [exporting, setExporting] = useState(false)
+  const [successMessage, setSuccessMessage] = useState("")
+  const [err, setErr] = useState("")
+
+  useEffect(() => {
+    const handleKey = (event) => { if (event.key === "Escape") onClose() }
+    document.addEventListener("keydown", handleKey)
+    return () => document.removeEventListener("keydown", handleKey)
+  }, [onClose])
+
+  async function runExport() {
+    setExporting(true)
+    setErr("")
+    setSuccessMessage("")
+
+    try {
+      const result = await downloadObsidianExport(exportContext.notes, {
+        zipBasename: sanitizeShareFilename(exportContext.title || "prism-obsidian-export"),
+      })
+      setSuccessMessage(
+        result.usedZip
+          ? `Downloaded ${result.fileCount} notes as a zip file.`
+          : "Downloaded your note as a markdown file."
+      )
+      return true
+    } catch (error) {
+      setErr(error.message)
+      return false
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const noteCount = exportContext.notes.length
+  const exportLead = exporting
+    ? `Preparing ${noteCount} note${noteCount === 1 ? "" : "s"} for Obsidian…`
+    : successMessage
+      ? successMessage
+      : `Export ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}" as Obsidian markdown.`
+
+  return (
+    <div className="modal-overlay notion-export-overlay" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div className="notion-export-panel" role="dialog" aria-modal="true" aria-label="Export to Obsidian">
+        <button className="notion-export-close" type="button" onClick={onClose} aria-label="Close">×</button>
+
+        <p className="split-mode-dropdown-label notion-export-title">
+          <span>Export to Obsidian</span>
+        </p>
+
+        <div className="notion-export-content">
+          <p className="notion-export-lead" role={successMessage ? "status" : undefined}>
+            {exportLead}
+          </p>
+
+          {exporting && (
+            <p className="notion-export-progress" role="status">
+              <span className="spinner notion-export-spinner" aria-hidden="true" />
+              Building markdown files…
+            </p>
+          )}
+
+          <p className="notion-export-hint">
+            {successMessage
+              ? "Unzip the download if needed, then drag the Prism folder into your Obsidian vault."
+              : noteCount > 1
+                ? "Notes are grouped into cluster folders inside a Prism folder. After exporting, unzip the download and drag the Prism folder into your Obsidian vault."
+                : "Your note will download as a single markdown file with YAML frontmatter. Add it to your Obsidian vault to start using it."}
+          </p>
+
+          {err && (
+            <p className="notion-export-banner notion-export-banner--error" role="alert">
+              <svg className="notion-export-banner-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.3" />
+                <path d="M8 5v3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                <circle cx="8" cy="11" r="0.85" fill="currentColor" />
+              </svg>
+              <span>{err}</span>
+            </p>
+          )}
+        </div>
+
+        {!exporting && !successMessage && (
+          <button
+            className="notion-export-action"
+            type="button"
+            onClick={runExport}
+          >
+            Export
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function GoogleDocsExportModal({ exportContext, onClose }) {
   const [loading, setLoading] = useState(true)
   const [connected, setConnected] = useState(false)
@@ -5043,7 +5143,7 @@ function HistorySortMenu({ options, value, onChange, ariaLabel = "Sort options",
   )
 }
 
-function ShareMenu({ conversation, onShare, onOpenNotionExport, onOpenGoogleDocsExport, shareStatus, variant = "history" }) {
+function ShareMenu({ conversation, onShare, onOpenNotionExport, onOpenGoogleDocsExport, onOpenObsidianExport, shareStatus, variant = "history" }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)
   const conversationKey = conversation?.id ?? "guest-session"
@@ -5071,6 +5171,10 @@ function ShareMenu({ conversation, onShare, onOpenNotionExport, onOpenGoogleDocs
     }
     if (destination === "google-docs" && onOpenGoogleDocsExport) {
       onOpenGoogleDocsExport(conversation)
+      return
+    }
+    if (destination === "obsidian" && onOpenObsidianExport) {
+      onOpenObsidianExport(conversation)
       return
     }
     await onShare(conversation, destination)
@@ -7691,6 +7795,7 @@ export default function App() {
   const [canvasShareStatus, setCanvasShareStatus] = useState(null)
   const [notionExportContext, setNotionExportContext] = useState(null)
   const [googleDocsExportContext, setGoogleDocsExportContext] = useState(null)
+  const [obsidianExportContext, setObsidianExportContext] = useState(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [detailLevel, setDetailLevel] = useState(50)
   const [splitMode, setSplitMode] = useState("topic")
@@ -7955,7 +8060,7 @@ export default function App() {
   }, [customKeywords])
 
   useEffect(() => {
-    const anyModalOpen = modalOpen || authOpen || searchOpen || settingsOpen || Boolean(notionExportContext) || Boolean(googleDocsExportContext) || Boolean(deleteConfirm)
+    const anyModalOpen = modalOpen || authOpen || searchOpen || settingsOpen || Boolean(notionExportContext) || Boolean(googleDocsExportContext) || Boolean(obsidianExportContext) || Boolean(deleteConfirm)
 
     if (anyModalOpen && !modalScrollLockRef.current) {
       modalScrollYRef.current = window.scrollY
@@ -7971,7 +8076,7 @@ export default function App() {
       document.body.style.top = ""
       window.scrollTo(0, scrollY)
     }
-  }, [modalOpen, authOpen, searchOpen, settingsOpen, notionExportContext, googleDocsExportContext, deleteConfirm])
+  }, [modalOpen, authOpen, searchOpen, settingsOpen, notionExportContext, googleDocsExportContext, obsidianExportContext, deleteConfirm])
 
   useEffect(() => {
     return () => {
@@ -9272,6 +9377,94 @@ export default function App() {
     }
   }
 
+  function enrichObsidianExportNotes(exportNotes) {
+    const clusterMap = buildClusterTitleMap(
+      readCachedClusterSnapshot(user?.id) ?? [],
+      exportNotes.map(note => note.id).filter(Boolean)
+    )
+
+    return exportNotes.map(note => {
+      const color = getNoteCardColor(note.colorIndex)
+      return {
+        ...note,
+        cluster: note.id ? clusterMap.get(String(note.id)) ?? null : null,
+        colorName: note.colorIndex == null || color.name === "Default" ? "None" : color.name,
+        splitModeLabel: getSplitModeLabel(note.splitMode) || "By Topic",
+      }
+    })
+  }
+
+  function resolveExportNoteEntries(selectedEntries) {
+    if (selectedEntries?.length) return selectedEntries
+    if (activeCluster?.notes?.length) {
+      return activeCluster.notes.map(note => {
+        const index = notes.findIndex(item => item.id && note.id && item.id === note.id)
+        return { note, index: index >= 0 ? index : 0 }
+      })
+    }
+    return notes.map((note, index) => ({ note, index }))
+  }
+
+  function buildObsidianExportContext(conversation, { selectedEntries = null } = {}) {
+    const exportEntries = resolveExportNoteEntries(selectedEntries)
+    let context
+
+    if (!conversation?.id || (conversation.id === activeConversationId && exportEntries.length > 0)) {
+      const storedConversation = conversation?.id
+        ? conversations.find(item => item.id === conversation.id)
+        : null
+      const exportConversation = {
+        ...(storedConversation || {}),
+        ...(conversation || {}),
+        title: activeCluster?.title ?? storedConversation?.title ?? conversation?.title ?? "Prism notes",
+        cards: notes,
+        transcript,
+      }
+      const exportNotes = exportEntries.map(({ note, index }) =>
+        buildNotionExportNote(note, index, exportConversation)
+      )
+      context = {
+        conversation: conversation || { id: null, title: "Prism notes" },
+        title: selectedEntries?.length
+          ? (exportNotes.length === 1 ? exportNotes[0].title : `${exportNotes.length} notes`)
+          : exportConversation.title || "Prism notes",
+        notes: enrichObsidianExportNotes(exportNotes),
+      }
+    } else {
+      return null
+    }
+
+    return context
+  }
+
+  async function openObsidianExport(conversation, { selectedEntries = null } = {}) {
+    setHistoryError("")
+    try {
+      let context = buildObsidianExportContext(conversation, { selectedEntries })
+
+      if (!context) {
+        const fullConversation = await loadConversation(conversation.id)
+        const shareNotes = fullConversation.cards.map((card, index) =>
+          buildNotionExportNote(card, index, fullConversation)
+        )
+        context = {
+          conversation,
+          title: fullConversation.title,
+          notes: enrichObsidianExportNotes(shareNotes),
+        }
+      }
+
+      if (!context.notes.length) {
+        setHistoryError("This chat has no notes to share yet.")
+        return
+      }
+
+      setObsidianExportContext(context)
+    } catch (error) {
+      setHistoryError(error.message)
+    }
+  }
+
   async function openNotionExport(conversation, { autoExportAfterConnect = false } = {}) {
     if (!user) {
       setAuthOpen(true)
@@ -9457,6 +9650,34 @@ export default function App() {
     await openGoogleDocsExport(conversation)
   }
 
+  async function handleNavObsidianExport(conversation) {
+    await openObsidianExport(conversation, {
+      selectedEntries: selectedNoteEntries.length > 0 ? selectedNoteEntries : null,
+    })
+  }
+
+  async function handleNotesPanelObsidianExport(conversation) {
+    if (!notes.length) {
+      setHistoryError("This chat has no notes to share yet.")
+      return
+    }
+
+    const selectedEntries = selectedNoteEntries.length > 0 ? selectedNoteEntries : null
+
+    if (!conversation?.id || conversation.id === activeConversationId) {
+      const context = buildObsidianExportContext(conversation, { selectedEntries })
+      if (!context?.notes.length) {
+        setHistoryError("This chat has no notes to share yet.")
+        return
+      }
+
+      setObsidianExportContext(context)
+      return
+    }
+
+    await openObsidianExport(conversation, { selectedEntries })
+  }
+
   async function handleExportSingleNote(note, destination) {
     await handleExportNotes([note], destination)
   }
@@ -9490,6 +9711,18 @@ export default function App() {
         title: noteList.length === 1 ? noteList[0].title : `${noteList.length} notes`,
         notes: noteList.map((note, index) => buildNotionExportNote(note, index, activeConversation)),
       })
+      return
+    }
+
+    if (destination === "obsidian") {
+      const context = buildObsidianExportContext(activeConversation, {
+        selectedEntries: noteList.map((note, index) => ({ note, index })),
+      })
+      if (!context?.notes.length) {
+        setHistoryError("No notes to export.")
+        return
+      }
+      setObsidianExportContext(context)
       return
     }
 
@@ -9786,6 +10019,7 @@ export default function App() {
               onShare={handleNotesPanelShare}
               onOpenNotionExport={handleNotesPanelNotionExport}
               onOpenGoogleDocsExport={handleNotesPanelGoogleDocsExport}
+              onOpenObsidianExport={handleNotesPanelObsidianExport}
               shareStatus={canvasShareStatus}
             />
           </div>
@@ -10025,6 +10259,12 @@ export default function App() {
           onClose={() => setGoogleDocsExportContext(null)}
         />
       )}
+      {obsidianExportContext && (
+        <ObsidianExportModal
+          exportContext={obsidianExportContext}
+          onClose={() => setObsidianExportContext(null)}
+        />
+      )}
       <SearchModalFlow
         open={searchOpen}
         onClose={closeSearchModal}
@@ -10186,6 +10426,7 @@ export default function App() {
                     onShare={handleCanvasShare}
                     onOpenNotionExport={openNotionExport}
                     onOpenGoogleDocsExport={openGoogleDocsExport}
+                    onOpenObsidianExport={handleNavObsidianExport}
                     shareStatus={canvasShareStatus}
                   />
                 )}
@@ -10198,6 +10439,7 @@ export default function App() {
                   onShare={handleCanvasShare}
                   onOpenNotionExport={openNotionExport}
                   onOpenGoogleDocsExport={openGoogleDocsExport}
+                  onOpenObsidianExport={handleNavObsidianExport}
                   shareStatus={canvasShareStatus}
                 />
               )
