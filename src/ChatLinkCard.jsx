@@ -196,18 +196,54 @@ function ChatLinkCardInner({
 export const ChatLinkCard = memo(ChatLinkCardInner)
 
 function TextAttachmentCardInner({ text, order, timestamp, formattedTimestamp, onViewConversation }) {
+  const [copied, setCopied] = useState(false)
+  const hasText = Boolean(text?.trim())
+
+  const handleCopy = useCallback(async (event) => {
+    event.stopPropagation()
+    if (!text?.trim()) return
+    await navigator.clipboard.writeText(text.trim())
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1800)
+  }, [text])
+
   return (
     <div className="chat-text-card">
       <div className="chat-link-topline">
         <div className="chat-text-icon" aria-hidden="true">TXT</div>
         {order !== undefined && <div className="chat-link-order">#{order}</div>}
       </div>
-      <div className="chat-link-title">Text addition</div>
+      <div className="chat-link-title chat-text-title">
+        <span>Pasted</span>
+        <span>Text</span>
+      </div>
       {timestamp && formattedTimestamp && (
         <div className="chat-text-meta">{formattedTimestamp}</div>
       )}
       {!onViewConversation && (
         <div className="chat-text-preview">{text}</div>
+      )}
+      {hasText && (
+        <button
+          className="chat-link-copy"
+          onClick={handleCopy}
+          type="button"
+          aria-label={copied ? "Copied text content" : "Copy text content"}
+          title={copied ? "Copied" : "Copy text content"}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect x="9" y="9" width="11" height="11" rx="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          </svg>
+        </button>
       )}
       {onViewConversation && (
         <button

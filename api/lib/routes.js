@@ -11,6 +11,11 @@ export async function loadApiRoutes() {
     notionDestinationsModule,
     notionExportModule,
     notionDisconnectModule,
+    googleDocsOauthStartModule,
+    googleDocsOauthCallbackModule,
+    googleDocsStatusModule,
+    googleDocsExportModule,
+    googleDocsDisconnectModule,
     devUnlockModule,
   ] = await Promise.all([
     import('../../server/fetchChat.js'),
@@ -24,6 +29,11 @@ export async function loadApiRoutes() {
     import('../../server/notion/destinations.js'),
     import('../../server/notion/export.js'),
     import('../../server/notion/disconnect.js'),
+    import('../../server/google-docs/oauth/start.js'),
+    import('../../server/google-docs/oauth/callback.js'),
+    import('../../server/google-docs/status.js'),
+    import('../../server/google-docs/export.js'),
+    import('../../server/google-docs/disconnect.js'),
     import('../../server/devUnlock.js'),
   ])
 
@@ -40,5 +50,10 @@ export async function loadApiRoutes() {
     '/api/notion/destinations': notionDestinationsModule.default,
     '/api/notion/export': notionExportModule.default,
     '/api/notion/disconnect': notionDisconnectModule.default,
+    '/api/google-docs/oauth/start': googleDocsOauthStartModule.default,
+    '/api/google-docs/oauth/callback': googleDocsOauthCallbackModule.default,
+    '/api/google-docs/status': googleDocsStatusModule.default,
+    '/api/google-docs/export': googleDocsExportModule.default,
+    '/api/google-docs/disconnect': googleDocsDisconnectModule.default,
   }
 }

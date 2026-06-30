@@ -312,7 +312,6 @@ export function SplitModeMenu({
                   type="button"
                   role="option"
                   aria-selected={isActive}
-                  title={option.description}
                   onClick={() => {
                     onModeChange(option.id)
                     if (option.id !== "custom") setOpen(false)

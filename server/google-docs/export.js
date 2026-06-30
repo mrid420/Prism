@@ -1,0 +1,64 @@
+import { readJsonBody } from '../../api/lib/localApi.js'
+import { requireAuthUser, sendError } from '../../api/lib/auth.js'
+import { exportNotesToGoogleDocs, getGoogleDocsIntegration } from '../../api/lib/googleDocs.js'
+
+function normalizeExportNote(note) {
+  return {
+    id: note.id ? String(note.id) : null,
+    title: String(note.title || 'Untitled note').trim() || 'Untitled note',
+    content: String(note.content || ''),
+    source: String(note.source || ''),
+    colorIndex: note.colorIndex ?? note.color_index ?? null,
+    colorLabel: note.colorLabel ?? null,
+    splitMode: note.splitMode ?? note.split_mode ?? null,
+    conversationId: note.conversationId ? String(note.conversationId) : null,
+    conversationTitle: String(note.conversationTitle || note.sourceChat || '').trim(),
+    conversationSourceType: String(note.conversationSourceType || note.sourceType || '').trim(),
+    conversationSourceUrl: String(note.conversationSourceUrl || note.sourceUrl || '').trim(),
+    platform: String(note.platform || '').trim(),
+    clusterTitle: String(note.clusterTitle || '').trim(),
+    createdAt: note.createdAt ?? note.created_at ?? null,
+  }
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' })
+  }
+
+  try {
+    const user = await requireAuthUser(req)
+    const body = req.body && typeof req.body === 'object' ? req.body : await readJsonBody(req)
+    const notes = Array.isArray(body.notes) ? body.notes : []
+
+    if (notes.length === 0) {
+      const error = new Error('There are no notes to export.')
+      error.statusCode = 400
+      throw error
+    }
+
+    const integration = await getGoogleDocsIntegration(user.id)
+    if (!integration?.access_token) {
+      const error = new Error('Connect Google Docs before exporting.')
+      error.statusCode = 401
+      throw error
+    }
+
+    const exported = await exportNotesToGoogleDocs({
+      userId: user.id,
+      notes: notes.map(normalizeExportNote),
+    })
+
+    return res.status(200).json({
+      exportedCount: exported.exported?.length ?? 0,
+      skippedCount: exported.skipped?.length ?? 0,
+      documentCreated: Boolean(exported.documentCreated),
+      documentId: exported.documentId ?? null,
+      documentUrl: exported.documentUrl ?? null,
+      exported: exported.exported,
+      skipped: exported.skipped,
+    })
+  } catch (error) {
+    sendError(res, error)
+  }
+}

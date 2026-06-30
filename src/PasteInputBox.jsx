@@ -251,13 +251,16 @@ export default function PasteInputBox({
       (hasContinuingTranscript && transcript.trim())
     )
   )
+  const hasImportedTranscript = Boolean(activeImportedLinkUrl && transcript.trim())
 
   const inputHeaderLabel = pendingLinkAttachments.length > 0 && (input.trim() || hasFiles)
     ? "Chat link + transcript"
     : pendingLinkAttachments.length > 0
       ? "Chat link"
       : activeImportedLinkUrl
-        ? "Imported link + transcript"
+        ? hasImportedTranscript
+          ? "Imported link + transcript"
+          : "Imported link"
         : hasFiles
           ? totalFileCount === 1
             ? "Uploaded file"

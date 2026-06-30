@@ -23,6 +23,7 @@ import expandIcon from "../assets/expand.svg"
 import eyeIcon from "../assets/eye.svg"
 import triDropdownIcon from "../assets/tri_dropdown.svg"
 import noteShareIcon from "../assets/share.svg"
+import googleIcon from "../assets/google.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
 import SlideModalShell from "./SlideModalShell.jsx"
 import AuthModal from "./AuthModal.jsx"
@@ -112,6 +113,12 @@ import {
   disconnectNotion,
   startNotionOAuth,
 } from "./lib/notion"
+import {
+  exportNotesToGoogleDocs,
+  fetchGoogleDocsStatus,
+  disconnectGoogleDocs,
+  startGoogleDocsOAuth,
+} from "./lib/googleDocs"
 
 const TOPIC_COLORS = [
   { name: "Violet", colorClass: "color-violet", dot: "#8b6ad4" },
@@ -1028,7 +1035,6 @@ function useIsMobileViewport() {
 }
 
 function NoteCardColorDropdownMenu({ anchorRef, open, children }) {
-  const isMobileViewport = useIsMobileViewport()
   const dropdownRef = useRef(null)
   const [style, setStyle] = useState(null)
 
@@ -1039,7 +1045,7 @@ function NoteCardColorDropdownMenu({ anchorRef, open, children }) {
   }, [anchorRef])
 
   useLayoutEffect(() => {
-    if (!open || !isMobileViewport) {
+    if (!open) {
       setStyle(null)
       return undefined
     }
@@ -1065,41 +1071,28 @@ function NoteCardColorDropdownMenu({ anchorRef, open, children }) {
       window.removeEventListener("scroll", updatePosition, true)
       observer?.disconnect()
     }
-  }, [open, isMobileViewport, updatePosition])
+  }, [open, updatePosition])
 
   if (!open) return null
 
-  if (isMobileViewport) {
-    const portalStyle = style ?? (
-      anchorRef.current
-        ? getNoteCardColorDropdownStyle(anchorRef.current, null)
-        : null
-    )
-    if (!portalStyle) return null
+  const portalStyle = style ?? (
+    anchorRef.current
+      ? getNoteCardColorDropdownStyle(anchorRef.current, null)
+      : null
+  )
+  if (!portalStyle) return null
 
-    return createPortal(
-      <div
-        ref={dropdownRef}
-        className="note-card-footer-dropdown note-card-color-dropdown note-card-color-dropdown-portal"
-        style={portalStyle}
-        role="menu"
-        aria-label="Label colors"
-      >
-        {children}
-      </div>,
-      document.body,
-    )
-  }
-
-  return (
+  return createPortal(
     <div
       ref={dropdownRef}
-      className="note-card-footer-dropdown note-card-color-dropdown"
+      className="note-card-footer-dropdown note-card-color-dropdown note-card-color-dropdown-portal"
+      style={portalStyle}
       role="menu"
       aria-label="Label colors"
     >
       {children}
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -2344,6 +2337,7 @@ function NoteCard({
 }
 
 const NOTION_RETURN_STORAGE_KEY = "prism-notion-return"
+const GOOGLE_DOCS_RETURN_STORAGE_KEY = "prism-google-docs-return"
 
 function NotionMark() {
   return (
@@ -2773,6 +2767,231 @@ function NotionExportModal({ exportContext, onClose }) {
   )
 }
 
+function GoogleDocsMark() {
+  return (
+    <img src={googleIcon} alt="" aria-hidden="true" />
+  )
+}
+
+function GoogleDocsExportModal({ exportContext, onClose }) {
+  const [loading, setLoading] = useState(true)
+  const [connected, setConnected] = useState(false)
+  const [hasDocument, setHasDocument] = useState(false)
+  const [connecting, setConnecting] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [successMessage, setSuccessMessage] = useState("")
+  const [successDocumentUrl, setSuccessDocumentUrl] = useState("")
+  const [err, setErr] = useState("")
+  const autoExportStartedRef = useRef(false)
+
+  useEffect(() => {
+    const handleKey = (event) => { if (event.key === "Escape") onClose() }
+    document.addEventListener("keydown", handleKey)
+    return () => document.removeEventListener("keydown", handleKey)
+  }, [onClose])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadGoogleDocsState() {
+      setLoading(true)
+      setErr("")
+      setSuccessMessage("")
+      setSuccessDocumentUrl("")
+
+      try {
+        const status = await fetchGoogleDocsStatus()
+        if (cancelled) return
+
+        setConnected(Boolean(status.connected))
+        setHasDocument(Boolean(status.hasDocument))
+        setSuccessDocumentUrl(status.documentUrl || "")
+      } catch (error) {
+        if (!cancelled) setErr(error.message)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    loadGoogleDocsState()
+    return () => { cancelled = true }
+  }, [exportContext.conversation.id, exportContext.autoExportAfterConnect])
+
+  async function runExport() {
+    setExporting(true)
+    setErr("")
+    setSuccessMessage("")
+
+    try {
+      const result = await exportNotesToGoogleDocs({
+        notes: exportContext.notes,
+      })
+      const exportedCount = result.exportedCount ?? 0
+      const skippedCount = result.skippedCount ?? 0
+      setHasDocument(Boolean(result.documentId))
+      setSuccessDocumentUrl(result.documentUrl || "")
+
+      if (exportedCount === 0 && skippedCount > 0) {
+        setSuccessMessage(`All ${skippedCount} note${skippedCount === 1 ? "" : "s"} already exist in your Prism Notes Google Doc.`)
+      } else {
+        setSuccessMessage(
+          `Exported ${exportedCount} note${exportedCount === 1 ? "" : "s"} to your Prism Notes Google Doc${
+            skippedCount ? ` and skipped ${skippedCount} already exported note${skippedCount === 1 ? "" : "s"}` : ""
+          }.`
+        )
+      }
+
+      return true
+    } catch (error) {
+      setErr(error.message)
+      return false
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!exportContext.autoExportAfterConnect || loading || !connected || exporting || successMessage || autoExportStartedRef.current) return
+    autoExportStartedRef.current = true
+    runExport()
+  }, [connected, exportContext.autoExportAfterConnect, exporting, loading, successMessage])
+
+  async function handleConnect() {
+    setConnecting(true)
+    setErr("")
+    try {
+      sessionStorage.setItem(
+        GOOGLE_DOCS_RETURN_STORAGE_KEY,
+        JSON.stringify({
+          conversationId: exportContext.conversation.id,
+          returnTo: exportContext.returnTo || null,
+        })
+      )
+      const { url } = await startGoogleDocsOAuth()
+      if (!url) {
+        throw new Error('Google did not return an authorization URL.')
+      }
+      window.location.assign(url)
+    } catch (error) {
+      setErr(error.message)
+      setConnecting(false)
+    }
+  }
+
+  const noteCount = exportContext.notes.length
+  const exportLead = connected
+    ? exporting
+      ? `Exporting ${noteCount} note${noteCount === 1 ? "" : "s"} to Google Docs…`
+      : successMessage
+        ? successMessage
+        : hasDocument
+          ? ""
+          : `Create a Prism Notes document in Google Docs, then add ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}".`
+    : "Connect your Google account to export notes into a Prism-created Google Doc."
+
+  return (
+    <div className="modal-overlay notion-export-overlay" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div className="notion-export-panel" role="dialog" aria-modal="true" aria-label="Export to Google Docs">
+        <button className="notion-export-close" type="button" onClick={onClose} aria-label="Close">×</button>
+
+        <p className="split-mode-dropdown-label notion-export-title">
+          <span>Export to Google Docs</span>
+          {connected && !loading && (
+            <span
+              className="notion-export-status-dot notion-export-title-dot"
+              title="Connected to Google Docs"
+              aria-label="Connected to Google Docs"
+              role="img"
+            />
+          )}
+        </p>
+
+        <div className="notion-export-content">
+          <p className="notion-export-lead" role={successMessage ? "status" : undefined}>
+            {connected && !exporting && !successMessage && hasDocument ? (
+              <>
+                {`Add ${noteCount} note${noteCount === 1 ? "" : "s"} from "${exportContext.title}".`}
+                <br />
+                Already exported notes are skipped.
+              </>
+            ) : (
+              exportLead
+            )}
+          </p>
+
+          {(loading || (exporting && !loading)) && (
+            <p className="notion-export-progress" role="status">
+              <span className="spinner notion-export-spinner" aria-hidden="true" />
+              {loading ? "Checking Google Docs connection…" : "Adding notes to Google Docs…"}
+            </p>
+          )}
+
+          {connected && !loading && !successMessage && (
+            <p className="notion-export-hint">
+              Prism only requests the Google Drive file scope, so it can access documents it creates for you, not your whole Drive.
+            </p>
+          )}
+
+          {err && (
+            <p className="notion-export-banner notion-export-banner--error" role="alert">
+              <svg className="notion-export-banner-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.3" />
+                <path d="M8 5v3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                <circle cx="8" cy="11" r="0.85" fill="currentColor" />
+              </svg>
+              <span>{err}</span>
+            </p>
+          )}
+        </div>
+
+        {successMessage && successDocumentUrl && (
+          <a
+            className="notion-export-action"
+            href={successDocumentUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open in Google Docs
+          </a>
+        )}
+
+        {!loading && !connected && (
+          <button
+            className="notion-export-action"
+            type="button"
+            onClick={handleConnect}
+            disabled={connecting}
+          >
+            {connecting ? (
+              <>
+                <span className="spinner notion-export-spinner" aria-hidden="true" />
+                Redirecting…
+              </>
+            ) : (
+              <>
+                <span className="notion-export-action-mark" aria-hidden="true">
+                  <GoogleDocsMark />
+                </span>
+                Connect Google
+              </>
+            )}
+          </button>
+        )}
+
+        {!loading && connected && !successMessage && !exporting && (
+          <button
+            className="notion-export-action"
+            type="button"
+            onClick={runExport}
+          >
+            {hasDocument ? "Export to Google Doc" : "Create Google Doc & Export"}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function HistoryDeleteConfirmModal({
   itemType,
   mode,
@@ -2859,11 +3078,13 @@ function HistoryDeleteConfirmModal({
   )
 }
 
-function SettingsModal({ open, onClose, onEnableNotion }) {
+function SettingsModal({ open, onClose, onEnableNotion, onEnableGoogleDocs }) {
   const [notionConnected, setNotionConnected] = useState(false)
+  const [googleDocsConnected, setGoogleDocsConnected] = useState(false)
   const [workspaceName, setWorkspaceName] = useState("")
   const [loading, setLoading] = useState(true)
-  const [disconnecting, setDisconnecting] = useState(false)
+  const [notionDisconnecting, setNotionDisconnecting] = useState(false)
+  const [googleDocsDisconnecting, setGoogleDocsDisconnecting] = useState(false)
   const [err, setErr] = useState("")
   const [render, setRender] = useState(open)
   const [closing, setClosing] = useState(false)
@@ -2882,6 +3103,8 @@ function SettingsModal({ open, onClose, onEnableNotion }) {
     }, 200)
     return () => window.clearTimeout(timeout)
   }, [open])
+
+  const disconnecting = notionDisconnecting || googleDocsDisconnecting
 
   useEffect(() => {
     if (!open) return
@@ -2902,10 +3125,14 @@ function SettingsModal({ open, onClose, onEnableNotion }) {
       setLoading(true)
       setErr("")
       try {
-        const status = await fetchNotionStatus()
+        const [notionStatus, googleDocsStatus] = await Promise.all([
+          fetchNotionStatus(),
+          fetchGoogleDocsStatus(),
+        ])
         if (cancelled) return
-        setNotionConnected(Boolean(status.connected))
-        setWorkspaceName(status.workspaceName || "")
+        setNotionConnected(Boolean(notionStatus.connected))
+        setWorkspaceName(notionStatus.workspaceName || "")
+        setGoogleDocsConnected(Boolean(googleDocsStatus.connected))
       } catch (error) {
         if (!cancelled) setErr(error.message)
       } finally {
@@ -2926,9 +3153,9 @@ function SettingsModal({ open, onClose, onEnableNotion }) {
       return
     }
 
-    if (!notionConnected || disconnecting) return
+    if (!notionConnected || notionDisconnecting) return
 
-    setDisconnecting(true)
+    setNotionDisconnecting(true)
     setErr("")
     try {
       await disconnectNotion()
@@ -2937,22 +3164,53 @@ function SettingsModal({ open, onClose, onEnableNotion }) {
     } catch (error) {
       setErr(error.message)
     } finally {
-      setDisconnecting(false)
+      setNotionDisconnecting(false)
+    }
+  }
+
+  async function handleGoogleDocsConnectivityChange(event) {
+    const nextValue = event.target.value
+    if (nextValue === "enabled") {
+      if (!googleDocsConnected) {
+        onEnableGoogleDocs()
+      }
+      return
+    }
+
+    if (!googleDocsConnected || googleDocsDisconnecting) return
+
+    setGoogleDocsDisconnecting(true)
+    setErr("")
+    try {
+      await disconnectGoogleDocs()
+      setGoogleDocsConnected(false)
+    } catch (error) {
+      setErr(error.message)
+    } finally {
+      setGoogleDocsDisconnecting(false)
     }
   }
 
   if (!render) return null
 
   const notionValue = notionConnected ? "enabled" : "disabled"
+  const googleDocsValue = googleDocsConnected ? "enabled" : "disabled"
   const dataState = closing ? "closed" : "open"
-  const statusText = loading
+  const notionStatusText = loading
     ? "Checking connection…"
-    : disconnecting
+    : notionDisconnecting
       ? "Disconnecting…"
       : notionConnected
         ? workspaceName
           ? `Connected to ${workspaceName}`
           : "Connected"
+        : "Not connected"
+  const googleDocsStatusText = loading
+    ? "Checking connection…"
+    : googleDocsDisconnecting
+      ? "Disconnecting…"
+      : googleDocsConnected
+        ? "Connected to Google Docs"
         : "Not connected"
 
   return (
@@ -2997,16 +3255,16 @@ function SettingsModal({ open, onClose, onEnableNotion }) {
                 Notion connectivity
               </label>
               <span className="settings-modal-row-status">
-                {(loading || disconnecting) && (
+                {(loading || notionDisconnecting) && (
                   <span className="spinner settings-modal-spinner" aria-hidden="true" />
                 )}
-                {!loading && !disconnecting && (
+                {!loading && !notionDisconnecting && (
                   <span
                     className={`settings-modal-status-dot${notionConnected ? " settings-modal-status-dot-on" : ""}`}
                     aria-hidden="true"
                   />
                 )}
-                <span className="settings-modal-status-text">{statusText}</span>
+                <span className="settings-modal-status-text">{notionStatusText}</span>
               </span>
             </span>
             <select
@@ -3014,6 +3272,41 @@ function SettingsModal({ open, onClose, onEnableNotion }) {
               className="settings-modal-select"
               value={notionValue}
               onChange={handleNotionConnectivityChange}
+              disabled={loading || disconnecting}
+            >
+              <option value="disabled">Disabled</option>
+              <option value="enabled">Enabled</option>
+            </select>
+          </div>
+
+          <div
+            className={`settings-modal-row${googleDocsConnected ? " settings-modal-row-active" : ""}`}
+          >
+            <span className="settings-modal-row-icon" aria-hidden="true">
+              <GoogleDocsMark />
+            </span>
+            <span className="settings-modal-row-text">
+              <label className="settings-modal-label" htmlFor="settings-google-docs-connectivity">
+                Google Docs connectivity
+              </label>
+              <span className="settings-modal-row-status">
+                {(loading || googleDocsDisconnecting) && (
+                  <span className="spinner settings-modal-spinner" aria-hidden="true" />
+                )}
+                {!loading && !googleDocsDisconnecting && (
+                  <span
+                    className={`settings-modal-status-dot${googleDocsConnected ? " settings-modal-status-dot-on" : ""}`}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="settings-modal-status-text">{googleDocsStatusText}</span>
+              </span>
+            </span>
+            <select
+              id="settings-google-docs-connectivity"
+              className="settings-modal-select"
+              value={googleDocsValue}
+              onChange={handleGoogleDocsConnectivityChange}
               disabled={loading || disconnecting}
             >
               <option value="disabled">Disabled</option>
@@ -4750,7 +5043,7 @@ function HistorySortMenu({ options, value, onChange, ariaLabel = "Sort options",
   )
 }
 
-function ShareMenu({ conversation, onShare, onOpenNotionExport, shareStatus, variant = "history" }) {
+function ShareMenu({ conversation, onShare, onOpenNotionExport, onOpenGoogleDocsExport, shareStatus, variant = "history" }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)
   const conversationKey = conversation?.id ?? "guest-session"
@@ -4774,6 +5067,10 @@ function ShareMenu({ conversation, onShare, onOpenNotionExport, shareStatus, var
     setOpen(false)
     if (destination === "notion") {
       onOpenNotionExport(conversation)
+      return
+    }
+    if (destination === "google-docs" && onOpenGoogleDocsExport) {
+      onOpenGoogleDocsExport(conversation)
       return
     }
     await onShare(conversation, destination)
@@ -7393,6 +7690,7 @@ export default function App() {
   }, [])
   const [canvasShareStatus, setCanvasShareStatus] = useState(null)
   const [notionExportContext, setNotionExportContext] = useState(null)
+  const [googleDocsExportContext, setGoogleDocsExportContext] = useState(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [detailLevel, setDetailLevel] = useState(50)
   const [splitMode, setSplitMode] = useState("topic")
@@ -7657,7 +7955,7 @@ export default function App() {
   }, [customKeywords])
 
   useEffect(() => {
-    const anyModalOpen = modalOpen || authOpen || searchOpen || settingsOpen || Boolean(notionExportContext) || Boolean(deleteConfirm)
+    const anyModalOpen = modalOpen || authOpen || searchOpen || settingsOpen || Boolean(notionExportContext) || Boolean(googleDocsExportContext) || Boolean(deleteConfirm)
 
     if (anyModalOpen && !modalScrollLockRef.current) {
       modalScrollYRef.current = window.scrollY
@@ -7673,7 +7971,7 @@ export default function App() {
       document.body.style.top = ""
       window.scrollTo(0, scrollY)
     }
-  }, [modalOpen, authOpen, searchOpen, settingsOpen, notionExportContext, deleteConfirm])
+  }, [modalOpen, authOpen, searchOpen, settingsOpen, notionExportContext, googleDocsExportContext, deleteConfirm])
 
   useEffect(() => {
     return () => {
@@ -7727,6 +8025,37 @@ export default function App() {
 
     setSettingsOpen(false)
     setNotionExportContext(context)
+  }
+
+  function openGoogleDocsConnectFromSettings() {
+    if (!user) {
+      setAuthOpen(true)
+      return
+    }
+
+    const exportConversation = activeConversationId
+      ? conversations.find(item => item.id === activeConversationId)
+      : null
+
+    let context
+    if (exportConversation && notes.length > 0) {
+      context = {
+        ...buildNotionExportContextForActiveConversation(exportConversation),
+        returnTo: "settings",
+        autoExportAfterConnect: false,
+      }
+    } else {
+      context = {
+        conversation: exportConversation || { id: null, title: "Prism" },
+        title: exportConversation?.title || "Prism",
+        notes: [],
+        returnTo: "settings",
+        autoExportAfterConnect: false,
+      }
+    }
+
+    setSettingsOpen(false)
+    setGoogleDocsExportContext(context)
   }
 
   function openSearchModal() {
@@ -8920,6 +9249,7 @@ export default function App() {
       conversationSourceType: conversation?.source_type ?? conversation?.sourceType ?? null,
       conversationSourceUrl: conversation?.source_url ?? conversation?.sourceUrl ?? null,
       platform: platform ? PLATFORM_LABELS[platform] || "Other" : "Other",
+      createdAt: note.createdAt ?? note.created_at ?? conversation?.created_at ?? null,
     }
   }
 
@@ -8972,6 +9302,44 @@ export default function App() {
       }
 
       setNotionExportContext({
+        ...context,
+        autoExportAfterConnect,
+      })
+    } catch (error) {
+      setHistoryError(error.message)
+    }
+  }
+
+  async function openGoogleDocsExport(conversation, { autoExportAfterConnect = false } = {}) {
+    if (!user) {
+      setAuthOpen(true)
+      return
+    }
+
+    setHistoryError("")
+    try {
+      let context
+
+      if (!conversation?.id || (conversation.id === activeConversationId && notes.length > 0)) {
+        context = buildNotionExportContextForActiveConversation(conversation)
+      } else {
+        const fullConversation = await loadConversation(conversation.id)
+        const shareNotes = fullConversation.cards.map((card, index) =>
+          buildNotionExportNote(card, index, fullConversation)
+        )
+        context = {
+          conversation,
+          title: fullConversation.title,
+          notes: shareNotes,
+        }
+      }
+
+      if (!context.notes.length) {
+        setHistoryError("This chat has no notes to share yet.")
+        return
+      }
+
+      setGoogleDocsExportContext({
         ...context,
         autoExportAfterConnect,
       })
@@ -9061,6 +9429,34 @@ export default function App() {
     await openNotionExport(conversation)
   }
 
+  async function handleNotesPanelGoogleDocsExport(conversation) {
+    if (!user) {
+      setAuthOpen(true)
+      return
+    }
+
+    if (!notes.length) {
+      setHistoryError("This chat has no notes to share yet.")
+      return
+    }
+
+    if (!conversation?.id || conversation.id === activeConversationId) {
+      const context = buildNotionExportContextForActiveConversation(conversation)
+      if (!context.notes.length) {
+        setHistoryError("This chat has no notes to share yet.")
+        return
+      }
+
+      setGoogleDocsExportContext({
+        ...context,
+        autoExportAfterConnect: false,
+      })
+      return
+    }
+
+    await openGoogleDocsExport(conversation)
+  }
+
   async function handleExportSingleNote(note, destination) {
     await handleExportNotes([note], destination)
   }
@@ -9077,6 +9473,20 @@ export default function App() {
 
       setNotionExportContext({
         conversation: activeConversation || { id: noteList[0].id, title: noteList[0].title },
+        title: noteList.length === 1 ? noteList[0].title : `${noteList.length} notes`,
+        notes: noteList.map((note, index) => buildNotionExportNote(note, index, activeConversation)),
+      })
+      return
+    }
+
+    if (destination === "google-docs") {
+      if (!user) {
+        setAuthOpen(true)
+        return
+      }
+
+      setGoogleDocsExportContext({
+        conversation: activeConversation || { id: noteList[0].conversationId ?? noteList[0].conversation_id ?? null, title: noteList[0].title },
         title: noteList.length === 1 ? noteList[0].title : `${noteList.length} notes`,
         notes: noteList.map((note, index) => buildNotionExportNote(note, index, activeConversation)),
       })
@@ -9132,6 +9542,48 @@ export default function App() {
       const conversation = conversations.find(item => item.id === conversationId)
       if (conversation) {
         openNotionExport(conversation, { autoExportAfterConnect: true })
+      }
+    } catch {
+      // Ignore malformed OAuth return state.
+    }
+  }, [user, conversations, activeConversationId, notes])
+
+  useEffect(() => {
+    if (!user) return
+
+    const params = new URLSearchParams(window.location.search)
+    const googleDocsStatus = params.get("google_docs")
+    if (!googleDocsStatus) return
+
+    const googleDocsMessage = params.get("google_docs_message")
+    params.delete("google_docs")
+    params.delete("google_docs_message")
+    const nextSearch = params.toString()
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}`
+    window.history.replaceState({}, "", nextUrl)
+
+    if (googleDocsStatus === "error") {
+      setHistoryError(googleDocsMessage || "Could not connect Google Docs.")
+      sessionStorage.removeItem(GOOGLE_DOCS_RETURN_STORAGE_KEY)
+      return
+    }
+
+    if (googleDocsStatus !== "connected") return
+
+    const saved = sessionStorage.getItem(GOOGLE_DOCS_RETURN_STORAGE_KEY)
+    sessionStorage.removeItem(GOOGLE_DOCS_RETURN_STORAGE_KEY)
+    if (!saved) return
+
+    try {
+      const { conversationId, returnTo } = JSON.parse(saved)
+      if (returnTo === "settings") {
+        setSettingsOpen(true)
+        return
+      }
+
+      const conversation = conversations.find(item => item.id === conversationId)
+      if (conversation) {
+        openGoogleDocsExport(conversation, { autoExportAfterConnect: true })
       }
     } catch {
       // Ignore malformed OAuth return state.
@@ -9333,6 +9785,7 @@ export default function App() {
               conversation={notesPanelConversation}
               onShare={handleNotesPanelShare}
               onOpenNotionExport={handleNotesPanelNotionExport}
+              onOpenGoogleDocsExport={handleNotesPanelGoogleDocsExport}
               shareStatus={canvasShareStatus}
             />
           </div>
@@ -9546,6 +9999,7 @@ export default function App() {
         open={settingsOpen}
         onClose={closeSettingsModal}
         onEnableNotion={openNotionConnectFromSettings}
+        onEnableGoogleDocs={openGoogleDocsConnectFromSettings}
       />
       {deleteConfirm && (
         <HistoryDeleteConfirmModal
@@ -9563,6 +10017,12 @@ export default function App() {
         <NotionExportModal
           exportContext={notionExportContext}
           onClose={() => setNotionExportContext(null)}
+        />
+      )}
+      {googleDocsExportContext && (
+        <GoogleDocsExportModal
+          exportContext={googleDocsExportContext}
+          onClose={() => setGoogleDocsExportContext(null)}
         />
       )}
       <SearchModalFlow
@@ -9725,6 +10185,7 @@ export default function App() {
                     conversation={notesPanelConversation}
                     onShare={handleCanvasShare}
                     onOpenNotionExport={openNotionExport}
+                    onOpenGoogleDocsExport={openGoogleDocsExport}
                     shareStatus={canvasShareStatus}
                   />
                 )}
@@ -9736,6 +10197,7 @@ export default function App() {
                   conversation={notesPanelConversation}
                   onShare={handleCanvasShare}
                   onOpenNotionExport={openNotionExport}
+                  onOpenGoogleDocsExport={openGoogleDocsExport}
                   shareStatus={canvasShareStatus}
                 />
               )

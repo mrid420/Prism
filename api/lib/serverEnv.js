@@ -1,3 +1,4 @@
+/* global process */
 import { existsSync, readFileSync } from 'fs'
 import { resolve } from 'path'
 
@@ -74,6 +75,31 @@ export function getNotionClientId() {
 export function getNotionClientSecret() {
   loadDotEnvFallback()
   return process.env.NOTION_CLIENT_SECRET?.trim() || ''
+}
+
+export function getGoogleDocsRedirectUri() {
+  loadDotEnvFallback()
+  const appOrigin = process.env.APP_ORIGIN?.trim()
+  if (appOrigin) {
+    return `${appOrigin.replace(/\/$/, '')}/api/google-docs/oauth/callback`
+  }
+  return process.env.GOOGLE_DOCS_REDIRECT_URI?.trim() ||
+    process.env.GOOGLE_REDIRECT_URI?.trim() ||
+    'http://localhost:5173/api/google-docs/oauth/callback'
+}
+
+export function getGoogleDocsClientId() {
+  loadDotEnvFallback()
+  return process.env.GOOGLE_DOCS_CLIENT_ID?.trim() ||
+    process.env.GOOGLE_CLIENT_ID?.trim() ||
+    ''
+}
+
+export function getGoogleDocsClientSecret() {
+  loadDotEnvFallback()
+  return process.env.GOOGLE_DOCS_CLIENT_SECRET?.trim() ||
+    process.env.GOOGLE_CLIENT_SECRET?.trim() ||
+    ''
 }
 
 export function getOpenAIApiKey() {
