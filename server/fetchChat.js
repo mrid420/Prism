@@ -2,6 +2,11 @@ import * as cheerio from 'cheerio'
 import https from 'node:https'
 import process from 'node:process'
 import { readJsonBody } from '../api/lib/localApi.js'
+import {
+  enforceGuestRequestLimits,
+  handleGuestLimitError,
+  sendError,
+} from '../api/lib/guestRequest.js'
 import { isGeminiShareUrl } from './geminiUrl.js'
 
 function normalizeText(text) {
@@ -2136,6 +2141,13 @@ export default async function handler(req, res) {
 
   if (!isClaude && !isChatGPT && !isGemini && !isMeta && !isPerplexity && !isGrok && !isDeepSeek) {
     return res.status(400).json({ error: 'Only Claude.ai, ChatGPT, Gemini, Meta AI, Perplexity, Grok, and DeepSeek share links are supported right now.' })
+  }
+
+  try {
+    await enforceGuestRequestLimits(req, res)
+  } catch (error) {
+    if (handleGuestLimitError(res, error)) return
+    return sendError(res, error)
   }
 
   try {

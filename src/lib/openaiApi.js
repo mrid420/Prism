@@ -1,29 +1,57 @@
-async function postJson(path, body) {
+import { createPrismApiError } from './apiHeaders.js'
+
+async function parseErrorResponse(response) {
+  const data = await response.json().catch(() => ({}))
+  throw createPrismApiError(
+    data.error || `Request failed with status ${response.status}.`,
+    {
+      code: data.code,
+      status: response.status,
+      guestUsage: data.guestUsage ?? null,
+    },
+  )
+}
+
+async function postJson(path, body, requestHeaders = {}) {
   const response = await fetch(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...requestHeaders,
+    },
     body: JSON.stringify(body),
   })
 
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
-    throw new Error(data.error || `Request failed with status ${response.status}.`)
+    throw createPrismApiError(
+      data.error || `Request failed with status ${response.status}.`,
+      {
+        code: data.code,
+        status: response.status,
+        guestUsage: data.guestUsage ?? null,
+      },
+    )
   }
 
   return data
 }
 
-export function postOpenAIRefract(body) {
-  return postJson('/api/openai/refract', body)
+export function postOpenAIRefract(body, requestHeaders = {}) {
+  return postJson('/api/openai/refract', body, requestHeaders)
 }
 
 // Streams the split from /api/openai/refract via Server-Sent Events, invoking
 // onNote(note) as each note arrives. Falls back to a plain JSON response if the
 // server doesn't support streaming. Resolves with the full notes array.
-export async function streamOpenAIRefract(body, { onNote, onDone } = {}) {
+export async function streamOpenAIRefract(body, { onNote, onDone, requestHeaders = {} } = {}) {
   const response = await fetch('/api/openai/refract', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      ...requestHeaders,
+    },
     body: JSON.stringify({ ...body, stream: true }),
   })
 
@@ -33,7 +61,14 @@ export async function streamOpenAIRefract(body, { onNote, onDone } = {}) {
   if (!response.body || contentType.includes('application/json')) {
     const data = await response.json().catch(() => ({}))
     if (!response.ok) {
-      throw new Error(data.error || `Request failed with status ${response.status}.`)
+      throw createPrismApiError(
+        data.error || `Request failed with status ${response.status}.`,
+        {
+          code: data.code,
+          status: response.status,
+          guestUsage: data.guestUsage ?? null,
+        },
+      )
     }
     const notes = Array.isArray(data.notes) ? data.notes : []
     notes.forEach(note => onNote?.(note))
@@ -42,8 +77,7 @@ export async function streamOpenAIRefract(body, { onNote, onDone } = {}) {
   }
 
   if (!response.ok) {
-    const data = await response.json().catch(() => ({}))
-    throw new Error(data.error || `Request failed with status ${response.status}.`)
+    await parseErrorResponse(response)
   }
 
   const reader = response.body.getReader()

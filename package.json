@@ -10,10 +10,13 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fingerprintjs/fingerprintjs": "^5.2.0",
     "@fontsource-variable/manrope": "^5.2.8",
     "@sparticuz/chromium": "^148.0.0",
     "@supabase/supabase-js": "^2.106.0",
     "@tailwindcss/vite": "^4.3.0",
+    "@upstash/ratelimit": "^2.0.8",
+    "@upstash/redis": "^1.38.0",
     "cheerio": "^1.2.0",
     "html-to-image": "^1.11.13",
     "jszip": "^3.10.1",

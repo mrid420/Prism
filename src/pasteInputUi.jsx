@@ -71,6 +71,34 @@ const DETAIL_SLIDER_SEGMENT_STEP = Math.round(DETAIL_SLIDER_MAX / (DETAIL_SLIDER
 const DETAIL_SLIDER_LABEL_NUDGE_STEPS = 4
 const DETAIL_SLIDER_LABEL_NUDGE = DETAIL_SLIDER_SEGMENT_STEP * DETAIL_SLIDER_LABEL_NUDGE_STEPS
 
+function DetailSliderRangeInput({
+  value,
+  onChange,
+  disabled = false,
+  readOnly = false,
+  ariaLabel,
+  tabIndex = 0,
+}) {
+  const handleValue = readOnly || !onChange
+    ? undefined
+    : (event) => onChange(Number(event.target.value))
+
+  return (
+    <input
+      type="range"
+      min={DETAIL_SLIDER_MIN}
+      max={DETAIL_SLIDER_MAX}
+      value={value}
+      onChange={handleValue}
+      onInput={handleValue}
+      className="detail-slider-input"
+      disabled={disabled || readOnly}
+      aria-label={ariaLabel}
+      tabIndex={readOnly ? -1 : tabIndex}
+    />
+  )
+}
+
 function DetailSliderCompact({ value, onChange, disabled = false, readOnly = false }) {
   return (
     <div
@@ -79,16 +107,12 @@ function DetailSliderCompact({ value, onChange, disabled = false, readOnly = fal
     >
       <div className="detail-slider-track-wrap detail-slider-track-wrap-compact">
         <div className="detail-slider-input-hit-wrap detail-slider-input-hit-wrap-compact">
-          <input
-            type="range"
-            min={DETAIL_SLIDER_MIN}
-            max={DETAIL_SLIDER_MAX}
+          <DetailSliderRangeInput
             value={value}
-            onChange={readOnly ? undefined : (e) => onChange?.(Number(e.target.value))}
-            className="detail-slider-input"
-            disabled={disabled || readOnly}
-            aria-label={`Detail level: ${value}`}
-            tabIndex={readOnly ? -1 : 0}
+            onChange={onChange}
+            disabled={disabled}
+            readOnly={readOnly}
+            ariaLabel={`Detail level: ${value}`}
           />
         </div>
       </div>
@@ -209,16 +233,12 @@ function DetailSliderFull({ value, onChange, disabled = false, readOnly = false,
             })}
           </div>
           <div className="detail-slider-input-hit-wrap">
-            <input
-              type="range"
-              min={DETAIL_SLIDER_MIN}
-              max={DETAIL_SLIDER_MAX}
+            <DetailSliderRangeInput
               value={value}
-              onChange={readOnly ? undefined : (e) => onChange?.(Number(e.target.value))}
-              className="detail-slider-input"
-              disabled={disabled || readOnly}
-              aria-label={readOnly ? `Detail level: ${value}` : "Choose number of notes"}
-              tabIndex={readOnly ? -1 : 0}
+              onChange={onChange}
+              disabled={disabled}
+              readOnly={readOnly}
+              ariaLabel={readOnly ? `Detail level: ${value}` : "Choose number of notes"}
             />
           </div>
         </div>

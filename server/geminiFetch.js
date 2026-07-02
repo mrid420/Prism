@@ -1,5 +1,10 @@
 import * as cheerio from 'cheerio'
 import { readJsonBody } from '../api/lib/localApi.js'
+import {
+  enforceGuestRequestLimits,
+  handleGuestLimitError,
+  sendError,
+} from '../api/lib/guestRequest.js'
 import { isGeminiShareUrl } from './geminiUrl.js'
 
 function normalizeText(text) {
@@ -332,6 +337,13 @@ export default async function handler(req, res) {
 
   if (!isGeminiShareUrl(url)) {
     return res.status(400).json({ error: 'Only Gemini share links are supported on this endpoint.' })
+  }
+
+  try {
+    await enforceGuestRequestLimits(req, res)
+  } catch (error) {
+    if (handleGuestLimitError(res, error)) return
+    return sendError(res, error)
   }
 
   try {

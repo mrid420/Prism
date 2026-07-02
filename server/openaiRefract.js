@@ -1,4 +1,9 @@
 import { readJsonBody } from '../api/lib/localApi.js'
+import {
+  enforceGuestRequestLimits,
+  handleGuestLimitError,
+  sendError,
+} from '../api/lib/guestRequest.js'
 import { refract, streamRefract } from './openai/refract.js'
 
 export default async function handler(req, res) {
@@ -14,10 +19,23 @@ export default async function handler(req, res) {
     : {}
   const wantsStream = body?.stream === true
 
+  let guestUsage = null
+
+  try {
+    const guestResult = await enforceGuestRequestLimits(req, res, { consumeSplit: true })
+    guestUsage = guestResult.guestUsage
+  } catch (error) {
+    if (handleGuestLimitError(res, error)) return
+    return sendError(res, error)
+  }
+
   if (!wantsStream) {
     try {
       const notes = await refract(transcript, detailLevel, splitOptions)
-      return res.status(200).json({ notes })
+      return res.status(200).json({
+        notes,
+        ...(guestUsage ? { guestUsage } : {}),
+      })
     } catch (error) {
       return res.status(500).json({ error: error.message || 'Refract request failed.' })
     }
@@ -38,7 +56,11 @@ export default async function handler(req, res) {
     const { usage } = await streamRefract(transcript, detailLevel, splitOptions, {
       onNote: (note) => send({ type: 'note', note }),
     })
-    send({ type: 'done', usage: usage ?? null })
+    send({
+      type: 'done',
+      usage: usage ?? null,
+      ...(guestUsage ? { guestUsage } : {}),
+    })
     res.end()
   } catch (error) {
     send({ type: 'error', error: error.message || 'Refract request failed.' })

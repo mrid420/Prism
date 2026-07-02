@@ -27,6 +27,7 @@ import googleIcon from "../assets/google.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
 import SlideModalShell from "./SlideModalShell.jsx"
 import AuthModal from "./AuthModal.jsx"
+import GuestLimitModal from "./GuestLimitModal.jsx"
 import {
   NotesFeedFromDisplayed,
   useNoteFeedRowCapacity,
@@ -70,6 +71,12 @@ import {
 } from "./lib/noteCardEnterAnimation.js"
 import { platformFromUrl } from "./lib/platformFromUrl.js"
 import { refractStream } from "./lib/refract"
+import { buildPrismApiHeaders, isGuestBlockedError, isGuestLimitError } from "./lib/apiHeaders.js"
+import {
+  getGuestRemainingUses,
+  refreshGuestUsageAfterSplit,
+  syncGuestUsageFromServer,
+} from "./lib/guestDevice.js"
 import { searchNotes, normalizeSavedNote, normalizeNotesForSearch } from "./lib/searchNotes"
 import { hydrateStoredClusters, hydrateStoredClusterSummaries, collectNoteIdsFromStoredClusters, purgeExpiredDeletedClusters, refreshNoteClusters } from "./lib/clusterNotes"
 import {
@@ -7725,6 +7732,7 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false)
   const [profile, setProfile] = useState(null)
   const [authOpen, setAuthOpen] = useState(false)
+  const [guestLimitModalOpen, setGuestLimitModalOpen] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
   const [deleteConfirming, setDeleteConfirming] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -8158,7 +8166,12 @@ export default function App() {
   }, [customKeywords])
 
   useEffect(() => {
-    const anyModalOpen = modalOpen || authOpen || searchOpen || settingsOpen || Boolean(notionExportContext) || Boolean(googleDocsExportContext) || Boolean(obsidianExportContext) || Boolean(logseqExportContext) || Boolean(deleteConfirm)
+    if (user || activeConversationId) return undefined
+    void syncGuestUsageFromServer()
+  }, [user, activeConversationId])
+
+  useEffect(() => {
+    const anyModalOpen = modalOpen || authOpen || guestLimitModalOpen || searchOpen || settingsOpen || Boolean(notionExportContext) || Boolean(googleDocsExportContext) || Boolean(obsidianExportContext) || Boolean(logseqExportContext) || Boolean(deleteConfirm)
 
     if (anyModalOpen && !modalScrollLockRef.current) {
       modalScrollYRef.current = window.scrollY
@@ -8174,7 +8187,7 @@ export default function App() {
       document.body.style.top = ""
       window.scrollTo(0, scrollY)
     }
-  }, [modalOpen, authOpen, searchOpen, settingsOpen, notionExportContext, googleDocsExportContext, obsidianExportContext, logseqExportContext, deleteConfirm])
+  }, [modalOpen, authOpen, guestLimitModalOpen, searchOpen, settingsOpen, notionExportContext, googleDocsExportContext, obsidianExportContext, logseqExportContext, deleteConfirm])
 
   useEffect(() => {
     return () => {
@@ -8682,6 +8695,15 @@ export default function App() {
       setInputCollapsed(false)
       return
     }
+
+    if (!user) {
+      const remainingGuestUses = await getGuestRemainingUses()
+      if (remainingGuestUses <= 0) {
+        setGuestLimitModalOpen(true)
+        return
+      }
+    }
+
     const existingConversation = continuingConversationId
       ? conversations.find(conversation => conversation.id === continuingConversationId)
       : null
@@ -8702,6 +8724,7 @@ export default function App() {
     let completedDisplayResult = null
 
     try {
+      const apiRequestHeaders = await buildPrismApiHeaders({ guest: !user })
       let sourceType = uploadedFileAttachments.length === 1 && !pendingLinks.length && !inputText
         ? "file"
         : "paste"
@@ -8729,12 +8752,18 @@ export default function App() {
         for (const link of pendingLinks) {
           const res = await fetch(fetchChatApiPath(link.url), {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              ...apiRequestHeaders,
+            },
             body: JSON.stringify({ url: link.url }),
           })
           const data = await readJsonResponse(res)
           if (!res.ok) {
-            throw new Error(`${data?.error || "Failed to fetch conversation"}${formatFetchChatDebug(data?.debug)}`)
+            const fetchError = new Error(`${data?.error || "Failed to fetch conversation"}${formatFetchChatDebug(data?.debug)}`)
+            fetchError.code = data?.code
+            fetchError.status = res.status
+            throw fetchError
           }
           if (!data?.transcript) throw new Error("The chat link response did not include a transcript.")
 
@@ -8764,12 +8793,18 @@ export default function App() {
           setLoadingMessage("Fetching conversation...")
           const res = await fetch(fetchChatApiPath(text), {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              ...apiRequestHeaders,
+            },
             body: JSON.stringify({ url: text }),
           })
           const data = await readJsonResponse(res)
           if (!res.ok) {
-            throw new Error(`${data?.error || "Failed to fetch conversation"}${formatFetchChatDebug(data?.debug)}`)
+            const fetchError = new Error(`${data?.error || "Failed to fetch conversation"}${formatFetchChatDebug(data?.debug)}`)
+            fetchError.code = data?.code
+            fetchError.status = res.status
+            throw fetchError
           }
           if (!data?.transcript) throw new Error("The chat link response did not include a transcript.")
           text = data.transcript
@@ -8889,7 +8924,15 @@ export default function App() {
       await refractStream(textToRefract, detailLevel, {
         mode: resolvedSplitMode,
         customKeywords,
-      }, { onNote: handleStreamedNote })
+      }, {
+        onNote: handleStreamedNote,
+        requestHeaders: apiRequestHeaders,
+        onDone: (event) => {
+          if (!user && event?.guestUsage) {
+            void refreshGuestUsageAfterSplit(event.guestUsage)
+          }
+        },
+      })
 
       if (displayResult.length === 0) {
         throw new Error("The split did not return any notes. Try again, or adjust the detail level.")
@@ -8955,7 +8998,16 @@ export default function App() {
       }
       splitCompleted = true
     } catch (err) {
-      setError(err.message)
+      if (isGuestLimitError(err)) {
+        if (err.guestUsage) {
+          void refreshGuestUsageAfterSplit(err.guestUsage)
+        }
+        setGuestLimitModalOpen(true)
+      } else if (isGuestBlockedError(err)) {
+        setError("Something went wrong. Please try again in a few minutes.")
+      } else {
+        setError(err.message)
+      }
       setSaveMsg("")
     } finally {
       setLoading(false)
@@ -10412,6 +10464,10 @@ export default function App() {
         onClose={() => setModalOpen(false)}
       />
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
+      <GuestLimitModal
+        open={guestLimitModalOpen}
+        onClose={() => setGuestLimitModalOpen(false)}
+      />
       <SettingsModal
         open={settingsOpen}
         onClose={closeSettingsModal}

@@ -17,6 +17,7 @@ export async function loadApiRoutes() {
     googleDocsExportModule,
     googleDocsDisconnectModule,
     devUnlockModule,
+    guestUsageStatusModule,
   ] = await Promise.all([
     import('../../server/fetchChat.js'),
     import('../../server/geminiFetch.js'),
@@ -35,6 +36,7 @@ export async function loadApiRoutes() {
     import('../../server/google-docs/export.js'),
     import('../../server/google-docs/disconnect.js'),
     import('../../server/devUnlock.js'),
+    import('../../server/guestUsageStatus.js'),
   ])
 
   return {
@@ -55,5 +57,6 @@ export async function loadApiRoutes() {
     '/api/google-docs/status': googleDocsStatusModule.default,
     '/api/google-docs/export': googleDocsExportModule.default,
     '/api/google-docs/disconnect': googleDocsDisconnectModule.default,
+    '/api/guest/usage': guestUsageStatusModule.default,
   }
 }
