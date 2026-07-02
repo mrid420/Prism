@@ -1,10 +1,10 @@
 import * as cheerio from 'cheerio'
-import { readJsonBody } from '../api/lib/localApi.js'
+import { readJsonBody } from '../lib/api/localApi.js'
 import {
   enforceGuestRequestLimits,
   handleGuestLimitError,
   sendError,
-} from '../api/lib/guestRequest.js'
+} from '../lib/api/guestRequest.js'
 import { isGeminiShareUrl } from './geminiUrl.js'
 
 function normalizeText(text) {

@@ -1,9 +1,9 @@
-import { requireAuthUser, sendError } from '../../../api/lib/auth.js'
+import { requireAuthUser, sendError } from '../../../lib/api/auth.js'
 import {
   buildGoogleDocsAuthorizeUrl,
   createGoogleDocsOAuthState,
   getAppOrigin,
-} from '../../../api/lib/googleDocs.js'
+} from '../../../lib/api/googleDocs.js'
 
 function getRequestOrigin(req) {
   const host = req.headers?.['x-forwarded-host'] || req.headers?.host

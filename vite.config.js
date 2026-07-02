@@ -68,7 +68,7 @@ function localApiPlugin() {
 
   async function getRoutes() {
     if (!routesPromise) {
-      routesPromise = import('./api/lib/routes.js').then(module => module.loadApiRoutes())
+      routesPromise = import('./lib/api/routes.js').then(module => module.loadApiRoutes())
     }
     return routesPromise
   }

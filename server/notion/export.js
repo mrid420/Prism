@@ -1,6 +1,6 @@
-import { readJsonBody } from '../../api/lib/localApi.js'
-import { requireAuthUser, sendError } from '../../api/lib/auth.js'
-import { exportNotesToNotion, getAppOrigin, getNotionIntegration, getNotionSettings } from '../../api/lib/notion.js'
+import { readJsonBody } from '../../lib/api/localApi.js'
+import { requireAuthUser, sendError } from '../../lib/api/auth.js'
+import { exportNotesToNotion, getAppOrigin, getNotionIntegration, getNotionSettings } from '../../lib/api/notion.js'
 
 function normalizeExportNote(note) {
   return {

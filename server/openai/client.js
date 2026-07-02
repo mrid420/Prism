@@ -1,4 +1,4 @@
-import { getOpenAIApiKey } from '../../api/lib/serverEnv.js'
+import { getOpenAIApiKey } from '../../lib/api/serverEnv.js'
 
 const OPENAI_API_URL = 'https://api.openai.com/v1/responses'
 

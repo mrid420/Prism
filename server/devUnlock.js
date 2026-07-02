@@ -1,5 +1,5 @@
-import { readJsonBody } from '../api/lib/localApi.js'
-import { buildGateCookie, gateToken } from '../api/lib/siteGate.js'
+import { readJsonBody } from '../lib/api/localApi.js'
+import { buildGateCookie, gateToken } from '../lib/api/siteGate.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {

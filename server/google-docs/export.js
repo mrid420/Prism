@@ -1,6 +1,6 @@
-import { readJsonBody } from '../../api/lib/localApi.js'
-import { requireAuthUser, sendError } from '../../api/lib/auth.js'
-import { exportNotesToGoogleDocs, getGoogleDocsIntegration } from '../../api/lib/googleDocs.js'
+import { readJsonBody } from '../../lib/api/localApi.js'
+import { requireAuthUser, sendError } from '../../lib/api/auth.js'
+import { exportNotesToGoogleDocs, getGoogleDocsIntegration } from '../../lib/api/googleDocs.js'
 
 function normalizeExportNote(note) {
   return {

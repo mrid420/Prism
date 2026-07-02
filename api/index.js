@@ -1,5 +1,5 @@
-import { readJsonBody } from './lib/localApi.js'
-import { loadApiRoutes } from './lib/routes.js'
+import { readJsonBody } from '../lib/api/localApi.js'
+import { loadApiRoutes } from '../lib/api/routes.js'
 
 export const config = {
   maxDuration: 300,

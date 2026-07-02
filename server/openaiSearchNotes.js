@@ -1,4 +1,4 @@
-import { readJsonBody } from '../api/lib/localApi.js'
+import { readJsonBody } from '../lib/api/localApi.js'
 import { searchNotes } from './openai/searchNotes.js'
 
 export default async function handler(req, res) {

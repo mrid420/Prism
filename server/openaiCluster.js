@@ -1,4 +1,4 @@
-import { readJsonBody } from '../api/lib/localApi.js'
+import { readJsonBody } from '../lib/api/localApi.js'
 import { assignNewNotesWithAI, clusterAllNotes } from './openai/cluster.js'
 
 export default async function handler(req, res) {

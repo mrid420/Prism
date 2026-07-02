@@ -1,5 +1,5 @@
 import { next } from '@vercel/functions'
-import { GATE_COOKIE_NAME, gateToken } from './api/lib/siteGate.js'
+import { GATE_COOKIE_NAME, gateToken } from './lib/api/siteGate.js'
 
 const PUBLIC_PATHS = new Set(['/api/dev-unlock', '/favicon.ico'])
 

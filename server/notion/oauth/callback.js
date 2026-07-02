@@ -3,7 +3,7 @@ import {
   getAppOrigin,
   parseOAuthState,
   saveNotionIntegration,
-} from '../../../api/lib/notion.js'
+} from '../../../lib/api/notion.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {

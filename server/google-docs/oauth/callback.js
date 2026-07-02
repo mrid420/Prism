@@ -3,7 +3,7 @@ import {
   getAppOrigin,
   parseGoogleDocsOAuthState,
   saveGoogleDocsIntegration,
-} from '../../../api/lib/googleDocs.js'
+} from '../../../lib/api/googleDocs.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {

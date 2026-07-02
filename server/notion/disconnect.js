@@ -1,5 +1,5 @@
-import { requireAuthUser, sendError } from '../../api/lib/auth.js'
-import { disconnectNotionIntegration } from '../../api/lib/notion.js'
+import { requireAuthUser, sendError } from '../../lib/api/auth.js'
+import { disconnectNotionIntegration } from '../../lib/api/notion.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {

@@ -1,5 +1,5 @@
-import { requireAuthUser, sendError } from '../../api/lib/auth.js'
-import { disconnectGoogleDocsIntegration } from '../../api/lib/googleDocs.js'
+import { requireAuthUser, sendError } from '../../lib/api/auth.js'
+import { disconnectGoogleDocsIntegration } from '../../lib/api/googleDocs.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {

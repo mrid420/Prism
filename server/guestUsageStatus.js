@@ -1,10 +1,10 @@
-import { readJsonBody } from '../api/lib/localApi.js'
+import { readJsonBody } from '../lib/api/localApi.js'
 import {
   getOptionalAuthUser,
   handleGuestLimitError,
   sendError,
-} from '../api/lib/guestRequest.js'
-import { getDeviceFingerprintFromRequest, getGuestSplitUsage } from '../api/lib/guestUsage.js'
+} from '../lib/api/guestRequest.js'
+import { getDeviceFingerprintFromRequest, getGuestSplitUsage } from '../lib/api/guestUsage.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
