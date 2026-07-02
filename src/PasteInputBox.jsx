@@ -452,6 +452,9 @@ export default function PasteInputBox({
     </Tooltip>
   )
 
+  const collapsedHeaderPreview = input.trim() || inputPlaceholder
+  const collapsedHeaderPreviewIsPlaceholder = !input.trim()
+
   const isCollapsed = mobileComposer ? false : pasteBoxCollapsed
 
   return (
@@ -469,9 +472,15 @@ export default function PasteInputBox({
         className={`input-header ${isCollapsed ? "input-header-expandable" : ""}`}
         onClick={isCollapsed ? onExpand : undefined}
       >
-        {inputHeaderLabel ? (
+        {isCollapsed ? (
+          <span
+            className={`input-header-preview${collapsedHeaderPreviewIsPlaceholder ? " input-header-preview-placeholder" : ""}`}
+          >
+            {collapsedHeaderPreview}
+          </span>
+        ) : inputHeaderLabel ? (
           <span className="input-label">{inputHeaderLabel}</span>
-        ) : !isCollapsed ? (
+        ) : (
           <button
             className={`input-info-button${guestPasteTutorialActive ? " input-info-button-active" : ""}`}
             type="button"
@@ -481,7 +490,7 @@ export default function PasteInputBox({
           >
             <img className="input-label-icon" src={infoIcon} alt="" />
           </button>
-        ) : null}
+        )}
         <div className="input-header-actions">
           {inputCollapseEnabled && (
             <button
