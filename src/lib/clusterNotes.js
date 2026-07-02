@@ -1,4 +1,5 @@
 import { normalizeNotesForSearch } from './searchNotes'
+import { buildPrismApiHeaders } from './apiHeaders.js'
 import { postOpenAICluster } from './openaiApi.js'
 
 function countDistinctChats(notes) {
@@ -320,10 +321,11 @@ async function clusterAllNotes(notes) {
     return [buildSingleCluster(notes, notes[0].title || 'Untitled note')]
   }
 
+  const headers = await buildPrismApiHeaders()
   const { clusters: rawClusters } = await postOpenAICluster({
     operation: 'clusterAll',
     notes,
-  })
+  }, headers)
 
   if (!Array.isArray(rawClusters) || rawClusters.length === 0) {
     return [buildSingleCluster(notes, 'All notes')]
@@ -335,12 +337,13 @@ async function clusterAllNotes(notes) {
 async function assignNewNotesWithAI(storedClusters, notes, newNotes) {
   const newNoteIds = new Set(newNotes.map(note => String(note.id)))
 
+  const headers = await buildPrismApiHeaders()
   const { assignments, newClusters } = await postOpenAICluster({
     operation: 'assignNew',
     storedClusters,
     notes,
     newNotes,
-  })
+  }, headers)
 
   return mergeNewNoteAssignments(
     storedClusters,

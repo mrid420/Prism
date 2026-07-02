@@ -8,6 +8,9 @@ async function parseErrorResponse(response) {
       code: data.code,
       status: response.status,
       guestUsage: data.guestUsage ?? null,
+      planUsage: data.planUsage ?? null,
+      limitKey: data.limitKey ?? null,
+      limits: data.limits ?? null,
     },
   )
 }
@@ -30,6 +33,9 @@ async function postJson(path, body, requestHeaders = {}) {
         code: data.code,
         status: response.status,
         guestUsage: data.guestUsage ?? null,
+        planUsage: data.planUsage ?? null,
+        limitKey: data.limitKey ?? null,
+        limits: data.limits ?? null,
       },
     )
   }
@@ -67,6 +73,9 @@ export async function streamOpenAIRefract(body, { onNote, onDone, requestHeaders
           code: data.code,
           status: response.status,
           guestUsage: data.guestUsage ?? null,
+          planUsage: data.planUsage ?? null,
+          limitKey: data.limitKey ?? null,
+          limits: data.limits ?? null,
         },
       )
     }

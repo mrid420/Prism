@@ -1,3 +1,4 @@
+import { buildPrismApiHeaders } from './apiHeaders.js'
 import { postOpenAISearchNotes } from './openaiApi.js'
 
 function normalizeSavedNote(card) {
@@ -35,7 +36,8 @@ export async function searchNotes(question, rawNotes) {
     throw new Error('You do not have any saved notes to search yet.')
   }
 
-  return postOpenAISearchNotes({ question: cleanQuestion, notes })
+  const headers = await buildPrismApiHeaders()
+  return postOpenAISearchNotes({ question: cleanQuestion, notes }, headers)
 }
 
 export { normalizeSavedNote }

@@ -128,6 +128,52 @@ function isOnlyUrlInput(value) {
   return Boolean(trimmed && isUrl(trimmed) && value.trim() === trimmed && !/\s/.test(trimmed))
 }
 
+function attachmentTextContent(attachment) {
+  if (!attachment) return ""
+  if (attachment.type === "text") return String(attachment.text || "").trim()
+  if (attachment.type === "link" || attachment.type === "file") {
+    return String(attachment.transcript || "").trim()
+  }
+  return ""
+}
+
+function combinePasteBoxText(parts) {
+  return parts
+    .map(part => String(part || "").trim())
+    .filter(Boolean)
+    .join("\n\n")
+}
+
+function buildPasteBoxCharacterCount({
+  activeAttachments,
+  uploadedFiles,
+  inputText,
+  transcriptText,
+  hasContinuingTranscript,
+}) {
+  const parts = []
+
+  for (const attachment of activeAttachments) {
+    const text = attachmentTextContent(attachment)
+    if (text) parts.push(text)
+  }
+
+  for (const file of uploadedFiles) {
+    const text = String(file.text || "").trim()
+    if (text) parts.push(text)
+  }
+
+  const trimmedInput = String(inputText || "").trim()
+  if (trimmedInput) parts.push(trimmedInput)
+
+  if (parts.length === 0 && hasContinuingTranscript) {
+    const trimmedTranscript = String(transcriptText || "").trim()
+    if (trimmedTranscript) parts.push(trimmedTranscript)
+  }
+
+  return combinePasteBoxText(parts).length
+}
+
 export default function PasteInputBox({
   revision,
   initialInput = "",
@@ -155,6 +201,7 @@ export default function PasteInputBox({
   onFileUpload,
   onOpenLink,
   onViewActiveAttachment,
+  onFetchLinkTranscript,
   formatTimestamp,
   uploadBtnPop = false,
   onUploadBtnAnimationEnd,
@@ -378,6 +425,19 @@ export default function PasteInputBox({
     !showCompactAddMoreField &&
     !isTextareaFocused
 
+  const characterCount = useMemo(
+    () => buildPasteBoxCharacterCount({
+      activeAttachments: enrichedActiveAttachments,
+      uploadedFiles: uploadedFileAttachments,
+      inputText: input,
+      transcriptText: transcript,
+      hasContinuingTranscript,
+    }),
+    [enrichedActiveAttachments, uploadedFileAttachments, input, transcript, hasContinuingTranscript],
+  )
+
+  const showHeaderCharCount = !guestPasteTutorialActive && characterCount > 0
+
   const textareaAriaLabel = mobileComposer
     ? "Paste or upload chat"
     : guestPasteTutorialStep === 1
@@ -478,18 +538,27 @@ export default function PasteInputBox({
           >
             {collapsedHeaderPreview}
           </span>
-        ) : inputHeaderLabel ? (
-          <span className="input-label">{inputHeaderLabel}</span>
         ) : (
-          <button
-            className={`input-info-button${guestPasteTutorialActive ? " input-info-button-active" : ""}`}
-            type="button"
-            aria-label={guestPasteTutorialActive ? "Exit paste tutorial" : "Start paste tutorial"}
-            title={guestPasteTutorialActive ? "Exit paste tutorial" : "Start paste tutorial"}
-            onClick={handleInfoClick}
-          >
-            <img className="input-label-icon" src={infoIcon} alt="" />
-          </button>
+          <div className="input-header-title-row">
+            {inputHeaderLabel ? (
+              <span className="input-label">{inputHeaderLabel}</span>
+            ) : (
+              <button
+                className={`input-info-button${guestPasteTutorialActive ? " input-info-button-active" : ""}`}
+                type="button"
+                aria-label={guestPasteTutorialActive ? "Exit paste tutorial" : "Start paste tutorial"}
+                title={guestPasteTutorialActive ? "Exit paste tutorial" : "Start paste tutorial"}
+                onClick={handleInfoClick}
+              >
+                <img className="input-label-icon" src={infoIcon} alt="" />
+              </button>
+            )}
+            {showHeaderCharCount && (
+              <span className="input-header-char-count" aria-live="polite">
+                {characterCount.toLocaleString()} characters
+              </span>
+            )}
+          </div>
         )}
         <div className="input-header-actions">
           {inputCollapseEnabled && (
@@ -541,6 +610,7 @@ export default function PasteInputBox({
                 visiblePendingLinkAttachments={visiblePendingLinkAttachments}
                 onOpenLink={onOpenLink}
                 onViewActiveAttachment={onViewActiveAttachment}
+                onFetchLinkTranscript={onFetchLinkTranscript}
                 onRemovePendingLink={removePendingSourceAttachment}
                 formatTimestamp={formatTimestamp}
               />
@@ -604,8 +674,8 @@ export default function PasteInputBox({
           <div className="input-footer">
             <div className="input-footer-left">
               {uploadButton}
-              <span className={`input-char-count${input.length === 0 ? " input-char-count-idle" : ""}`}>
-                {input.length > 0 ? `${input.length} characters` : "Supports .txt, .rtf, .sdoc, .json, .md"}
+              <span className="input-char-count input-char-count-idle">
+                Supports .txt, .rtf, .sdoc, .json, .md
               </span>
             </div>
             <div className="input-footer-right">

@@ -42,18 +42,16 @@ export async function copyTextToClipboard(text) {
   const value = String(text ?? "")
   if (!value.trim()) return false
 
-  if (copyWithExecCommand(value)) return true
-
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(value)
       return true
     } catch {
-      return false
+      // Fall through to execCommand.
     }
   }
 
-  return false
+  return copyWithExecCommand(value)
 }
 
 export function buildNotesCopyText(notes) {

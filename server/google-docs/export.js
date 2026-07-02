@@ -1,5 +1,6 @@
 import { readJsonBody } from '../../lib/api/localApi.js'
 import { requireAuthUser, sendError } from '../../lib/api/auth.js'
+import { enforceUserExport, handlePlanLimitError } from '../../lib/api/planLimits.js'
 import { exportNotesToGoogleDocs, getGoogleDocsIntegration } from '../../lib/api/googleDocs.js'
 
 function normalizeExportNote(note) {
@@ -28,6 +29,7 @@ export default async function handler(req, res) {
 
   try {
     const user = await requireAuthUser(req)
+    await enforceUserExport(user)
     const body = req.body && typeof req.body === 'object' ? req.body : await readJsonBody(req)
     const notes = Array.isArray(body.notes) ? body.notes : []
 
@@ -59,6 +61,7 @@ export default async function handler(req, res) {
       skipped: exported.skipped,
     })
   } catch (error) {
+    if (handlePlanLimitError(res, error)) return
     sendError(res, error)
   }
 }

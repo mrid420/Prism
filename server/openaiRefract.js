@@ -4,6 +4,11 @@ import {
   handleGuestLimitError,
   sendError,
 } from '../lib/api/guestRequest.js'
+import { consumeGuestSplit, enforceGuestImportCharLimit } from '../lib/api/guestUsage.js'
+import {
+  enforceUserImport,
+  handlePlanLimitError,
+} from '../lib/api/planLimits.js'
 import { refract, streamRefract } from './openai/refract.js'
 
 export default async function handler(req, res) {
@@ -20,12 +25,21 @@ export default async function handler(req, res) {
   const wantsStream = body?.stream === true
 
   let guestUsage = null
+  let planUsage = null
 
   try {
-    const guestResult = await enforceGuestRequestLimits(req, res, { consumeSplit: true })
-    guestUsage = guestResult.guestUsage
+    const guestResult = await enforceGuestRequestLimits(req, res, { consumeSplit: false })
+
+    if (guestResult.user) {
+      const importResult = await enforceUserImport(guestResult.user, transcript)
+      planUsage = importResult.usage
+    } else {
+      enforceGuestImportCharLimit(transcript)
+      guestUsage = await consumeGuestSplit(guestResult.fingerprintHash)
+    }
   } catch (error) {
     if (handleGuestLimitError(res, error)) return
+    if (handlePlanLimitError(res, error)) return
     return sendError(res, error)
   }
 
@@ -35,6 +49,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         notes,
         ...(guestUsage ? { guestUsage } : {}),
+        ...(planUsage ? { planUsage } : {}),
       })
     } catch (error) {
       return res.status(500).json({ error: error.message || 'Refract request failed.' })
@@ -60,6 +75,7 @@ export default async function handler(req, res) {
       type: 'done',
       usage: usage ?? null,
       ...(guestUsage ? { guestUsage } : {}),
+      ...(planUsage ? { planUsage } : {}),
     })
     res.end()
   } catch (error) {

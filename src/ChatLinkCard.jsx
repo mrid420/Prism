@@ -8,6 +8,7 @@ import geminiLogo from "../assets/AI_logos/gemini_logo.png"
 import metaLogo from "../assets/AI_logos/meta_logo.png"
 import deepseekLogo from "../assets/AI_logos/deepseek_logo.png"
 import { platformFromUrl } from "./lib/platformFromUrl.js"
+import { copyTextToClipboard } from "./lib/copyText.js"
 
 export const MAX_LINK_ATTACHMENTS = 24
 
@@ -92,60 +93,62 @@ function ChatLinkCardInner({
   url,
   host,
   order,
+  text,
   compact = false,
   onOpen,
   onRemove,
   onViewConversation,
+  onFetchCopyText,
 }) {
   const [copied, setCopied] = useState(false)
+  const [copying, setCopying] = useState(false)
   const platform = platformFromUrl(url)
   const branding = platform ? CHAT_LINK_PLATFORM_BRANDING[platform] : null
+  const copyText = text?.trim() || ""
+  const canCopy = Boolean(copyText || onFetchCopyText)
 
-  const handleCopy = useCallback(async (event) => {
+  const copyContent = useCallback((value) => {
+    const normalized = String(value || "").trim()
+    if (!normalized) return
+    void copyTextToClipboard(normalized).then((didCopy) => {
+      if (!didCopy) return
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1800)
+    })
+  }, [])
+
+  const handleCopy = useCallback((event) => {
+    event.preventDefault()
     event.stopPropagation()
-    if (!url) return
-    await navigator.clipboard.writeText(url)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1800)
-  }, [url])
+    if (copying) return
 
-  const handleKeyDown = useCallback((event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault()
-      onOpen?.()
+    if (copyText) {
+      copyContent(copyText)
+      return
     }
-  }, [onOpen])
+
+    if (!url || !onFetchCopyText) return
+
+    setCopying(true)
+    void onFetchCopyText(url)
+      .then(copyContent)
+      .finally(() => setCopying(false))
+  }, [copyContent, copyText, copying, onFetchCopyText, url])
 
   const handleRemove = useCallback((event) => {
+    event.preventDefault()
     event.stopPropagation()
     onRemove?.()
   }, [onRemove])
 
   const handleViewConversation = useCallback((event) => {
+    event.preventDefault()
     event.stopPropagation()
     onViewConversation?.()
   }, [onViewConversation])
 
-  return (
-    <div
-      className={`chat-link-card${branding ? ` ${branding.className}` : ""}${compact ? " chat-link-card-compact" : ""}`}
-      title={branding ? `Open ${branding.label} link` : "Open chat link"}
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={handleKeyDown}
-    >
-      {onRemove && (
-        <button
-          className="chat-link-card-close"
-          onClick={handleRemove}
-          type="button"
-          aria-label="Remove chat link"
-          title="Remove chat link"
-        >
-          ×
-        </button>
-      )}
+  const cardContent = (
+    <>
       <div className="chat-link-topline">
         <div className="chat-link-icon" aria-hidden="true">URL</div>
         {order !== undefined && <div className="chat-link-order">#{order}</div>}
@@ -158,37 +161,75 @@ function ChatLinkCardInner({
       </div>
       <div className="chat-link-host">{host}</div>
       <div className="chat-link-url">{url}</div>
-      <button
-        className="chat-link-copy"
-        onClick={handleCopy}
-        type="button"
-        aria-label={copied ? "Copied link address" : "Copy link address"}
-        title={copied ? "Copied" : "Copy link address"}
-      >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <rect x="9" y="9" width="11" height="11" rx="2" />
-          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-        </svg>
-      </button>
-      {onViewConversation && (
+    </>
+  )
+
+  return (
+    <div
+      className={`chat-link-card${branding ? ` ${branding.className}` : ""}${compact ? " chat-link-card-compact" : ""}`}
+    >
+      {onRemove && (
         <button
-          className="chat-link-view"
-          onClick={handleViewConversation}
+          className="chat-link-card-close"
+          onClick={handleRemove}
           type="button"
-          aria-label="View imported conversation"
-          title="View imported conversation"
+          aria-label="Remove chat link"
+          title="Remove chat link"
         >
-          <ViewChatIcon />
+          ×
         </button>
       )}
+      {onOpen ? (
+        <button
+          type="button"
+          className="chat-link-open-target"
+          onClick={() => onOpen()}
+          aria-label={branding ? `Open ${branding.label} link` : "Open chat link"}
+          title={branding ? `Open ${branding.label} link` : "Open chat link"}
+        >
+          {cardContent}
+        </button>
+      ) : (
+        <div className="chat-link-open-target chat-link-open-target-static">
+          {cardContent}
+        </div>
+      )}
+      <div className="chat-link-card-footer">
+        {canCopy && (
+        <button
+          className={`chat-link-copy${copied ? " chat-link-copy-copied" : ""}`}
+          onClick={handleCopy}
+          type="button"
+          disabled={copying}
+          aria-label={copied ? "Copied text content" : copying ? "Fetching conversation text" : "Copy text content"}
+          title={copied ? "Copied" : copying ? "Fetching..." : "Copy text content"}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect x="9" y="9" width="11" height="11" rx="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          </svg>
+        </button>
+        )}
+        {onViewConversation && (
+          <button
+            className="chat-link-view"
+            onClick={handleViewConversation}
+            type="button"
+            aria-label="View imported conversation"
+            title="View imported conversation"
+          >
+            <ViewChatIcon />
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -200,9 +241,11 @@ function TextAttachmentCardInner({ text, order, timestamp, formattedTimestamp, o
   const hasText = Boolean(text?.trim())
 
   const handleCopy = useCallback(async (event) => {
+    event.preventDefault()
     event.stopPropagation()
     if (!text?.trim()) return
-    await navigator.clipboard.writeText(text.trim())
+    const copied = await copyTextToClipboard(text.trim())
+    if (!copied) return
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
   }, [text])
@@ -273,17 +316,21 @@ function FileAttachmentCardInner({
 }) {
   const [copied, setCopied] = useState(false)
   const hasText = Boolean(text?.trim())
+  const charCount = text?.length ?? 0
   const fileTypeLabel = getFileTypeLabel(fileName, extension)
 
   const handleCopy = useCallback(async (event) => {
+    event.preventDefault()
     event.stopPropagation()
     if (!text?.trim()) return
-    await navigator.clipboard.writeText(text.trim())
+    const copied = await copyTextToClipboard(text.trim())
+    if (!copied) return
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
   }, [text])
 
   const handleViewConversation = useCallback((event) => {
+    event.preventDefault()
     event.stopPropagation()
     onViewConversation?.()
   }, [onViewConversation])
@@ -308,12 +355,21 @@ function FileAttachmentCardInner({
       <div className="uploaded-file-name">{fileName}</div>
       <div className="chat-link-url uploaded-file-type">
         <span className="uploaded-file-type-name">{fileTypeLabel}</span>
-        <span className="uploaded-file-type-suffix">FILE</span>
+        <span className="uploaded-file-type-suffix" aria-hidden="true">FILE</span>
       </div>
       <div className="uploaded-file-meta">
-        {lineCount > 0
-          ? `${lineCount} line${lineCount === 1 ? "" : "s"}`
-          : "Uploaded file"}
+        {charCount > 0 && (
+          <span className="uploaded-file-char-count">
+            {charCount.toLocaleString()} characters
+          </span>
+        )}
+        <span className="uploaded-file-line-count">
+          {lineCount > 0
+            ? `${lineCount} line${lineCount === 1 ? "" : "s"}`
+            : charCount === 0
+              ? "Uploaded file"
+              : null}
+        </span>
       </div>
       {hasText && (
         <button
@@ -363,6 +419,7 @@ function ChatLinkAttachmentsInner({
   onOpenLink,
   onViewActiveAttachment,
   onRemovePendingLink,
+  onFetchLinkTranscript,
   formatTimestamp,
 }) {
   if (
@@ -392,9 +449,11 @@ function ChatLinkAttachmentsInner({
             key={`${attachment.type}-${attachment.url}`}
             url={attachment.url}
             host={attachment.host}
+            text={attachment.transcript}
             order={attachmentIndex + 1}
             onOpen={() => onOpenLink(attachment.url)}
             onViewConversation={() => onViewActiveAttachment(attachmentIndex)}
+            onFetchCopyText={attachment.transcript?.trim() ? undefined : onFetchLinkTranscript}
           />
         ) : attachment.type === "file" ? (
           <FileAttachmentCard
@@ -422,9 +481,11 @@ function ChatLinkAttachmentsInner({
           key={`pending-${attachment.url}`}
           url={attachment.url}
           host={attachment.host}
+          text={attachment.transcript}
           order={activeSourceAttachments.length + attachmentIndex + 1}
           onOpen={() => onOpenLink(attachment.url)}
           onRemove={() => onRemovePendingLink(attachment.url)}
+          onFetchCopyText={onFetchLinkTranscript}
         />
       ))}
     </div>

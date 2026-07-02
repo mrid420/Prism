@@ -18,7 +18,7 @@ function readJsonBody(req) {
 }
 
 function createResponseAdapter(res) {
-  return {
+  const adapter = {
     statusCode: 200,
     headers: {},
     status(code) {
@@ -28,6 +28,18 @@ function createResponseAdapter(res) {
     setHeader(key, value) {
       this.headers[key] = value
       return this
+    },
+    flushHeaders() {
+      if (res.headersSent) return
+      res.statusCode = this.statusCode
+      for (const [key, value] of Object.entries(this.headers)) {
+        res.setHeader(key, value)
+      }
+    },
+    write(chunk) {
+      if (!res.headersSent) this.flushHeaders()
+      res.write(chunk)
+      return true
     },
     json(payload) {
       if (!res.headersSent) {
@@ -44,6 +56,7 @@ function createResponseAdapter(res) {
       res.writeHead(code, headers)
     },
     end(body) {
+      if (!res.headersSent) this.flushHeaders()
       if (body !== undefined) res.end(body)
       else res.end()
     },
@@ -51,6 +64,7 @@ function createResponseAdapter(res) {
       return res.headersSent
     },
   }
+  return adapter
 }
 
 function createRequestAdapter(req, url) {

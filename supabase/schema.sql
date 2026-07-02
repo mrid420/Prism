@@ -11,6 +11,8 @@ create table if not exists public.profiles (
   avatar_url text,
   auth_provider text,
   last_login_at timestamptz,
+  subscription_tier text not null default 'free',
+  role text not null default 'user',
   created_at timestamptz not null default now()
 );
 
@@ -164,7 +166,9 @@ begin
     email,
     avatar_url,
     auth_provider,
-    last_login_at
+    last_login_at,
+    subscription_tier,
+    role
   )
   values (
     new.id,
@@ -173,7 +177,12 @@ begin
     new.email,
     coalesce(new.raw_user_meta_data->>'avatar_url', new.raw_user_meta_data->>'picture'),
     coalesce(new.raw_app_meta_data->>'provider', 'email'),
-    now()
+    now(),
+    'free',
+    case
+      when lower(trim(coalesce(new.email, ''))) = 'workmridul00@gmail.com' then 'admin'
+      else 'user'
+    end
   )
   on conflict (id) do nothing;
 
@@ -206,7 +215,19 @@ create policy "Profiles are updatable by their owners"
 drop policy if exists "Conversations are viewable by their owners" on public.conversations;
 create policy "Conversations are viewable by their owners"
   on public.conversations for select
-  using (user_id = auth.uid());
+  using (
+    user_id = auth.uid()
+    and exists (
+      select 1
+      from public.profiles p
+      where p.id = auth.uid()
+        and (
+          p.role = 'admin'
+          or p.subscription_tier <> 'free'
+          or public.conversations.created_at >= now() - interval '7 days'
+        )
+    )
+  );
 
 drop policy if exists "Conversations are insertable by their owners" on public.conversations;
 create policy "Conversations are insertable by their owners"

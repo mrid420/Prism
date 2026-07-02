@@ -28,6 +28,7 @@ import PasteInputBox from "./PasteInputBox.jsx"
 import SlideModalShell from "./SlideModalShell.jsx"
 import AuthModal from "./AuthModal.jsx"
 import GuestLimitModal from "./GuestLimitModal.jsx"
+import PlanLimitModal from "./PlanLimitModal.jsx"
 import {
   NotesFeedFromDisplayed,
   useNoteFeedRowCapacity,
@@ -71,7 +72,7 @@ import {
 } from "./lib/noteCardEnterAnimation.js"
 import { platformFromUrl } from "./lib/platformFromUrl.js"
 import { refractStream } from "./lib/refract"
-import { buildPrismApiHeaders, isGuestBlockedError, isGuestLimitError } from "./lib/apiHeaders.js"
+import { buildPrismApiHeaders, isGuestBlockedError, isGuestCharLimitError, isGuestLimitError, isPlanLimitError } from "./lib/apiHeaders.js"
 import {
   getGuestRemainingUses,
   refreshGuestUsageAfterSplit,
@@ -104,7 +105,15 @@ import {
   updateConversationTitle,
   updateConversationLabelColor,
 } from "./lib/supabase"
-import { getSubscriptionTierLabel, resolveSubscriptionTier } from "./lib/subscription.js"
+import { syncPlanUsageFromServer } from "./lib/planUsage.js"
+import {
+  canExportForAccount,
+  DEFAULT_PLAN_ID,
+  getAccountLimits,
+  getPlanLimit,
+  getSubscriptionTierLabel,
+  resolveSubscriptionTier,
+} from "./lib/subscription.js"
 import {
   readCachedConversations,
   writeCachedConversations,
@@ -3661,6 +3670,69 @@ const SEARCH_SESSIONS_LIMIT = 10
 const SEARCH_SESSION_NOTE_CONTENT_LIMIT = 3000
 const SEARCH_SESSION_NOTE_SOURCE_LIMIT = 1200
 
+function openPlanLimitModal(setPlanLimitModal, {
+  limitKey = null,
+  message = "",
+  limits = null,
+  showComingSoon = true,
+} = {}) {
+  setPlanLimitModal({ limitKey, message, limits, showComingSoon })
+}
+
+function applyPlanLimitError(error, { setPlanLimitModal, setPlanUsage } = {}) {
+  if (!isPlanLimitError(error)) return false
+
+  if (error.planUsage) {
+    setPlanUsage?.(prev => ({
+      ...(prev ?? {}),
+      ...error.planUsage,
+      usage: error.planUsage.usage ?? prev?.usage,
+      limits: error.planUsage.limits ?? prev?.limits,
+      clusters: error.planUsage.clusters ?? prev?.clusters,
+      features: error.planUsage.features ?? prev?.features,
+    }))
+  }
+
+  openPlanLimitModal(setPlanLimitModal, {
+    limitKey: error.limitKey ?? null,
+    message: error.message,
+    limits: error.planUsage?.limits ?? null,
+  })
+  return true
+}
+
+function getGuestImportLimits() {
+  return {
+    maxCharsPerImport: getPlanLimit(DEFAULT_PLAN_ID, 'maxCharsPerImport'),
+  }
+}
+
+function getImportCharLimit(user, planUsage) {
+  if (user) {
+    const maxChars = planUsage?.limits?.maxCharsPerImport
+    if (maxChars !== null && maxChars !== undefined) return maxChars
+  }
+  return getPlanLimit(DEFAULT_PLAN_ID, 'maxCharsPerImport')
+}
+
+function getImportLimitBlockReason(user, planUsage, charCount) {
+  if (user && planUsage && !planUsage.guest && planUsage.usage?.imports?.limitReached) {
+    return 'importsPerMonth'
+  }
+
+  const maxChars = getImportCharLimit(user, planUsage)
+  if (maxChars !== null && maxChars !== undefined && charCount > maxChars) {
+    return 'maxCharsPerImport'
+  }
+
+  return null
+}
+
+function canStartAuthenticatedSearch(planUsage) {
+  if (!planUsage || planUsage.guest) return true
+  return !planUsage.usage?.searches?.limitReached
+}
+
 const CLUSTER_SORT_OPTIONS = [
   { id: "newest", label: "Newest" },
   { id: "most-notes", label: "Most notes" },
@@ -6337,7 +6409,11 @@ function HistoryPanel({
       writeCachedClusterSnapshot(user.id, stored)
     } catch (refreshError) {
       if (clustersRequestRef.current !== requestId) return
-      setClustersError(refreshError.message)
+      if (applyPlanLimitError(refreshError, { setPlanLimitModal, setPlanUsage })) {
+        setClustersError("")
+      } else {
+        setClustersError(refreshError.message)
+      }
     } finally {
       if (clustersRequestRef.current === requestId) {
         setClustersRefreshing(false)
@@ -7733,10 +7809,11 @@ export default function App() {
   const [profile, setProfile] = useState(null)
   const [authOpen, setAuthOpen] = useState(false)
   const [guestLimitModalOpen, setGuestLimitModalOpen] = useState(false)
+  const [planLimitModal, setPlanLimitModal] = useState(null)
+  const [planUsage, setPlanUsage] = useState(null)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
   const [deleteConfirming, setDeleteConfirming] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [saveMsg, setSaveMsg] = useState("")
   const [conversations, setConversations] = useState([])
   const [deletedConversations, setDeletedConversations] = useState([])
   const [activeConversationId, setActiveConversationId] = useState(null)
@@ -8015,7 +8092,6 @@ export default function App() {
     setConversationSearchError("")
     setConversationSearchResult(null)
     setError(null)
-    setSaveMsg("")
     setInputCollapsed(true)
     setInputCollapseEnabled(true)
     setUploadedFileAttachments([])
@@ -8073,6 +8149,11 @@ export default function App() {
         } else {
           setHistoryError(profileResult.error.message)
         }
+        void syncPlanUsageFromServer()
+          .then(snapshot => {
+            if (!snapshot?.guest) setPlanUsage(snapshot)
+          })
+          .catch(() => {})
         setConversations(conversationData)
         setDeletedConversations(deletedData)
         if (userId) {
@@ -8131,7 +8212,6 @@ export default function App() {
         setConversationSearchError("")
         setConversationSearchResult(null)
         setError(null)
-        setSaveMsg("")
         setInputCollapsed(false)
         setInputCollapseEnabled(false)
         setUploadedFileAttachments([])
@@ -8141,6 +8221,8 @@ export default function App() {
         setLoading(false)
         setLoadingMessage("")
         resetNoteEnterAnimations()
+        setPlanLimitModal(null)
+        setPlanUsage(null)
       }
 
       if (event === "INITIAL_SESSION") {
@@ -8171,7 +8253,20 @@ export default function App() {
   }, [user, activeConversationId])
 
   useEffect(() => {
-    const anyModalOpen = modalOpen || authOpen || guestLimitModalOpen || searchOpen || settingsOpen || Boolean(notionExportContext) || Boolean(googleDocsExportContext) || Boolean(obsidianExportContext) || Boolean(logseqExportContext) || Boolean(deleteConfirm)
+    if (!user) {
+      setPlanUsage(null)
+      return undefined
+    }
+
+    void syncPlanUsageFromServer()
+      .then(snapshot => {
+        if (!snapshot?.guest) setPlanUsage(snapshot)
+      })
+      .catch(() => {})
+  }, [user?.id])
+
+  useEffect(() => {
+    const anyModalOpen = modalOpen || authOpen || guestLimitModalOpen || Boolean(planLimitModal) || searchOpen || settingsOpen || Boolean(notionExportContext) || Boolean(googleDocsExportContext) || Boolean(obsidianExportContext) || Boolean(logseqExportContext) || Boolean(deleteConfirm)
 
     if (anyModalOpen && !modalScrollLockRef.current) {
       modalScrollYRef.current = window.scrollY
@@ -8187,7 +8282,7 @@ export default function App() {
       document.body.style.top = ""
       window.scrollTo(0, scrollY)
     }
-  }, [modalOpen, authOpen, guestLimitModalOpen, searchOpen, settingsOpen, notionExportContext, googleDocsExportContext, obsidianExportContext, logseqExportContext, deleteConfirm])
+  }, [modalOpen, authOpen, guestLimitModalOpen, planLimitModal, searchOpen, settingsOpen, notionExportContext, googleDocsExportContext, obsidianExportContext, logseqExportContext, deleteConfirm])
 
   useEffect(() => {
     return () => {
@@ -8308,6 +8403,14 @@ export default function App() {
     e.preventDefault()
     if (!conversationQuery.trim() || conversationSearchLoading || visibleNotes.length === 0) return
 
+    if (user && !canStartAuthenticatedSearch(planUsage)) {
+      openPlanLimitModal(setPlanLimitModal, {
+        limitKey: "semanticSearchesPerMonth",
+        limits: planUsage?.limits ?? getAccountLimits(user, profile),
+      })
+      return
+    }
+
     setConversationSearchLoading(true)
     setConversationSearchError("")
     setConversationSearchResult(null)
@@ -8320,8 +8423,19 @@ export default function App() {
       )
       const result = await searchNotes(conversationQuery, corpus)
       setConversationSearchResult(result)
+      if (user) {
+        void syncPlanUsageFromServer()
+          .then(snapshot => {
+            if (!snapshot?.guest) setPlanUsage(snapshot)
+          })
+          .catch(() => {})
+      }
     } catch (error) {
-      setConversationSearchError(error.message)
+      if (applyPlanLimitError(error, { setPlanLimitModal, setPlanUsage })) {
+        setConversationSearchError("")
+      } else {
+        setConversationSearchError(error.message)
+      }
     } finally {
       setConversationSearchLoading(false)
     }
@@ -8574,6 +8688,15 @@ export default function App() {
     setAiSearchLoading(true)
     setAiSearchError("")
 
+    if (user && !canStartAuthenticatedSearch(planUsage)) {
+      openPlanLimitModal(setPlanLimitModal, {
+        limitKey: "semanticSearchesPerMonth",
+        limits: planUsage?.limits ?? getAccountLimits(user, profile),
+      })
+      setAiSearchLoading(false)
+      return
+    }
+
     try {
       let corpus
 
@@ -8597,9 +8720,20 @@ export default function App() {
       })
       setExpandedSearchSessionId(expandedId)
       setAiQuery("")
+      if (user) {
+        void syncPlanUsageFromServer()
+          .then(snapshot => {
+            if (!snapshot?.guest) setPlanUsage(snapshot)
+          })
+          .catch(() => {})
+      }
     } catch (error) {
       if (requestId !== aiSearchRequestRef.current) return
-      setAiSearchError(error.message)
+      if (applyPlanLimitError(error, { setPlanLimitModal, setPlanUsage })) {
+        setAiSearchError("")
+      } else {
+        setAiSearchError(error.message)
+      }
     } finally {
       if (requestId === aiSearchRequestRef.current) {
         setAiSearchLoading(false)
@@ -8716,7 +8850,6 @@ export default function App() {
     setError(null)
     setNotes([])
     setNoteColors({})
-    setSaveMsg("")
     setInputCollapsed(false)
     setInputCollapseEnabled(false)
 
@@ -8893,6 +9026,23 @@ export default function App() {
         sourceType = "paste"
       }
 
+      const importLimitReason = getImportLimitBlockReason(user, planUsage, textToRefract.length)
+      if (importLimitReason) {
+        openPlanLimitModal(setPlanLimitModal, {
+          limitKey: importLimitReason,
+          limits: user
+            ? (planUsage?.limits ?? getAccountLimits(user, profile))
+            : getGuestImportLimits(),
+          message: !user && importLimitReason === 'maxCharsPerImport'
+            ? `Imports are limited to ${getGuestImportLimits().maxCharsPerImport?.toLocaleString()} characters while trying Prism.`
+            : "",
+          showComingSoon: Boolean(user),
+        })
+        setLoading(false)
+        setLoadingMessage("")
+        return
+      }
+
       setTranscript(text)
       setLoadingMessage("Extracting topics...")
       const appendedAt = batchTimestamp || new Date().toISOString()
@@ -8931,6 +9081,20 @@ export default function App() {
           if (!user && event?.guestUsage) {
             void refreshGuestUsageAfterSplit(event.guestUsage)
           }
+          if (user && event?.planUsage) {
+            setPlanUsage(prev => ({
+              ...(prev ?? {}),
+              usage: event.planUsage,
+              limits: prev?.limits,
+              clusters: prev?.clusters,
+              features: prev?.features,
+            }))
+            void syncPlanUsageFromServer()
+              .then(snapshot => {
+                if (!snapshot?.guest) setPlanUsage(snapshot)
+              })
+              .catch(() => {})
+          }
         },
       })
 
@@ -8946,7 +9110,6 @@ export default function App() {
       setUploadedFileAttachments([])
 
       if (user) {
-        setSaveMsg(continuingConversationId ? "Updating history..." : "Saving to history...")
         const savePromise = continuingConversationId
           ? appendConversationWithCards({
             id: continuingConversationId,
@@ -8981,11 +9144,8 @@ export default function App() {
             })
             setActiveConversationId(conversation.id)
             conversationCacheRef.current.delete(conversation.id)
-            setSaveMsg(continuingConversationId ? "Updated history" : "Saved to history")
-            setTimeout(() => setSaveMsg(""), 3000)
           })
           .catch(err => {
-            setSaveMsg("")
             setError(`Your split is shown, but saving to history failed: ${err.message}`)
           })
       } else {
@@ -9003,12 +9163,20 @@ export default function App() {
           void refreshGuestUsageAfterSplit(err.guestUsage)
         }
         setGuestLimitModalOpen(true)
+      } else if (isGuestCharLimitError(err)) {
+        openPlanLimitModal(setPlanLimitModal, {
+          limitKey: err.limitKey ?? 'maxCharsPerImport',
+          limits: err.limits ?? getGuestImportLimits(),
+          message: err.message,
+          showComingSoon: false,
+        })
+      } else if (applyPlanLimitError(err, { setPlanLimitModal, setPlanUsage })) {
+        // Plan limit modal opened.
       } else if (isGuestBlockedError(err)) {
         setError("Something went wrong. Please try again in a few minutes.")
       } else {
         setError(err.message)
       }
-      setSaveMsg("")
     } finally {
       setLoading(false)
       setLoadingMessage("")
@@ -9031,7 +9199,6 @@ export default function App() {
     setLoading(true)
     setLoadingMessage("Importing file...")
     setError(null)
-    setSaveMsg("")
 
     try {
       const text = await extractTextFromUpload(file)
@@ -9083,6 +9250,24 @@ export default function App() {
     window.open(url, "_blank", "noopener,noreferrer")
   }, [])
 
+  const fetchLinkTranscript = useCallback(async (url) => {
+    if (!url) return ""
+    const apiRequestHeaders = await buildPrismApiHeaders({ guest: !user })
+    const res = await fetch(fetchChatApiPath(url), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...apiRequestHeaders,
+      },
+      body: JSON.stringify({ url }),
+    })
+    const data = await readJsonResponse(res)
+    if (!res.ok) {
+      throw new Error(data?.error || "Failed to fetch conversation.")
+    }
+    return typeof data?.transcript === "string" ? data.transcript : ""
+  }, [user])
+
   function handleNewChat() {
     closeMobileSidebar()
     setHistoryActiveTab("chats")
@@ -9093,7 +9278,6 @@ export default function App() {
     setNoteColors({})
     clearConversationSearch()
     setError(null)
-    setSaveMsg("")
     setActiveConversationId(null)
     setActiveCluster(null)
     setFocusedNoteKey(null)
@@ -9908,6 +10092,14 @@ export default function App() {
     const noteList = Array.isArray(notes) ? notes : [notes]
     if (!noteList.length) return
 
+    if (user && !canExportForAccount(user, profile)) {
+      openPlanLimitModal(setPlanLimitModal, {
+        limitKey: "export",
+        limits: getAccountLimits(user, profile),
+      })
+      return
+    }
+
     if (destination === "notion") {
       if (!user) {
         setAuthOpen(true)
@@ -10079,6 +10271,10 @@ export default function App() {
       sourceType: activeConversation.source_type,
     })
     : sessionSourceAttachments
+  const pasteBoxSourceAttachments = useMemo(
+    () => backfillAttachmentTranscripts(transcript, activeSourceAttachments),
+    [transcript, activeSourceAttachments],
+  )
   const activeImportedLinkUrls = activeSourceAttachments
     .filter(item => item.type === "link")
     .map(item => item.url)
@@ -10188,13 +10384,6 @@ export default function App() {
       className="notes-panel"
     >
       <div className="notes-header" ref={notesHeaderRef}>
-        {saveMsg && (
-          <div className="notes-header-left">
-            <span className={`notes-save-msg${/^(Saved|Updated)/.test(saveMsg) ? " notes-save-msg-success" : ""}`}>
-              {saveMsg}
-            </span>
-          </div>
-        )}
         <div className="notes-header-actions">
           {isMobileNotesSelectionActive ? (
             selectionToolbarPin ? (
@@ -10467,6 +10656,14 @@ export default function App() {
       <GuestLimitModal
         open={guestLimitModalOpen}
         onClose={() => setGuestLimitModalOpen(false)}
+      />
+      <PlanLimitModal
+        open={Boolean(planLimitModal)}
+        onClose={() => setPlanLimitModal(null)}
+        limitKey={planLimitModal?.limitKey ?? null}
+        message={planLimitModal?.message ?? ""}
+        limits={planLimitModal?.limits ?? planUsage?.limits ?? null}
+        showComingSoon={planLimitModal?.showComingSoon ?? true}
       />
       <SettingsModal
         open={settingsOpen}
@@ -10745,7 +10942,7 @@ export default function App() {
           <PasteInputBox
             revision={pasteInputRevision}
             initialInput={pasteInputSeed}
-            activeSourceAttachments={activeSourceAttachments}
+            activeSourceAttachments={pasteBoxSourceAttachments}
             activeImportedLinkUrl={activeImportedLinkUrl}
             transcript={transcript}
             uploadedFileAttachments={uploadedFileAttachments}
@@ -10770,6 +10967,7 @@ export default function App() {
             onRefract={handleRefract}
             onFileUpload={handleFileUpload}
             onOpenLink={handleOpenImportedLink}
+            onFetchLinkTranscript={fetchLinkTranscript}
             onViewActiveAttachment={handleViewActiveAttachment}
             formatTimestamp={formatHistoryTimestamp}
             uploadBtnPop={uploadBtnPop}

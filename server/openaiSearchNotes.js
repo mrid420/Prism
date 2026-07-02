@@ -1,4 +1,10 @@
 import { readJsonBody } from '../lib/api/localApi.js'
+import { getOptionalAuthUser, sendError } from '../lib/api/guestRequest.js'
+import {
+  enforceUserClusterCount,
+  enforceUserSearch,
+  handlePlanLimitError,
+} from '../lib/api/planLimits.js'
 import { searchNotes } from './openai/searchNotes.js'
 
 export default async function handler(req, res) {
@@ -11,9 +17,21 @@ export default async function handler(req, res) {
   const notes = Array.isArray(body?.notes) ? body.notes : []
 
   try {
+    const user = await getOptionalAuthUser(req)
+    let planUsage = null
+
+    if (user) {
+      const searchResult = await enforceUserSearch(user)
+      planUsage = searchResult.usage
+    }
+
     const result = await searchNotes(question, notes)
-    return res.status(200).json(result)
+    return res.status(200).json({
+      ...result,
+      ...(planUsage ? { planUsage } : {}),
+    })
   } catch (error) {
+    if (handlePlanLimitError(res, error)) return
     const statusCode = error.message?.includes('Enter a question') ||
       error.message?.includes('do not have any saved notes')
       ? 400

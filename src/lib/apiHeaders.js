@@ -17,11 +17,14 @@ export async function buildPrismApiHeaders({ guest = false } = {}) {
   return headers
 }
 
-function createApiError(message, { code, status, guestUsage } = {}) {
+function createApiError(message, { code, status, guestUsage, planUsage, limitKey, limits } = {}) {
   const error = new Error(message)
   if (code) error.code = code
   if (status) error.status = status
   if (guestUsage) error.guestUsage = guestUsage
+  if (planUsage) error.planUsage = planUsage
+  if (limitKey) error.limitKey = limitKey
+  if (limits) error.limits = limits
   return error
 }
 
@@ -31,6 +34,14 @@ export function isGuestBlockedError(error) {
 
 export function isGuestLimitError(error) {
   return error?.code === 'GUEST_LIMIT_EXCEEDED'
+}
+
+export function isGuestCharLimitError(error) {
+  return error?.code === 'GUEST_CHAR_LIMIT_EXCEEDED'
+}
+
+export function isPlanLimitError(error) {
+  return Boolean(error?.code && String(error.code).startsWith('PLAN_'))
 }
 
 export { createApiError as createPrismApiError }
