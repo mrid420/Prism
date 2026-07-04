@@ -4,16 +4,16 @@ import { getDeviceFingerprint } from './guestFingerprint.js'
 export async function buildPrismApiHeaders({ guest = false } = {}) {
   const headers = {}
 
-  if (guest) {
-    headers['X-Prism-Device-Id'] = await getDeviceFingerprint()
-    return headers
+  if (!guest) {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (session?.access_token) {
+      headers.Authorization = `Bearer ${session.access_token}`
+      return headers
+    }
   }
 
-  const { data: { session } } = await supabase.auth.getSession()
-  if (session?.access_token) {
-    headers.Authorization = `Bearer ${session.access_token}`
-  }
-
+  // Guests (and signed-out callers) must send a device id for rate-limited routes.
+  headers['X-Prism-Device-Id'] = await getDeviceFingerprint()
   return headers
 }
 

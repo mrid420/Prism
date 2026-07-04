@@ -138,10 +138,10 @@ export async function streamOpenAIRefract(body, { onNote, onDone, requestHeaders
   return notes
 }
 
-export function postOpenAISearchNotes(body) {
-  return postJson('/api/openai/searchNotes', body)
+export function postOpenAISearchNotes(body, requestHeaders = {}) {
+  return postJson('/api/openai/searchNotes', body, requestHeaders)
 }
 
-export function postOpenAICluster(body) {
-  return postJson('/api/openai/cluster', body)
+export function postOpenAICluster(body, requestHeaders = {}) {
+  return postJson('/api/openai/cluster', body, requestHeaders)
 }

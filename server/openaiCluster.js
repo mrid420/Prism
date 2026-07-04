@@ -1,5 +1,5 @@
+import { requireAuthUser, sendError } from '../lib/api/auth.js'
 import { readJsonBody } from '../lib/api/localApi.js'
-import { getOptionalAuthUser } from '../lib/api/guestRequest.js'
 import {
   enforceUserClusterCount,
   handlePlanLimitError,
@@ -42,15 +42,11 @@ export default async function handler(req, res) {
   const notes = Array.isArray(body?.notes) ? body.notes : []
 
   try {
-    const user = await getOptionalAuthUser(req)
+    const user = await requireAuthUser(req)
 
     if (operation === 'clusterAll') {
       const clusters = await clusterAllNotes(notes)
-
-      if (user) {
-        await enforceUserClusterCount(user, clusters.length)
-      }
-
+      await enforceUserClusterCount(user, clusters.length)
       return res.status(200).json({ clusters })
     }
 
@@ -58,18 +54,14 @@ export default async function handler(req, res) {
       const storedClusters = Array.isArray(body?.storedClusters) ? body.storedClusters : []
       const newNotes = Array.isArray(body?.newNotes) ? body.newNotes : []
       const result = await assignNewNotesWithAI(storedClusters, notes, newNotes)
-
-      if (user) {
-        const projectedCount = projectAssignNewClusterCount(storedClusters, result, newNotes)
-        await enforceUserClusterCount(user, projectedCount)
-      }
-
+      const projectedCount = projectAssignNewClusterCount(storedClusters, result, newNotes)
+      await enforceUserClusterCount(user, projectedCount)
       return res.status(200).json(result)
     }
 
     return res.status(400).json({ error: 'Invalid cluster operation.' })
   } catch (error) {
     if (handlePlanLimitError(res, error)) return
-    return res.status(500).json({ error: error.message || 'Cluster request failed.' })
+    return sendError(res, error, 'Cluster request failed.')
   }
 }

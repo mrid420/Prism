@@ -7,7 +7,15 @@ import {
   handleGuestLimitError,
   sendError,
 } from '../lib/api/guestRequest.js'
-import { isGeminiShareUrl } from './geminiUrl.js'
+import {
+  isChatGptShareUrl,
+  isClaudeShareUrl,
+  isDeepSeekShareUrl,
+  isGeminiShareUrl,
+  isGrokShareUrl,
+  isMetaShareUrl,
+  isPerplexityShareUrl,
+} from '../lib/api/shareUrls.js'
 
 function normalizeText(text) {
   return String(text || '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
@@ -2130,14 +2138,14 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'No URL provided' })
   }
 
-  // Detect platform
-  const isClaude = url.includes('claude.ai')
-  const isChatGPT = url.includes('chatgpt.com') || url.includes('chat.openai.com')
+  // Detect platform via exact hostname allowlists (not substring includes).
+  const isClaude = isClaudeShareUrl(url)
+  const isChatGPT = isChatGptShareUrl(url)
   const isGemini = isGeminiShareUrl(url)
-  const isMeta = url.includes('meta.ai') || url.includes('artifacts.meta.ai')
-  const isPerplexity = url.includes('perplexity.ai') || url.includes('pplx.ai')
-  const isGrok = url.includes('grok.com') || url.includes('x.ai/grok') || url.includes('x.com/i/grok')
-  const isDeepSeek = url.includes('deepseek.com')
+  const isMeta = isMetaShareUrl(url)
+  const isPerplexity = isPerplexityShareUrl(url)
+  const isGrok = isGrokShareUrl(url)
+  const isDeepSeek = isDeepSeekShareUrl(url)
 
   if (!isClaude && !isChatGPT && !isGemini && !isMeta && !isPerplexity && !isGrok && !isDeepSeek) {
     return res.status(400).json({ error: 'Only Claude.ai, ChatGPT, Gemini, Meta AI, Perplexity, Grok, and DeepSeek share links are supported right now.' })

@@ -179,10 +179,7 @@ begin
     coalesce(new.raw_app_meta_data->>'provider', 'email'),
     now(),
     'free',
-    case
-      when lower(trim(coalesce(new.email, ''))) = 'workmridul00@gmail.com' then 'admin'
-      else 'user'
-    end
+    'user'
   )
   on conflict (id) do nothing;
 
@@ -211,6 +208,40 @@ create policy "Profiles are updatable by their owners"
   on public.profiles for update
   using (id = auth.uid())
   with check (id = auth.uid());
+
+-- Block client escalation of role / subscription_tier (service_role may still change them).
+create or replace function public.protect_profile_privileges()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if coalesce(auth.role(), '') = 'service_role' then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    new.role := 'user';
+    new.subscription_tier := 'free';
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE' then
+    new.role := old.role;
+    new.subscription_tier := old.subscription_tier;
+    return new;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists protect_profile_privileges on public.profiles;
+create trigger protect_profile_privileges
+  before insert or update on public.profiles
+  for each row
+  execute function public.protect_profile_privileges();
 
 drop policy if exists "Conversations are viewable by their owners" on public.conversations;
 create policy "Conversations are viewable by their owners"

@@ -1,7 +1,10 @@
 import { readJsonBody } from '../lib/api/localApi.js'
-import { getOptionalAuthUser, sendError } from '../lib/api/guestRequest.js'
 import {
-  enforceUserClusterCount,
+  enforceGuestRequestLimits,
+  handleGuestLimitError,
+  sendError,
+} from '../lib/api/guestRequest.js'
+import {
   enforceUserSearch,
   handlePlanLimitError,
 } from '../lib/api/planLimits.js'
@@ -16,15 +19,22 @@ export default async function handler(req, res) {
   const question = typeof body?.question === 'string' ? body.question : ''
   const notes = Array.isArray(body?.notes) ? body.notes : []
 
-  try {
-    const user = await getOptionalAuthUser(req)
-    let planUsage = null
+  let planUsage = null
 
-    if (user) {
-      const searchResult = await enforceUserSearch(user)
+  try {
+    const guestResult = await enforceGuestRequestLimits(req, res, { consumeSplit: false })
+
+    if (guestResult.user) {
+      const searchResult = await enforceUserSearch(guestResult.user)
       planUsage = searchResult.usage
     }
+  } catch (error) {
+    if (handleGuestLimitError(res, error)) return
+    if (handlePlanLimitError(res, error)) return
+    return sendError(res, error)
+  }
 
+  try {
     const result = await searchNotes(question, notes)
     return res.status(200).json({
       ...result,

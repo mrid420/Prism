@@ -11,9 +11,9 @@ update public.profiles
 set subscription_tier = 'free'
 where subscription_tier is null or trim(subscription_tier) = '';
 
-update public.profiles
-set role = 'admin'
-where lower(trim(coalesce(email, ''))) = 'workmridul00@gmail.com';
+-- Admin role is not granted from application source. Set it with the service role:
+--   update public.profiles set role = 'admin' where email = 'you@example.com';
+-- Or list admin emails in the ADMIN_EMAILS environment variable.
 
 create table if not exists public.user_usage (
   user_id uuid not null references public.profiles(id) on delete cascade,
@@ -219,7 +219,6 @@ set search_path = public
 as $$
 declare
   profile_username text;
-  profile_role text := 'user';
 begin
   profile_username := coalesce(
     nullif(new.raw_user_meta_data->>'username', ''),
@@ -230,10 +229,6 @@ begin
   while exists (select 1 from public.profiles where username = profile_username) loop
     profile_username := profile_username || floor(random() * 10000)::text;
   end loop;
-
-  if lower(trim(coalesce(new.email, ''))) = 'workmridul00@gmail.com' then
-    profile_role := 'admin';
-  end if;
 
   insert into public.profiles (
     id,
@@ -255,7 +250,7 @@ begin
     coalesce(new.raw_app_meta_data->>'provider', 'email'),
     now(),
     'free',
-    profile_role
+    'user'
   )
   on conflict (id) do nothing;
 
