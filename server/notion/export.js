@@ -2,6 +2,7 @@ import { readJsonBody } from '../../lib/api/localApi.js'
 import { requireAuthUser, sendError } from '../../lib/api/auth.js'
 import { enforceUserExport, handlePlanLimitError } from '../../lib/api/planLimits.js'
 import { exportNotesToNotion, getAppOrigin, getNotionIntegration, getNotionSettings } from '../../lib/api/notion.js'
+import { createPostHogClient, resolveSessionId } from '../../lib/api/posthog.js'
 
 function normalizeExportNote(note) {
   return {
@@ -69,6 +70,21 @@ export default async function handler(req, res) {
       appOrigin: getAppOrigin(req.headers?.origin),
     })
 
+    const posthog = createPostHogClient()
+    const sessionId = resolveSessionId(req)
+    posthog.identify({ distinctId: user.id, properties: { email: user.email } })
+    posthog.capture({
+      distinctId: user.id,
+      event: 'notes_exported_to_notion',
+      properties: {
+        exported_count: exported.exported?.length ?? 0,
+        skipped_count: exported.skipped?.length ?? 0,
+        mode,
+        database_created: Boolean(exported.databaseCreated),
+        ...(sessionId ? { $session_id: sessionId } : {}),
+      },
+    })
+    await posthog.shutdown()
     return res.status(200).json({
       exportedCount: exported.exported?.length ?? 0,
       skippedCount: exported.skipped?.length ?? 0,
@@ -81,6 +97,11 @@ export default async function handler(req, res) {
     })
   } catch (error) {
     if (handlePlanLimitError(res, error)) return
+    if (!error.statusCode || error.statusCode >= 500) {
+      const posthog = createPostHogClient()
+      posthog.captureException(error)
+      await posthog.shutdown()
+    }
     sendError(res, error)
   }
 }

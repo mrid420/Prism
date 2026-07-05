@@ -4,6 +4,7 @@ import {
   parseOAuthState,
   saveNotionIntegration,
 } from '../../../lib/api/notion.js'
+import { createPostHogClient } from '../../../lib/api/posthog.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -36,6 +37,12 @@ export default async function handler(req, res) {
 
     const tokenPayload = await exchangeNotionCode(String(code))
     await saveNotionIntegration(parsedState.userId, tokenPayload)
+
+    if (parsedState.userId) {
+      const posthog = createPostHogClient()
+      posthog.capture({ distinctId: parsedState.userId, event: 'notion_connected' })
+      await posthog.shutdown()
+    }
 
     const redirectUrl = new URL(returnOrigin)
     redirectUrl.searchParams.set('notion', 'connected')

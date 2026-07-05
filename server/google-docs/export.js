@@ -2,6 +2,7 @@ import { readJsonBody } from '../../lib/api/localApi.js'
 import { requireAuthUser, sendError } from '../../lib/api/auth.js'
 import { enforceUserExport, handlePlanLimitError } from '../../lib/api/planLimits.js'
 import { exportNotesToGoogleDocs, getGoogleDocsIntegration } from '../../lib/api/googleDocs.js'
+import { createPostHogClient, resolveSessionId } from '../../lib/api/posthog.js'
 
 function normalizeExportNote(note) {
   return {
@@ -51,6 +52,20 @@ export default async function handler(req, res) {
       notes: notes.map(normalizeExportNote),
     })
 
+    const posthog = createPostHogClient()
+    const sessionId = resolveSessionId(req)
+    posthog.identify({ distinctId: user.id, properties: { email: user.email } })
+    posthog.capture({
+      distinctId: user.id,
+      event: 'notes_exported_to_google_docs',
+      properties: {
+        exported_count: exported.exported?.length ?? 0,
+        skipped_count: exported.skipped?.length ?? 0,
+        document_created: Boolean(exported.documentCreated),
+        ...(sessionId ? { $session_id: sessionId } : {}),
+      },
+    })
+    await posthog.shutdown()
     return res.status(200).json({
       exportedCount: exported.exported?.length ?? 0,
       skippedCount: exported.skipped?.length ?? 0,
@@ -62,6 +77,11 @@ export default async function handler(req, res) {
     })
   } catch (error) {
     if (handlePlanLimitError(res, error)) return
+    if (!error.statusCode || error.statusCode >= 500) {
+      const posthog = createPostHogClient()
+      posthog.captureException(error)
+      await posthog.shutdown()
+    }
     sendError(res, error)
   }
 }

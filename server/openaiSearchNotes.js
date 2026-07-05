@@ -9,6 +9,7 @@ import {
   handlePlanLimitError,
 } from '../lib/api/planLimits.js'
 import { searchNotes } from './openai/searchNotes.js'
+import { createPostHogClient, resolveDistinctId, resolveSessionId } from '../lib/api/posthog.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -20,12 +21,13 @@ export default async function handler(req, res) {
   const notes = Array.isArray(body?.notes) ? body.notes : []
 
   let planUsage = null
+  let _authResult
 
   try {
-    const guestResult = await enforceGuestRequestLimits(req, res, { consumeSplit: false })
+    _authResult = await enforceGuestRequestLimits(req, res, { consumeSplit: false })
 
-    if (guestResult.user) {
-      const searchResult = await enforceUserSearch(guestResult.user)
+    if (_authResult.user) {
+      const searchResult = await enforceUserSearch(_authResult.user)
       planUsage = searchResult.usage
     }
   } catch (error) {
@@ -36,6 +38,20 @@ export default async function handler(req, res) {
 
   try {
     const result = await searchNotes(question, notes)
+    const distinctId = resolveDistinctId(req, _authResult?.user, _authResult?.fingerprintHash)
+    if (distinctId) {
+      const posthog = createPostHogClient()
+      const sessionId = resolveSessionId(req)
+      posthog.capture({
+        distinctId,
+        event: 'notes_searched',
+        properties: {
+          note_count: notes.length,
+          ...(sessionId ? { $session_id: sessionId } : {}),
+        },
+      })
+      await posthog.shutdown()
+    }
     return res.status(200).json({
       ...result,
       ...(planUsage ? { planUsage } : {}),

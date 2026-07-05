@@ -5,6 +5,7 @@ import {
   handlePlanLimitError,
 } from '../lib/api/planLimits.js'
 import { assignNewNotesWithAI, clusterAllNotes } from './openai/cluster.js'
+import { createPostHogClient, resolveSessionId } from '../lib/api/posthog.js'
 
 function activeStoredClusters(storedClusters) {
   return (storedClusters ?? []).filter(cluster => !cluster?.deleted_at)
@@ -47,6 +48,19 @@ export default async function handler(req, res) {
     if (operation === 'clusterAll') {
       const clusters = await clusterAllNotes(notes)
       await enforceUserClusterCount(user, clusters.length)
+      const posthog = createPostHogClient()
+      const sessionId = resolveSessionId(req)
+      posthog.capture({
+        distinctId: user.id,
+        event: 'notes_clustered',
+        properties: {
+          operation: 'clusterAll',
+          note_count: notes.length,
+          cluster_count: clusters.length,
+          ...(sessionId ? { $session_id: sessionId } : {}),
+        },
+      })
+      await posthog.shutdown()
       return res.status(200).json({ clusters })
     }
 
@@ -56,6 +70,19 @@ export default async function handler(req, res) {
       const result = await assignNewNotesWithAI(storedClusters, notes, newNotes)
       const projectedCount = projectAssignNewClusterCount(storedClusters, result, newNotes)
       await enforceUserClusterCount(user, projectedCount)
+      const posthog = createPostHogClient()
+      const sessionId = resolveSessionId(req)
+      posthog.capture({
+        distinctId: user.id,
+        event: 'notes_clustered',
+        properties: {
+          operation: 'assignNew',
+          new_note_count: newNotes.length,
+          projected_cluster_count: projectedCount,
+          ...(sessionId ? { $session_id: sessionId } : {}),
+        },
+      })
+      await posthog.shutdown()
       return res.status(200).json(result)
     }
 

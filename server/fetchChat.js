@@ -7,6 +7,7 @@ import {
   handleGuestLimitError,
   sendError,
 } from '../lib/api/guestRequest.js'
+import { createPostHogClient, resolveDistinctId, resolveSessionId } from '../lib/api/posthog.js'
 import {
   isChatGptShareUrl,
   isClaudeShareUrl,
@@ -2151,11 +2152,32 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Only Claude.ai, ChatGPT, Gemini, Meta AI, Perplexity, Grok, and DeepSeek share links are supported right now.' })
   }
 
+  let _authResult
   try {
-    await enforceGuestRequestLimits(req, res)
+    _authResult = await enforceGuestRequestLimits(req, res)
   } catch (error) {
     if (handleGuestLimitError(res, error)) return
     return sendError(res, error)
+  }
+
+  const _distinctId = resolveDistinctId(req, _authResult?.user, _authResult?.fingerprintHash)
+  const _sessionId = resolveSessionId(req)
+  const _platform = isChatGPT ? 'chatgpt' : isClaude ? 'claude' : isGemini ? 'gemini' : isMeta ? 'meta' : isPerplexity ? 'perplexity' : isGrok ? 'grok' : isDeepSeek ? 'deepseek' : 'unknown'
+
+  async function captureImport(messages) {
+    if (_distinctId) {
+      const posthog = createPostHogClient()
+      posthog.capture({
+        distinctId: _distinctId,
+        event: 'transcript_imported',
+        properties: {
+          platform: _platform,
+          message_count: messages.length,
+          ...(_sessionId ? { $session_id: _sessionId } : {}),
+        },
+      })
+      await posthog.shutdown()
+    }
   }
 
   try {
@@ -2165,6 +2187,7 @@ export default async function handler(req, res) {
       const { messages: shareMessages, debug: shareDebug } = await fetchChatGptShareJson(url)
       debug = { ...debug, chatgptShare: shareDebug }
       if (shareMessages.length > 0) {
+        await captureImport(shareMessages)
         return res.status(200).json({ transcript: transcriptFromMessages(shareMessages) })
       }
     }
@@ -2173,6 +2196,7 @@ export default async function handler(req, res) {
       const { messages: snapshotMessages, debug: snapshotDebug } = await fetchClaudeSnapshotJson(url)
       debug = { ...debug, claudeSnapshot: snapshotDebug }
       if (snapshotMessages.length > 0) {
+        await captureImport(snapshotMessages)
         return res.status(200).json({ transcript: transcriptFromMessages(snapshotMessages) })
       }
     }
@@ -2181,6 +2205,7 @@ export default async function handler(req, res) {
       const { messages: shareMessages, debug: shareDebug } = await fetchGrokShareJson(url)
       debug = { ...debug, grokShare: shareDebug }
       if (shareMessages.length > 0) {
+        await captureImport(shareMessages)
         return res.status(200).json({ transcript: transcriptFromMessages(shareMessages) })
       }
 
@@ -2203,6 +2228,7 @@ export default async function handler(req, res) {
       const { messages: snapshotMessages, debug: snapshotDebug } = await fetchMetaShareSnapshot(url)
       debug = { ...debug, metaShare: snapshotDebug }
       if (snapshotMessages.length > 0) {
+        await captureImport(snapshotMessages)
         return res.status(200).json({ transcript: transcriptFromMessages(snapshotMessages) })
       }
 
@@ -2221,6 +2247,7 @@ export default async function handler(req, res) {
 
       debug = { ...debug, metaBrowserExtraction: browserDebug }
       if (browserMessages.length > 0) {
+        await captureImport(browserMessages)
         return res.status(200).json({ transcript: transcriptFromMessages(browserMessages) })
       }
 
@@ -2239,11 +2266,13 @@ export default async function handler(req, res) {
     if (isPerplexity) {
       const { messages: readerMessages, debug: readerDebug } = await fetchPerplexityReaderMessages(url)
       if (readerMessages.length > 0 && !isPerplexityCookiePolicyText(readerMessages.join('\n\n'))) {
+        await captureImport(readerMessages)
         return res.status(200).json({ transcript: transcriptFromMessages(readerMessages) })
       }
 
       const { messages: browserMessages, debug: browserDebug } = await extractPerplexityMessagesWithBrowser(url)
       if (browserMessages.length > 0 && !isPerplexityCookiePolicyText(browserMessages.join('\n\n'))) {
+        await captureImport(browserMessages)
         return res.status(200).json({ transcript: transcriptFromMessages(browserMessages) })
       }
 
@@ -2268,6 +2297,7 @@ export default async function handler(req, res) {
         })
       }
       if (shareMessages.length > 0) {
+        await captureImport(shareMessages)
         return res.status(200).json({ transcript: transcriptFromMessages(shareMessages) })
       }
 
@@ -2285,6 +2315,7 @@ export default async function handler(req, res) {
       }
 
       if (browserMessages.length > 0) {
+        await captureImport(browserMessages)
         return res.status(200).json({ transcript: transcriptFromMessages(browserMessages) })
       }
 
@@ -2300,6 +2331,7 @@ export default async function handler(req, res) {
       debug = { ...debug, ...geminiDebug }
 
       if (messages.length > 0) {
+        await captureImport(messages)
         return res.status(200).json({ transcript: transcriptFromMessages(messages) })
       }
 
@@ -2391,6 +2423,7 @@ export default async function handler(req, res) {
     }
 
     const transcript = transcriptFromMessages(messages)
+    await captureImport(messages)
     return res.status(200).json({ transcript })
 
   } catch (err) {

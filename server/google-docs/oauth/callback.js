@@ -4,6 +4,7 @@ import {
   parseGoogleDocsOAuthState,
   saveGoogleDocsIntegration,
 } from '../../../lib/api/googleDocs.js'
+import { createPostHogClient } from '../../../lib/api/posthog.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -36,6 +37,12 @@ export default async function handler(req, res) {
 
     const tokenPayload = await exchangeGoogleDocsCode(String(code))
     await saveGoogleDocsIntegration(parsedState.userId, tokenPayload)
+
+    if (parsedState.userId) {
+      const posthog = createPostHogClient()
+      posthog.capture({ distinctId: parsedState.userId, event: 'google_docs_connected' })
+      await posthog.shutdown()
+    }
 
     const redirectUrl = new URL(returnOrigin)
     redirectUrl.searchParams.set('google_docs', 'connected')
