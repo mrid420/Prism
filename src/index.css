@@ -10948,7 +10948,7 @@ body.history-panel-resizing {
     --paste-input-textarea-min-height: clamp(50px, 11.34vh, 73px);
     --paste-input-preview-min-height: clamp(54px, 10.2vh, 73px);
     --input-textarea-padding: 12px;
-    --input-textarea-font-size: 10px;
+    --input-textarea-font-size: 16px; /* ≥16px prevents iOS Safari focus zoom */
     --input-textarea-font-family: Menlo, monospace;
     --input-textarea-line-height: 1.65;
     --input-footer-padding: 10px 14px;
@@ -12818,6 +12818,11 @@ body.history-panel-resizing {
   .note-title {
     overflow-wrap: anywhere;
     word-wrap: break-word;
+  }
+
+  .note-card .note-title-field,
+  .note-card .note-content-field {
+    font-size: 16px; /* ≥16px prevents iOS Safari focus zoom */
   }
 
   .note-card .note-content {
