@@ -1,8 +1,12 @@
+import feature1Artwork from "../assets/features/feature_1.png"
+
 const GUEST_FEATURE_ROWS = [
   [
     {
       id: "split-notes",
       wide: true,
+      image: feature1Artwork,
+      imageAlt: "Light passing through a prism and splitting into notes",
       text: "Provide any piece of text and prism splits it into notes",
     },
     {
@@ -37,8 +41,18 @@ export default function GuestFeatures() {
           {row.map((feature) => (
             <article
               key={feature.id}
-              className={`guest-features-card${feature.wide ? " guest-features-card--wide" : ""}`}
+              className={`guest-features-card${feature.wide ? " guest-features-card--wide" : ""}${feature.image ? " guest-features-card--has-art" : ""}`}
             >
+              {feature.image ? (
+                <img
+                  className="guest-features-card__art"
+                  src={feature.image}
+                  alt={feature.imageAlt ?? ""}
+                  loading="lazy"
+                  decoding="async"
+                  draggable={false}
+                />
+              ) : null}
               <p className="guest-features-card__text">{feature.text}</p>
             </article>
           ))}
