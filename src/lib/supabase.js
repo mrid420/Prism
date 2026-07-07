@@ -235,6 +235,49 @@ export async function loadProfile() {
   return syncProfileFromAuth(user)
 }
 
+export async function updateProfileUsername(username) {
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const cleanUsername = username.trim()
+  if (!cleanUsername) throw new Error("Username cannot be empty.")
+
+  const authProvider = authProviderFromUser(user)
+  const updatePayload = { username: cleanUsername }
+  if (authProvider !== "google") {
+    updatePayload.full_name = cleanUsername
+  }
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .update(updatePayload)
+    .eq("id", user.id)
+    .select("*")
+    .single()
+
+  if (error) {
+    const message = supabaseErrorText(error).toLowerCase()
+    if (error.code === "23505" || message.includes("unique") || message.includes("duplicate")) {
+      throw new Error("That username is already taken.")
+    }
+    throw error
+  }
+
+  const metadataPatch = { username: cleanUsername }
+  if (authProvider !== "google") {
+    metadataPatch.full_name = cleanUsername
+  }
+
+  const { error: metadataError } = await supabase.auth.updateUser({
+    data: metadataPatch,
+  })
+  if (metadataError) {
+    console.warn("Profile username saved, but auth metadata sync failed:", metadataError.message)
+  }
+
+  return data
+}
+
 export async function saveTopicCards(notes, noteColors) {
   const { data: { user } } = await supabase.auth.getUser()
   requireUser(user)

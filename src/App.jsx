@@ -29,6 +29,7 @@ import SlideModalShell from "./SlideModalShell.jsx"
 import AuthModal from "./AuthModal.jsx"
 import GuestLimitModal from "./GuestLimitModal.jsx"
 import PlanLimitModal from "./PlanLimitModal.jsx"
+import SettingsModal from "./SettingsModal.jsx"
 import {
   NotesFeedFromDisplayed,
   useNoteFeedRowCapacity,
@@ -72,7 +73,8 @@ import {
 } from "./lib/noteCardEnterAnimation.js"
 import { platformFromUrl } from "./lib/platformFromUrl.js"
 import { refractStream } from "./lib/refract"
-import { buildPrismApiHeaders, isGuestBlockedError, isGuestCharLimitError, isGuestLimitError, isPlanLimitError } from "./lib/apiHeaders.js"
+import { buildPrismApiHeaders, isGuestBlockedError, isGuestCaptchaError, isGuestCharLimitError, isGuestLimitError, isPlanLimitError } from "./lib/apiHeaders.js"
+import { isGuestCaptchaEnabled } from "./lib/guestCaptcha.js"
 import {
   getGuestRemainingUses,
   refreshGuestUsageAfterSplit,
@@ -3288,253 +3290,6 @@ function HistoryDeleteConfirmModal({
   )
 }
 
-function SettingsModal({ open, onClose, onEnableNotion, onEnableGoogleDocs }) {
-  const [notionConnected, setNotionConnected] = useState(false)
-  const [googleDocsConnected, setGoogleDocsConnected] = useState(false)
-  const [workspaceName, setWorkspaceName] = useState("")
-  const [loading, setLoading] = useState(true)
-  const [notionDisconnecting, setNotionDisconnecting] = useState(false)
-  const [googleDocsDisconnecting, setGoogleDocsDisconnecting] = useState(false)
-  const [err, setErr] = useState("")
-  const [render, setRender] = useState(open)
-  const [closing, setClosing] = useState(false)
-
-  useEffect(() => {
-    if (open) {
-      setRender(true)
-      setClosing(false)
-      return
-    }
-
-    setClosing(true)
-    const timeout = window.setTimeout(() => {
-      setRender(false)
-      setClosing(false)
-    }, 200)
-    return () => window.clearTimeout(timeout)
-  }, [open])
-
-  const disconnecting = notionDisconnecting || googleDocsDisconnecting
-
-  useEffect(() => {
-    if (!open) return
-
-    const handleKey = (event) => {
-      if (event.key === "Escape" && !disconnecting) onClose()
-    }
-    document.addEventListener("keydown", handleKey)
-    return () => document.removeEventListener("keydown", handleKey)
-  }, [open, disconnecting, onClose])
-
-  useEffect(() => {
-    if (!open) return
-
-    let cancelled = false
-
-    async function loadSettings() {
-      setLoading(true)
-      setErr("")
-      try {
-        const [notionStatus, googleDocsStatus] = await Promise.all([
-          fetchNotionStatus(),
-          fetchGoogleDocsStatus(),
-        ])
-        if (cancelled) return
-        setNotionConnected(Boolean(notionStatus.connected))
-        setWorkspaceName(notionStatus.workspaceName || "")
-        setGoogleDocsConnected(Boolean(googleDocsStatus.connected))
-      } catch (error) {
-        if (!cancelled) setErr(error.message)
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-
-    loadSettings()
-    return () => { cancelled = true }
-  }, [open])
-
-  async function handleNotionConnectivityChange(event) {
-    const nextValue = event.target.value
-    if (nextValue === "enabled") {
-      if (!notionConnected) {
-        onEnableNotion()
-      }
-      return
-    }
-
-    if (!notionConnected || notionDisconnecting) return
-
-    setNotionDisconnecting(true)
-    setErr("")
-    try {
-      await disconnectNotion()
-      setNotionConnected(false)
-      setWorkspaceName("")
-    } catch (error) {
-      setErr(error.message)
-    } finally {
-      setNotionDisconnecting(false)
-    }
-  }
-
-  async function handleGoogleDocsConnectivityChange(event) {
-    const nextValue = event.target.value
-    if (nextValue === "enabled") {
-      if (!googleDocsConnected) {
-        onEnableGoogleDocs()
-      }
-      return
-    }
-
-    if (!googleDocsConnected || googleDocsDisconnecting) return
-
-    setGoogleDocsDisconnecting(true)
-    setErr("")
-    try {
-      await disconnectGoogleDocs()
-      setGoogleDocsConnected(false)
-    } catch (error) {
-      setErr(error.message)
-    } finally {
-      setGoogleDocsDisconnecting(false)
-    }
-  }
-
-  if (!render) return null
-
-  const notionValue = notionConnected ? "enabled" : "disabled"
-  const googleDocsValue = googleDocsConnected ? "enabled" : "disabled"
-  const dataState = closing ? "closed" : "open"
-  const notionStatusText = loading
-    ? "Checking connection…"
-    : notionDisconnecting
-      ? "Disconnecting…"
-      : notionConnected
-        ? workspaceName
-          ? `Connected to ${workspaceName}`
-          : "Connected"
-        : "Not connected"
-  const googleDocsStatusText = loading
-    ? "Checking connection…"
-    : googleDocsDisconnecting
-      ? "Disconnecting…"
-      : googleDocsConnected
-        ? "Connected to Google Docs"
-        : "Not connected"
-
-  return (
-    <div
-      className="modal-overlay settings-modal-overlay"
-      data-state={dataState}
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !disconnecting) onClose()
-      }}
-    >
-      <div
-        className="settings-modal-panel"
-        data-state={dataState}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Settings"
-      >
-        <header className="settings-modal-header">
-          <p className="settings-modal-title">Settings</p>
-          <button
-            className="settings-modal-close"
-            type="button"
-            onClick={onClose}
-            disabled={disconnecting}
-            aria-label="Close settings"
-          >
-            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-            </svg>
-          </button>
-        </header>
-
-        <div className="settings-modal-content">
-          <div
-            className={`settings-modal-row${notionConnected ? " settings-modal-row-active" : ""}`}
-          >
-            <span className="settings-modal-row-icon" aria-hidden="true">
-              <NotionMark />
-            </span>
-            <span className="settings-modal-row-text">
-              <label className="settings-modal-label" htmlFor="settings-notion-connectivity">
-                Notion connectivity
-              </label>
-              <span className="settings-modal-row-status">
-                {(loading || notionDisconnecting) && (
-                  <span className="spinner settings-modal-spinner" aria-hidden="true" />
-                )}
-                {!loading && !notionDisconnecting && (
-                  <span
-                    className={`settings-modal-status-dot${notionConnected ? " settings-modal-status-dot-on" : ""}`}
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="settings-modal-status-text">{notionStatusText}</span>
-              </span>
-            </span>
-            <select
-              id="settings-notion-connectivity"
-              className="settings-modal-select"
-              value={notionValue}
-              onChange={handleNotionConnectivityChange}
-              disabled={loading || disconnecting}
-            >
-              <option value="disabled">Disabled</option>
-              <option value="enabled">Enabled</option>
-            </select>
-          </div>
-
-          <div
-            className={`settings-modal-row${googleDocsConnected ? " settings-modal-row-active" : ""}`}
-          >
-            <span className="settings-modal-row-icon" aria-hidden="true">
-              <GoogleDocsMark />
-            </span>
-            <span className="settings-modal-row-text">
-              <label className="settings-modal-label" htmlFor="settings-google-docs-connectivity">
-                Google Docs connectivity
-              </label>
-              <span className="settings-modal-row-status">
-                {(loading || googleDocsDisconnecting) && (
-                  <span className="spinner settings-modal-spinner" aria-hidden="true" />
-                )}
-                {!loading && !googleDocsDisconnecting && (
-                  <span
-                    className={`settings-modal-status-dot${googleDocsConnected ? " settings-modal-status-dot-on" : ""}`}
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="settings-modal-status-text">{googleDocsStatusText}</span>
-              </span>
-            </span>
-            <select
-              id="settings-google-docs-connectivity"
-              className="settings-modal-select"
-              value={googleDocsValue}
-              onChange={handleGoogleDocsConnectivityChange}
-              disabled={loading || disconnecting}
-            >
-              <option value="disabled">Disabled</option>
-              <option value="enabled">Enabled</option>
-            </select>
-          </div>
-
-          {err && (
-            <p className="settings-modal-error" role="alert">
-              {err}
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 function formatHistoryTimestamp(value) {
   return new Intl.DateTimeFormat(undefined, {
     year: "numeric",
@@ -4411,7 +4166,7 @@ function HistoryPanelCollapsedRail({
   onRefreshClusters,
   clustersRefreshing,
   onOpenSidebarSearch,
-  onSignOut,
+  onOpenSettings,
   conversations,
   starredConversations,
   starredClusters,
@@ -4520,8 +4275,8 @@ function HistoryPanelCollapsedRail({
         <button
           type="button"
           className="history-panel-collapsed-account-button"
-          onClick={onSignOut}
-          aria-label={`Sign out as ${displayName}`}
+          onClick={() => onOpenSettings("account")}
+          aria-label={`Open account settings for ${displayName}`}
           title={displayName}
         >
           <HistoryAvatar profile={profile} initial={initial} />
@@ -5840,7 +5595,7 @@ function getHistoryAccountMeta(user, profile) {
   }
 }
 
-function HistoryAccountSection({ user, profile, onSignOut, onOpenSettings, chatCount, noteCount }) {
+function HistoryAccountSection({ user, profile, onOpenSettings, chatCount, noteCount }) {
   const displayName = historyDisplayName(user, profile)
   const initial = displayName.charAt(0).toUpperCase()
   const chatLabel = chatCount === 1 ? "chat" : "chats"
@@ -5853,8 +5608,8 @@ function HistoryAccountSection({ user, profile, onSignOut, onOpenSettings, chatC
       <button
         type="button"
         className="history-panel-account-button"
-        onClick={onSignOut}
-        aria-label={`Sign out as ${displayName}`}
+        onClick={() => onOpenSettings("account")}
+        aria-label={`Open account settings for ${displayName}`}
       >
         <HistoryAvatar profile={profile} initial={initial} />
         <span className="history-panel-account-text">
@@ -5875,7 +5630,7 @@ function HistoryAccountSection({ user, profile, onSignOut, onOpenSettings, chatC
         className="history-panel-account-settings-button"
         aria-label="Settings"
         title="Settings"
-        onClick={onOpenSettings}
+        onClick={() => onOpenSettings("account")}
       >
         <HistorySettingsIcon />
       </button>
@@ -5999,7 +5754,6 @@ function HistoryPanel({
   onPermanentDeleteConversation,
   onRestoreConversation,
   onToggleStar,
-  onSignOut,
   onOpenSettings,
   onActiveTabChange,
   historyTabResetKey = 0,
@@ -6608,7 +6362,7 @@ function HistoryPanel({
       onRefreshClusters={refreshClusters}
       clustersRefreshing={clustersRefreshing}
       onOpenSidebarSearch={openHistorySidebarSearch}
-      onSignOut={onSignOut}
+      onOpenSettings={onOpenSettings}
       conversations={conversations}
       starredConversations={starredConversations}
       starredClusters={starredClusters}
@@ -6689,8 +6443,8 @@ function HistoryPanel({
                 <button
                   type="button"
                   className="history-header-account-button"
-                  onClick={onSignOut}
-                  aria-label={`Sign out as ${accountMeta.displayName}`}
+                  onClick={() => onOpenSettings("account")}
+                  aria-label={`Open account settings for ${accountMeta.displayName}`}
                 >
                   <HistoryAvatar profile={profile} initial={accountMeta.initial} />
                 </button>
@@ -6979,7 +6733,6 @@ function HistoryPanel({
         <HistoryAccountSection
           user={user}
           profile={profile}
-          onSignOut={onSignOut}
           onOpenSettings={onOpenSettings}
           chatCount={conversations.length}
           noteCount={totalNotes}
@@ -7800,6 +7553,10 @@ export default function App() {
   const [uploadBtnPop, setUploadBtnPop] = useState(false)
   const [guestPasteTutorialStep, setGuestPasteTutorialStep] = useState(0)
   const guestPasteBlockRef = useRef(null)
+  const guestCaptchaTokenRef = useRef("")
+  const [guestCaptchaReady, setGuestCaptchaReady] = useState(false)
+  const [guestCaptchaResetKey, setGuestCaptchaResetKey] = useState(0)
+  const guestCaptchaEnabled = isGuestCaptchaEnabled()
   const modalScrollYRef = useRef(0)
   const modalScrollLockRef = useRef(false)
   const aiSearchRequestRef = useRef(0)
@@ -7980,6 +7737,7 @@ export default function App() {
   const [obsidianExportContext, setObsidianExportContext] = useState(null)
   const [logseqExportContext, setLogseqExportContext] = useState(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsSection, setSettingsSection] = useState("account")
   const [detailLevel, setDetailLevel] = useState(50)
   const [splitMode, setSplitMode] = useState("topic")
   const [customKeywords, setCustomKeywords] = useState(readStoredCustomKeywords)
@@ -8299,12 +8057,15 @@ export default function App() {
     await supabase.auth.signOut()
   }
 
-  function openSettingsModal() {
+  function openSettingsModal(section = "account") {
+    const validSections = ["account", "subscription", "appearance", "integrations", "privacy"]
+    setSettingsSection(validSections.includes(section) ? section : "account")
     setSettingsOpen(true)
   }
 
   function closeSettingsModal() {
     setSettingsOpen(false)
+    setSettingsSection("account")
   }
 
   function openNotionConnectFromSettings() {
@@ -8805,6 +8566,25 @@ export default function App() {
     setPasteInputRevision(revision => revision + 1)
   }, [])
 
+  const resetGuestCaptcha = useCallback(() => {
+    guestCaptchaTokenRef.current = ""
+    setGuestCaptchaReady(false)
+    setGuestCaptchaResetKey(key => key + 1)
+  }, [])
+
+  const handleGuestCaptchaToken = useCallback((token) => {
+    guestCaptchaTokenRef.current = token || ""
+    setGuestCaptchaReady(Boolean(token))
+  }, [])
+
+  const handleGuestCaptchaExpired = useCallback(() => {
+    resetGuestCaptcha()
+  }, [resetGuestCaptcha])
+
+  const handleGuestCaptchaError = useCallback(() => {
+    resetGuestCaptcha()
+  }, [resetGuestCaptcha])
+
   async function handleRefract({ input: pasteInput, pendingSourceAttachments }) {
     const continuingConversationId = activeConversationId
     const pendingLinks = pendingSourceAttachments.filter(item => item.type === "link")
@@ -8836,6 +8616,11 @@ export default function App() {
         setGuestLimitModalOpen(true)
         return
       }
+      if (guestCaptchaEnabled && !guestCaptchaTokenRef.current) {
+        setError("Complete the verification check before splitting.")
+        setInputCollapsed(false)
+        return
+      }
     }
 
     const existingConversation = continuingConversationId
@@ -8857,7 +8642,10 @@ export default function App() {
     let completedDisplayResult = null
 
     try {
-      const apiRequestHeaders = await buildPrismApiHeaders({ guest: !user })
+      const apiRequestHeaders = await buildPrismApiHeaders({
+        guest: !user,
+        captchaToken: guestCaptchaTokenRef.current,
+      })
       let sourceType = uploadedFileAttachments.length === 1 && !pendingLinks.length && !inputText
         ? "file"
         : "paste"
@@ -9174,6 +8962,9 @@ export default function App() {
         // Plan limit modal opened.
       } else if (isGuestBlockedError(err)) {
         setError("Something went wrong. Please try again in a few minutes.")
+      } else if (isGuestCaptchaError(err)) {
+        resetGuestCaptcha()
+        setError(err.message)
       } else {
         setError(err.message)
       }
@@ -9252,7 +9043,13 @@ export default function App() {
 
   const fetchLinkTranscript = useCallback(async (url) => {
     if (!url) return ""
-    const apiRequestHeaders = await buildPrismApiHeaders({ guest: !user })
+    if (!user && guestCaptchaEnabled && !guestCaptchaTokenRef.current) {
+      throw new Error("Complete the verification check before fetching links.")
+    }
+    const apiRequestHeaders = await buildPrismApiHeaders({
+      guest: !user,
+      captchaToken: guestCaptchaTokenRef.current,
+    })
     const res = await fetch(fetchChatApiPath(url), {
       method: "POST",
       headers: {
@@ -9266,7 +9063,7 @@ export default function App() {
       throw new Error(data?.error || "Failed to fetch conversation.")
     }
     return typeof data?.transcript === "string" ? data.transcript : ""
-  }, [user])
+  }, [guestCaptchaEnabled, user])
 
   function handleNewChat() {
     closeMobileSidebar()
@@ -10668,8 +10465,13 @@ export default function App() {
       <SettingsModal
         open={settingsOpen}
         onClose={closeSettingsModal}
+        initialSection={settingsSection}
         onEnableNotion={openNotionConnectFromSettings}
         onEnableGoogleDocs={openGoogleDocsConnectFromSettings}
+        user={user}
+        profile={profile}
+        onProfileChange={setProfile}
+        planUsage={planUsage}
       />
       {deleteConfirm && (
         <HistoryDeleteConfirmModal
@@ -10772,7 +10574,6 @@ export default function App() {
             onPermanentDeleteConversation={requestPermanentDeleteConversation}
             onRestoreConversation={handleRestoreConversation}
             onToggleStar={handleToggleStar}
-            onSignOut={handleSignOut}
             onOpenSettings={openSettingsModal}
             onActiveTabChange={handleHistoryActiveTabChange}
             historyTabResetKey={historyTabResetKey}
@@ -10973,6 +10774,13 @@ export default function App() {
             uploadBtnPop={uploadBtnPop}
             onUploadBtnAnimationEnd={() => setUploadBtnPop(false)}
             onUploadButtonClick={handleUploadButtonClick}
+            guestMode={!user}
+            guestCaptchaEnabled={guestCaptchaEnabled}
+            guestCaptchaReady={guestCaptchaReady}
+            guestCaptchaResetKey={guestCaptchaResetKey}
+            onGuestCaptchaToken={handleGuestCaptchaToken}
+            onGuestCaptchaExpired={handleGuestCaptchaExpired}
+            onGuestCaptchaError={handleGuestCaptchaError}
             {...(pasteTutorialAvailable ? {
               guestPasteTutorialStep,
               onGuestPasteTutorialStart: () => setGuestPasteTutorialStep(1),

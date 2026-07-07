@@ -5,9 +5,13 @@ const GUEST_FEATURE_ROWS = [
     {
       id: "split-notes",
       wide: true,
+      lead: true,
       image: feature1Artwork,
       imageAlt: "Light passing through a prism and splitting into notes",
-      text: "Provide any piece of text and prism splits it into notes",
+      lines: [
+        "Provide any piece of text",
+        "and prism splits it into notes",
+      ],
     },
     {
       id: "semantic-search",
@@ -53,7 +57,18 @@ export default function GuestFeatures() {
                   draggable={false}
                 />
               ) : null}
-              <p className="guest-features-card__text">{feature.text}</p>
+              <p
+                className={`guest-features-card__text${feature.lead ? " guest-features-card__text--lead" : ""}`}
+              >
+                {feature.lines
+                  ? feature.lines.map((line, lineIndex) => (
+                      <span key={lineIndex}>
+                        {lineIndex > 0 ? <br /> : null}
+                        {line}
+                      </span>
+                    ))
+                  : feature.text}
+              </p>
             </article>
           ))}
         </div>

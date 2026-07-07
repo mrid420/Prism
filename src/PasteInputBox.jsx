@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import infoIcon from "../assets/info_icon.svg"
 import triDropdownIcon from "../assets/tri_dropdown.svg"
 const P1SequenceLoader = lazy(() => import("./P1SequenceLoader.jsx"))
+import GuestTurnstile from "./GuestTurnstile.jsx"
 import { ChatLinkAttachments, MAX_LINK_ATTACHMENTS } from "./ChatLinkCard.jsx"
 import { getUrlHost, isUrl } from "./lib/platformFromUrl.js"
 import Tooltip from "./Tooltip.jsx"
@@ -210,6 +211,13 @@ export default function PasteInputBox({
   onGuestPasteTutorialStart,
   onGuestPasteTutorialAdvance,
   onGuestPasteTutorialComplete,
+  guestMode = false,
+  guestCaptchaEnabled = false,
+  guestCaptchaReady = false,
+  guestCaptchaResetKey = 0,
+  onGuestCaptchaToken,
+  onGuestCaptchaExpired,
+  onGuestCaptchaError,
 }) {
   const [input, setInput] = useState(initialInput)
   const [pendingSourceAttachments, setPendingSourceAttachments] = useState([])
@@ -332,6 +340,7 @@ export default function PasteInputBox({
     pendingLinkAttachments.length > 0 ||
     hasContinuingTranscript,
   )
+  const guestCaptchaBlocking = guestMode && guestCaptchaEnabled && !guestCaptchaReady
 
   const guestPasteTutorialStep1Complete = Boolean(
     pendingLinkAttachments.length > 0 ||
@@ -670,6 +679,20 @@ export default function PasteInputBox({
             </div>
           </div>
 
+          {guestMode && guestCaptchaEnabled && !mobileComposer && (
+            <div className="guest-captcha-row">
+              <GuestTurnstile
+                key={guestCaptchaResetKey}
+                onToken={onGuestCaptchaToken}
+                onExpired={onGuestCaptchaExpired}
+                onError={onGuestCaptchaError}
+              />
+              {guestCaptchaBlocking && canRefract && (
+                <p className="guest-captcha-hint">Complete the check to split.</p>
+              )}
+            </div>
+          )}
+
           {!mobileComposer && (
           <div className="input-footer">
             <div className="input-footer-left">
@@ -686,11 +709,18 @@ export default function PasteInputBox({
                 tutorialGlow={guestPasteTutorialStep === 2}
               />
               <button
-                className={`btn-refract${!canRefract && !loading ? " btn-refract-idle" : ""}${loading ? " btn-refract-loading" : ""}${guestPasteTutorialStep === 4 ? " guest-paste-tutorial-split-glow" : ""}`}
+                className={`btn-refract${!canRefract && !loading ? " btn-refract-idle" : ""}${loading ? " btn-refract-loading" : ""}${guestPasteTutorialStep === 4 ? " guest-paste-tutorial-split-glow" : ""}${guestCaptchaBlocking ? " btn-refract-captcha-blocked" : ""}`}
                 onClick={handleRefractClick}
-                disabled={loading}
+                disabled={loading || guestCaptchaBlocking}
                 type="button"
-                aria-label={loading ? loadingMessage || "Splitting..." : "Split"}
+                aria-label={
+                  guestCaptchaBlocking
+                    ? "Complete verification before splitting"
+                    : loading
+                      ? loadingMessage || "Splitting..."
+                      : "Split"
+                }
+                title={guestCaptchaBlocking ? "Complete the verification check first" : undefined}
               >
                 {loading && <span className="spinner" />}
                 <span className="btn-refract-label">
