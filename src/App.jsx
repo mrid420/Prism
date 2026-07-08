@@ -8055,6 +8055,7 @@ export default function App() {
 
   async function handleSignOut() {
     await supabase.auth.signOut()
+    closeSettingsModal()
   }
 
   function openSettingsModal(section = "account") {
@@ -10472,6 +10473,7 @@ export default function App() {
         profile={profile}
         onProfileChange={setProfile}
         planUsage={planUsage}
+        onSignOut={handleSignOut}
       />
       {deleteConfirm && (
         <HistoryDeleteConfirmModal

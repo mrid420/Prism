@@ -2821,6 +2821,18 @@ body.history-panel-resizing {
   transform: scale(0.98);
 }
 
+.history-tab-button {
+  flex: none;
+  background: rgba(57, 44, 89, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(139, 106, 212, 0.2);
+}
+
+.history-tab-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .history-tabs-indicator {
     transition: none;
@@ -9656,8 +9668,10 @@ body.history-panel-resizing {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  width: min(760px, calc(100vw - 32px));
-  max-height: min(560px, calc(100vh - 48px));
+  --settings-modal-size: min(760px, calc(100vw - 32px), calc(100vh - 48px));
+  width: var(--settings-modal-size);
+  height: var(--settings-modal-size);
+  max-height: var(--settings-modal-size);
   padding: var(--space-4);
   box-sizing: border-box;
   border-radius: var(--app-dropdown-radius);
@@ -9951,6 +9965,10 @@ body.history-panel-resizing {
   align-items: start;
 }
 
+.settings-field-align-center {
+  align-items: center;
+}
+
 .settings-field-copy {
   display: flex;
   flex-direction: column;
@@ -10008,7 +10026,7 @@ body.history-panel-resizing {
 }
 
 .settings-input:read-only {
-  color: var(--text-secondary);
+  color: rgba(255, 255, 255, 0.45);
   cursor: default;
 }
 
@@ -10060,6 +10078,16 @@ body.history-panel-resizing {
   white-space: nowrap;
 }
 
+.settings-group .btn-ghost {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .settings-group .btn-ghost:hover {
+    color: rgba(255, 255, 255, 1);
+  }
+}
+
 .settings-action-button-wide {
   width: 100%;
   justify-content: center;
@@ -10105,6 +10133,14 @@ body.history-panel-resizing {
   flex-direction: column;
   gap: 10px;
   width: min(260px, 100%);
+}
+
+.settings-password-form .settings-input {
+  width: 100%;
+}
+
+.history-delete-body.settings-password-form {
+  gap: 12px;
 }
 
 .settings-confirm-copy {
@@ -10165,7 +10201,7 @@ body.history-panel-resizing {
 }
 
 .settings-plan-badge-admin {
-  color: #8fd08f;
+  color: #fff;
 }
 
 .settings-usage-meter {
@@ -10212,7 +10248,7 @@ body.history-panel-resizing {
 }
 
 .settings-usage-meter-fill-unlimited {
-  background: linear-gradient(90deg, rgba(200, 184, 154, 0.55), rgba(200, 184, 154, 0.28));
+  background: linear-gradient(90deg, rgba(139, 106, 212, 0.55), rgba(74, 127, 212, 0.28));
 }
 
 .settings-segmented {
@@ -10536,8 +10572,10 @@ body.history-panel-resizing {
 
 @media (max-width: 680px) {
   .settings-modal-panel {
-    width: min(100vw - 24px, 100%);
-    max-height: calc(100vh - 32px);
+    --settings-modal-size: min(calc(100vw - 24px), calc(100vh - 32px));
+    width: var(--settings-modal-size);
+    height: var(--settings-modal-size);
+    max-height: var(--settings-modal-size);
     padding: var(--space-3);
   }
 
@@ -11015,6 +11053,49 @@ body.history-panel-resizing {
 
 .history-delete-modal {
   max-width: 440px;
+}
+
+.tiers-coming-soon-modal {
+  position: relative;
+  max-width: 476px;
+  transform: scale(1.15);
+  transform-origin: center center;
+}
+
+.tiers-coming-soon-modal .modal-header {
+  justify-content: center;
+  padding: 28px 32px;
+}
+
+.tiers-coming-soon-modal-title {
+  display: block;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--text-primary);
+}
+
+.tiers-coming-soon-modal .modal-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  transform: none;
+}
+
+.history-delete-modal .modal-close {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  opacity: 0.6;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .history-delete-modal .modal-close:hover {
+    background: transparent;
+    color: var(--text-secondary);
+    opacity: 1;
+  }
 }
 
 .history-delete-body {

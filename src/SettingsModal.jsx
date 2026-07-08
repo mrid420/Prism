@@ -13,12 +13,12 @@ import {
   disconnectNotion,
   fetchNotionStatus,
 } from "./lib/notion"
-import { updateProfileUsername } from "./lib/supabase.js"
+import { changePassword, deleteAccount, updateProfileUsername } from "./lib/supabase.js"
 import { getSubscriptionTierLabel, resolveSubscriptionTier } from "./lib/subscription.js"
 import { DetailSlider, SPLIT_MODE_LABELS } from "./pasteInputUi.jsx"
 
 const SETTINGS_SECTIONS = [
-  { id: "account", label: "Account", iconSrc: settingsIcon },
+  { id: "account", label: "General", iconSrc: settingsIcon },
   { id: "subscription", label: "Subscription", iconSrc: cardIcon },
   { id: "appearance", label: "Appearance", iconSrc: appearanceIcon },
   { id: "integrations", label: "Integrations", iconSrc: shareIcon },
@@ -36,7 +36,6 @@ const SPLIT_MODE_OPTIONS = [
 const THEME_OPTIONS = [
   { id: "dark", label: "Dark" },
   { id: "light", label: "Light" },
-  { id: "system", label: "System" },
 ]
 
 const DENSITY_OPTIONS = [
@@ -180,9 +179,9 @@ function SettingsUsageMeter({ label, used, limit }) {
   )
 }
 
-function SettingsField({ label, hint, children, htmlFor }) {
+function SettingsField({ label, hint, children, htmlFor, className = "" }) {
   return (
-    <div className="settings-field">
+    <div className={`settings-field${className ? ` ${className}` : ""}`}>
       <div className="settings-field-copy">
         {htmlFor ? (
           <label className="settings-field-label" htmlFor={htmlFor}>{label}</label>
@@ -205,13 +204,196 @@ function SettingsSectionHeader({ title, description }) {
   )
 }
 
-function AccountSettingsPanel({ user, profile, onProfileChange }) {
+function ChangePasswordModal({
+  open,
+  confirming = false,
+  error = "",
+  currentPasswordId,
+  newPasswordId,
+  confirmPasswordId,
+  currentPassword,
+  newPassword,
+  confirmPassword,
+  onCurrentPasswordChange,
+  onNewPasswordChange,
+  onConfirmPasswordChange,
+  onSubmit,
+  onCancel,
+}) {
+  useEffect(() => {
+    if (!open) return undefined
+
+    function handleKey(event) {
+      if (event.key === "Escape" && !confirming) onCancel()
+    }
+
+    document.addEventListener("keydown", handleKey)
+    return () => document.removeEventListener("keydown", handleKey)
+  }, [open, confirming, onCancel])
+
+  if (!open) return null
+
+  return (
+    <div
+      className="modal-overlay modal-overlay-front"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !confirming) onCancel()
+      }}
+    >
+      <div className="modal history-delete-modal" role="dialog" aria-modal="true" aria-labelledby="change-password-modal-title">
+        <div className="modal-header">
+          <span className="modal-title" id="change-password-modal-title">Change password</span>
+          <button
+            className="modal-close"
+            type="button"
+            onClick={onCancel}
+            disabled={confirming}
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+        <form onSubmit={onSubmit}>
+          <div className="modal-body history-delete-body settings-password-form">
+            <input
+              id={currentPasswordId}
+              className="settings-input"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Current password"
+              value={currentPassword}
+              onChange={onCurrentPasswordChange}
+              disabled={confirming}
+              required
+            />
+            <input
+              id={newPasswordId}
+              className="settings-input"
+              type="password"
+              autoComplete="new-password"
+              placeholder="New password"
+              value={newPassword}
+              onChange={onNewPasswordChange}
+              minLength={6}
+              disabled={confirming}
+              required
+            />
+            <input
+              id={confirmPasswordId}
+              className="settings-input"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Confirm new password"
+              value={confirmPassword}
+              onChange={onConfirmPasswordChange}
+              minLength={6}
+              disabled={confirming}
+              required
+            />
+            {error && (
+              <p className="settings-modal-error" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+          <div className="modal-footer notion-export-footer">
+            <button
+              className="history-tab history-tab-active history-tab-button"
+              type="submit"
+              disabled={confirming}
+              aria-busy={confirming}
+            >
+              {confirming ? "Updating…" : "Update password"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+function DeleteAccountModal({ open, confirming = false, error = "", onConfirm, onCancel }) {
+  useEffect(() => {
+    if (!open) return undefined
+
+    function handleKey(event) {
+      if (event.key === "Escape" && !confirming) onCancel()
+    }
+
+    document.addEventListener("keydown", handleKey)
+    return () => document.removeEventListener("keydown", handleKey)
+  }, [open, confirming, onCancel])
+
+  if (!open) return null
+
+  return (
+    <div
+      className="modal-overlay modal-overlay-front"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !confirming) onCancel()
+      }}
+    >
+      <div className="modal history-delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-account-modal-title">
+        <div className="modal-header">
+          <span className="modal-title" id="delete-account-modal-title">Delete account</span>
+          <button
+            className="modal-close"
+            type="button"
+            onClick={onCancel}
+            disabled={confirming}
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+        <div className="modal-body history-delete-body">
+          <p className="history-delete-message">
+            Permanently remove your account and all associated data. This cannot be undone.
+          </p>
+          <p className="history-delete-message">
+            This will permanently delete your account, notes, and history. Are you sure?
+          </p>
+          {error && (
+            <p className="settings-modal-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+        <div className="modal-footer notion-export-footer">
+          <button
+            className="btn-danger"
+            type="button"
+            onClick={onConfirm}
+            disabled={confirming}
+          >
+            {confirming ? "Deleting…" : "Yes, delete my account"}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function AccountSettingsPanel({ user, profile, onProfileChange, onSignOut }) {
   const nameId = useId()
   const emailId = useId()
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const currentPasswordId = useId()
+  const newPasswordId = useId()
+  const confirmPasswordId = useId()
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false)
+  const [deletingAccount, setDeletingAccount] = useState(false)
+  const [deleteAccountError, setDeleteAccountError] = useState("")
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState("")
+  const [newPassword, setNewPassword] = useState("")
+  const [confirmPassword, setConfirmPassword] = useState("")
+  const [passwordChanging, setPasswordChanging] = useState(false)
+  const [passwordError, setPasswordError] = useState("")
+  const [passwordSuccess, setPasswordSuccess] = useState("")
   const [username, setUsername] = useState("")
   const [usernameSaving, setUsernameSaving] = useState(false)
   const [usernameError, setUsernameError] = useState("")
+  const [signingOut, setSigningOut] = useState(false)
   const authProvider = authProviderFromUser(user, profile)
   const isGoogleAuth = authProvider === "google"
   const profileUsername = profile?.full_name || profile?.username || user?.email?.split("@")[0] || ""
@@ -221,6 +403,49 @@ function AccountSettingsPanel({ user, profile, onProfileChange }) {
     setUsername(profileUsername)
     setUsernameError("")
   }, [profileUsername])
+
+  useEffect(() => {
+    if (!passwordSuccess) return undefined
+    const timeout = window.setTimeout(() => setPasswordSuccess(""), 4000)
+    return () => window.clearTimeout(timeout)
+  }, [passwordSuccess])
+
+  function resetPasswordForm() {
+    setChangePasswordOpen(false)
+    setCurrentPassword("")
+    setNewPassword("")
+    setConfirmPassword("")
+    setPasswordError("")
+  }
+
+  function openChangePasswordModal() {
+    setPasswordError("")
+    setChangePasswordOpen(true)
+  }
+
+  async function handleChangePassword(event) {
+    event.preventDefault()
+    if (passwordChanging) return
+
+    setPasswordError("")
+    setPasswordSuccess("")
+
+    if (newPassword !== confirmPassword) {
+      setPasswordError("New passwords do not match.")
+      return
+    }
+
+    setPasswordChanging(true)
+    try {
+      await changePassword({ email, currentPassword, newPassword })
+      resetPasswordForm()
+      setPasswordSuccess("Password updated.")
+    } catch (error) {
+      setPasswordError(error.message)
+    } finally {
+      setPasswordChanging(false)
+    }
+  }
 
   async function saveUsername() {
     const trimmed = username.trim()
@@ -250,17 +475,42 @@ function AccountSettingsPanel({ user, profile, onProfileChange }) {
     }
   }
 
+  async function handleSignOut() {
+    if (signingOut) return
+
+    setSigningOut(true)
+    try {
+      await onSignOut?.()
+    } catch (error) {
+      setSigningOut(false)
+    }
+  }
+
+  async function handleDeleteAccount() {
+    if (deletingAccount) return
+
+    setDeletingAccount(true)
+    setDeleteAccountError("")
+    try {
+      await deleteAccount()
+      setDeleteAccountOpen(false)
+      await onSignOut?.()
+    } catch (error) {
+      setDeleteAccountError(error.message)
+      setDeletingAccount(false)
+    }
+  }
+
   return (
     <div className="settings-section">
       <SettingsSectionHeader
         title="Account"
-        description="Manage your profile and sign-in preferences."
       />
 
       <div className="settings-group">
         <SettingsField
-          label="Username"
-          hint={usernameError || "How your name appears in Prism."}
+          label="What should Prism call you"
+          hint={usernameError || undefined}
           htmlFor={nameId}
         >
           <input
@@ -282,7 +532,7 @@ function AccountSettingsPanel({ user, profile, onProfileChange }) {
           />
         </SettingsField>
 
-        <SettingsField label="Email" hint={isGoogleAuth ? "Managed by your Google account." : "Your sign-in email address."} htmlFor={emailId}>
+        <SettingsField label="Email" htmlFor={emailId}>
           <input
             id={emailId}
             className="settings-input"
@@ -294,62 +544,131 @@ function AccountSettingsPanel({ user, profile, onProfileChange }) {
         </SettingsField>
 
         {!isGoogleAuth && (
-          <SettingsField label="Password" hint="Update the password for your Prism account.">
-            <button type="button" className="btn-ghost settings-action-button">
+          <SettingsField
+            label="Password"
+            hint={passwordSuccess || undefined}
+          >
+            <button
+              type="button"
+              className="btn-ghost settings-action-button"
+              onClick={openChangePasswordModal}
+            >
               Change password
             </button>
           </SettingsField>
         )}
 
-        <SettingsField label="Sign-in method" hint="How you authenticate with Prism.">
-          {isGoogleAuth ? (
-            <span className="settings-provider-badge">
-              <GoogleDocsMark />
-              Signed in with Google
-            </span>
-          ) : (
-            <span className="settings-provider-badge settings-provider-badge-email">
-              Email & password
-            </span>
-          )}
+        <SettingsField label="Log out">
+          <button
+            type="button"
+            className="btn-ghost settings-action-button"
+            onClick={() => { void handleSignOut() }}
+            disabled={signingOut}
+            aria-busy={signingOut}
+          >
+            {signingOut ? "Signing out…" : "Log out"}
+          </button>
+        </SettingsField>
+
+        <SettingsField label="Delete Account" className="settings-field-align-center">
+          <button
+            type="button"
+            className="btn-danger settings-action-button"
+            onClick={() => setDeleteAccountOpen(true)}
+          >
+            Delete account
+          </button>
         </SettingsField>
       </div>
 
-      <div className="settings-group settings-group-danger">
-        <SettingsField
-          label="Delete account"
-          hint="Permanently remove your account and all associated data. This cannot be undone."
+      <ChangePasswordModal
+        open={changePasswordOpen}
+        confirming={passwordChanging}
+        error={passwordError}
+        currentPasswordId={currentPasswordId}
+        newPasswordId={newPasswordId}
+        confirmPasswordId={confirmPasswordId}
+        currentPassword={currentPassword}
+        newPassword={newPassword}
+        confirmPassword={confirmPassword}
+        onCurrentPasswordChange={(event) => {
+          setCurrentPassword(event.target.value)
+          if (passwordError) setPasswordError("")
+        }}
+        onNewPasswordChange={(event) => {
+          setNewPassword(event.target.value)
+          if (passwordError) setPasswordError("")
+        }}
+        onConfirmPasswordChange={(event) => {
+          setConfirmPassword(event.target.value)
+          if (passwordError) setPasswordError("")
+        }}
+        onSubmit={handleChangePassword}
+        onCancel={() => {
+          if (!passwordChanging) resetPasswordForm()
+        }}
+      />
+
+      <DeleteAccountModal
+        open={deleteAccountOpen}
+        confirming={deletingAccount}
+        error={deleteAccountError}
+        onCancel={() => {
+          if (!deletingAccount) {
+            setDeleteAccountOpen(false)
+            setDeleteAccountError("")
+          }
+        }}
+        onConfirm={() => { void handleDeleteAccount() }}
+      />
+    </div>
+  )
+}
+
+function TiersComingSoonModal({ open, onCancel }) {
+  useEffect(() => {
+    if (!open) return undefined
+
+    function handleKey(event) {
+      if (event.key === "Escape") onCancel()
+    }
+
+    document.addEventListener("keydown", handleKey)
+    return () => document.removeEventListener("keydown", handleKey)
+  }, [open, onCancel])
+
+  if (!open) return null
+
+  return (
+    <div
+      className="modal-overlay modal-overlay-front"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onCancel()
+      }}
+    >
+      <div className="modal history-delete-modal tiers-coming-soon-modal" role="dialog" aria-modal="true" aria-labelledby="tiers-coming-soon-title">
+        <button
+          className="modal-close"
+          type="button"
+          onClick={onCancel}
+          aria-label="Close"
         >
-          {!deleteConfirmOpen ? (
-            <button
-              type="button"
-              className="btn-danger settings-action-button"
-              onClick={() => setDeleteConfirmOpen(true)}
-            >
-              Delete account
-            </button>
-          ) : (
-            <div className="settings-confirm-block">
-              <p className="settings-confirm-copy">
-                This will permanently delete your account, notes, and history. Are you sure?
-              </p>
-              <div className="settings-confirm-actions">
-                <button type="button" className="btn-ghost settings-action-button" onClick={() => setDeleteConfirmOpen(false)}>
-                  Cancel
-                </button>
-                <button type="button" className="btn-danger settings-action-button">
-                  Yes, delete my account
-                </button>
-              </div>
-            </div>
-          )}
-        </SettingsField>
+          ×
+        </button>
+        <div className="modal-header">
+          <span className="modal-title tiers-coming-soon-modal-title" id="tiers-coming-soon-title">
+            More Tiers
+            <br />
+            Coming Soon
+          </span>
+        </div>
       </div>
     </div>
   )
 }
 
 function SubscriptionSettingsPanel({ user, profile, planUsage }) {
+  const [tiersComingSoonOpen, setTiersComingSoonOpen] = useState(false)
   const tier = resolveSubscriptionTier(user, profile)
   const tierLabel = getSubscriptionTierLabel(tier)
   const imports = planUsage?.usage?.imports
@@ -358,17 +677,18 @@ function SubscriptionSettingsPanel({ user, profile, planUsage }) {
 
   return (
     <div className="settings-section">
-      <SettingsSectionHeader
-        title="Subscription"
-        description="Your plan, usage this month, and billing controls."
-      />
+      <SettingsSectionHeader title="Subscription" />
 
       <div className="settings-plan-card">
         <div className="settings-plan-card-copy">
           <p className="settings-plan-card-eyebrow">Current plan</p>
           <p className={`settings-plan-badge settings-plan-badge-${tier}`}>{tierLabel}</p>
         </div>
-        <button type="button" className="btn-refract btn-refract-idle settings-action-button">
+        <button
+          type="button"
+          className="btn-refract btn-refract-idle settings-action-button"
+          onClick={() => setTiersComingSoonOpen(true)}
+        >
           Upgrade plan
         </button>
       </div>
@@ -392,17 +712,14 @@ function SubscriptionSettingsPanel({ user, profile, planUsage }) {
         />
       </div>
 
-      <div className="settings-group settings-group-actions">
-        <button type="button" className="btn-accent settings-action-button settings-action-button-wide">
-          Manage plan
-        </button>
-        <button type="button" className="btn-ghost settings-action-button settings-action-button-wide">
-          Billing history
-        </button>
-        <button type="button" className="btn-ghost settings-action-button settings-action-button-wide settings-action-button-muted">
-          Cancel subscription
-        </button>
-      </div>
+      <button type="button" className="btn-ghost settings-action-button settings-action-button-wide">
+        Billing history
+      </button>
+
+      <TiersComingSoonModal
+        open={tiersComingSoonOpen}
+        onCancel={() => setTiersComingSoonOpen(false)}
+      />
     </div>
   )
 }
@@ -421,13 +738,10 @@ function AppearanceSettingsPanel({
 
   return (
     <div className="settings-section">
-      <SettingsSectionHeader
-        title="Appearance"
-        description="Customize how Prism looks and how new imports behave."
-      />
+      <SettingsSectionHeader title="Appearance" />
 
       <div className="settings-group">
-        <SettingsField label="Theme" hint="Choose your preferred color scheme.">
+        <SettingsField label="Theme">
           <SettingsSegmentedControl
             name="Theme"
             value={theme}
@@ -439,7 +753,7 @@ function AppearanceSettingsPanel({
           />
         </SettingsField>
 
-        <SettingsField label="Card density" hint="Adjust spacing between note cards on the canvas.">
+        <SettingsField label="Card density">
           <SettingsSegmentedControl
             name="Card density"
             value={density}
@@ -448,10 +762,7 @@ function AppearanceSettingsPanel({
           />
         </SettingsField>
 
-        <SettingsField
-          label="Default granularity"
-          hint="Starting position for the Broad ↔ Granular slider on new imports."
-        >
+        <SettingsField label="Default granularity">
           <div className="settings-detail-slider-wrap">
             <DetailSlider
               value={defaultDetailLevel}
@@ -461,7 +772,7 @@ function AppearanceSettingsPanel({
           </div>
         </SettingsField>
 
-        <SettingsField label="Default split mode" hint="How new imports are organized by default." htmlFor={splitModeId}>
+        <SettingsField label="Default split mode" htmlFor={splitModeId}>
           <select
             id={splitModeId}
             className="settings-select"
@@ -696,6 +1007,7 @@ export default function SettingsModal({
   profile,
   onProfileChange,
   planUsage,
+  onSignOut,
 }) {
   const [activeSection, setActiveSection] = useState(initialSection)
   const [notionConnected, setNotionConnected] = useState(false)
@@ -914,7 +1226,12 @@ export default function SettingsModal({
 
           <div className="settings-modal-main" key={activeSection}>
             {activeSection === "account" && (
-              <AccountSettingsPanel user={user} profile={profile} onProfileChange={onProfileChange} />
+              <AccountSettingsPanel
+                user={user}
+                profile={profile}
+                onProfileChange={onProfileChange}
+                onSignOut={onSignOut}
+              />
             )}
             {activeSection === "subscription" && (
               <SubscriptionSettingsPanel user={user} profile={profile} planUsage={planUsage} />

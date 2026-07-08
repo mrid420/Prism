@@ -127,6 +127,54 @@ export async function signInWithPassword({ email, password }) {
   return data
 }
 
+export async function changePassword({ email, currentPassword, newPassword }) {
+  const cleanEmail = email.trim()
+  const cleanCurrent = currentPassword
+  const cleanNew = newPassword
+
+  if (!cleanEmail) throw new Error("Email is required.")
+  if (!cleanCurrent) throw new Error("Enter your current password.")
+  if (!cleanNew) throw new Error("Enter a new password.")
+  if (cleanNew.length < 6) throw new Error("New password must be at least 6 characters.")
+
+  const { data: { user } } = await supabase.auth.getUser()
+  requireUser(user)
+
+  const { error: signInError } = await supabase.auth.signInWithPassword({
+    email: cleanEmail,
+    password: cleanCurrent,
+  })
+
+  if (signInError) {
+    throw new Error("Current password is incorrect.")
+  }
+
+  const { error } = await supabase.auth.updateUser({ password: cleanNew })
+  if (error) throw error
+}
+
+export async function deleteAccount() {
+  const { data, error } = await supabase.auth.getSession()
+  if (error) throw error
+
+  const token = data.session?.access_token
+  if (!token) throw new Error("Sign in to continue.")
+
+  const response = await fetch("/api/account/delete", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(payload.error || "Could not delete account.")
+  }
+
+  return payload
+}
+
 function authProviderFromUser(user) {
   return user.app_metadata?.provider || user.identities?.[0]?.provider || "email"
 }
