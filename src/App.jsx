@@ -108,6 +108,7 @@ import {
   updateConversationLabelColor,
 } from "./lib/supabase"
 import { syncPlanUsageFromServer } from "./lib/planUsage.js"
+import { useAppTheme } from "./useAppTheme.js"
 import {
   canExportForAccount,
   DEFAULT_PLAN_ID,
@@ -7738,6 +7739,7 @@ export default function App() {
   const [logseqExportContext, setLogseqExportContext] = useState(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsSection, setSettingsSection] = useState("account")
+  const { theme: appTheme, resolvedTheme, setTheme: setAppTheme } = useAppTheme(user)
   const [detailLevel, setDetailLevel] = useState(50)
   const [splitMode, setSplitMode] = useState("topic")
   const [customKeywords, setCustomKeywords] = useState(readStoredCustomKeywords)
@@ -10444,7 +10446,10 @@ export default function App() {
   }
 
   return (
-    <div className={`app${!user ? " app-guest" : ""}${historyActiveTab === "clusters" && !isMobileViewport ? " app-history-clusters" : ""}`}>
+    <div
+      className={`app${!user ? " app-guest" : ""}${historyActiveTab === "clusters" && !isMobileViewport ? " app-history-clusters" : ""}`}
+      data-theme={user ? resolvedTheme : undefined}
+    >
       <ConversationModal
         open={modalOpen}
         segments={modalSegments}
@@ -10474,6 +10479,8 @@ export default function App() {
         onProfileChange={setProfile}
         planUsage={planUsage}
         onSignOut={handleSignOut}
+        theme={appTheme}
+        onThemeChange={setAppTheme}
       />
       {deleteConfirm && (
         <HistoryDeleteConfirmModal

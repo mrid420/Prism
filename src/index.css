@@ -14050,3 +14050,958 @@ body.history-panel-resizing {
     margin-right: 10px;
   }
 }
+
+/* ── Light theme (logged-in only; guest landing stays dark) ── */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme="light"] body,
+  html[data-theme="light"] .app:not(.app-guest) {
+    transition:
+      background-color var(--transition-control),
+      color var(--transition-control);
+  }
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+
+  --light-ink: #1a1a1a;
+  --shadow-elevation-1: 0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-elevation-2: 0 12px 40px rgba(0, 0, 0, 0.12);
+  --focus-ring: 0 0 0 3px rgba(139, 106, 212, 0.2);
+  --focus-stroke: rgba(120, 95, 60, 0.42);
+
+  --input-box-stroke-color: rgba(0, 0, 0, 0.12);
+  --rounded-stroke-inset: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  --input-box-fill-gradient: #ffffff;
+
+  --app-dropdown-border: 1px solid rgba(0, 0, 0, 0.1);
+  --app-dropdown-background: #ffffff;
+
+  --surface-app: #f4f2ed;
+  --surface-panel: #f8f6f2;
+  --surface-panel-solid: #f8f6f2;
+  --surface-control: rgba(0, 0, 0, 0.04);
+  --surface-control-hover: rgba(0, 0, 0, 0.07);
+  --surface-control-active: rgba(0, 0, 0, 0.1);
+  --surface-control-selected: rgba(0, 0, 0, 0.12);
+  --stroke-subtle: rgba(0, 0, 0, 0.08);
+  --stroke-muted: rgba(0, 0, 0, 0.12);
+  --stroke-accent: rgba(0, 0, 0, 0.2);
+  --text-primary: #1a1a1a;
+  --text-secondary: #1a1a1a;
+  --text-muted: #1a1a1a;
+  --text-faint: #1a1a1a;
+}
+
+html[data-theme="light"] body {
+  background: var(--surface-app);
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) {
+  color: #1a1a1a;
+}
+
+/* White divider lines → dark strokes (hardcoded rgba borders from dark theme) */
+html[data-theme="light"] .app:not(.app-guest) :is(
+  .input-header,
+  .input-footer,
+  .history-item-menu-back,
+  .notes-search-form-inline .notes-search-button,
+  .modal--slide .modal-header,
+  .modal--slide .modal-footer,
+  .modal-footer,
+  .btn-ghost,
+  .btn-card,
+  .chat-link-order,
+  .conversation-time-stamp,
+  .settings-group:not(.settings-group-danger),
+  .settings-input,
+  .settings-segmented,
+  .settings-integration-row:not(.settings-integration-row-active),
+  .settings-modal-row:not(.settings-modal-row-active),
+  .note-card-color-swatch:not(.note-card-color-swatch-active),
+  .note-card-color-swatch-none,
+  .history-item-menu-label-dot-none,
+  .chat-link-card--gemini,
+  .message-markdown pre
+),
+html[data-theme="light"] .note-card-modal-overlay :is(
+  .modal--slide .modal-header,
+  .modal--slide .modal-footer,
+  .btn-card,
+  .note-card-color-swatch:not(.note-card-color-swatch-active),
+  .note-card-color-swatch-none
+),
+html[data-theme="light"] .settings-modal-panel :is(
+  .settings-group:not(.settings-group-danger),
+  .settings-input,
+  .settings-segmented,
+  .settings-integration-row:not(.settings-integration-row-active),
+  .settings-modal-row:not(.settings-modal-row-active)
+) {
+  border-color: var(--stroke-subtle);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .settings-input:hover:not(:read-only),
+html[data-theme="light"] .settings-modal-panel .settings-input:hover:not(:read-only) {
+  border-color: var(--stroke-muted);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .uploaded-file-card {
+  box-shadow: inset 0 0 0 1px var(--stroke-muted);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-new-button {
+  box-shadow: none;
+}
+
+html[data-theme="light"] .app:not(.app-guest) :is(
+  .history-collapsed-dropdown-item:hover,
+  .modal--slide .search-menu-option:hover
+) {
+  box-shadow: none;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .notes-feed-row > .note-card--size-lg {
+  box-shadow: inset 0 0 0 1px var(--note-stroke-color);
+}
+
+html[data-theme="light"] .app:not(.app-guest) :is(
+  .note-card-color-swatch:hover,
+  .note-card-color-swatch:focus-visible,
+  .note-card-color-swatch-active
+),
+html[data-theme="light"] .note-card-modal-overlay :is(
+  .note-card-color-swatch:hover,
+  .note-card-color-swatch:focus-visible,
+  .note-card-color-swatch-active
+) {
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.2);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card-color-swatch-none::after,
+html[data-theme="light"] .note-card-modal-overlay .note-card-color-swatch-none::after {
+  background: rgba(0, 0, 0, 0.42);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .input-label {
+  opacity: 0.55;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .input-char-count-idle {
+  opacity: 0.55;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .input-header-char-count {
+  opacity: 0.45;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .input-header-preview {
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .input-header-preview-placeholder {
+  opacity: 0.4;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .settings-modal-spinner {
+  border-color: rgba(0, 0, 0, 0.22);
+  border-top-color: transparent;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-list {
+  scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-list::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.14);
+  border-color: rgba(0, 0, 0, 0.06);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+html[data-theme="light"] .ui-tooltip-bubble-portal {
+  border-color: var(--stroke-muted);
+  background: #ffffff;
+  color: #1a1a1a;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+}
+
+/* Flat surfaces — no gradients in authenticated light mode */
+html[data-theme="light"] .app:not(.app-guest) :not(img):not(video),
+html[data-theme="light"] .note-card-modal-overlay :not(img):not(video) {
+  background-image: none;
+}
+
+html[data-theme="light"] .app:not(.app-guest) ::before,
+html[data-theme="light"] .app:not(.app-guest) ::after,
+html[data-theme="light"] .note-card-modal-overlay ::before,
+html[data-theme="light"] .note-card-modal-overlay ::after {
+  background-image: none;
+  animation: none;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .input-box {
+  background: #ffffff;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .input-box::before {
+  opacity: 0;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .btn-refract {
+  background: #ffffff;
+  background-image: none;
+  animation: none;
+  color: #1a1a1a;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-new-button,
+html[data-theme="light"] .app:not(.app-guest) .history-new-button:hover:not(:disabled),
+html[data-theme="light"] .app:not(.app-guest) .history-new-button:focus-visible {
+  background: #a869ff;
+  background-image: none;
+  color: #ffffff;
+  border-color: #a869ff;
+  box-shadow: none;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-new-button:hover:not(:disabled) {
+  background: color-mix(in srgb, #000000 8%, #a869ff);
+  border-color: color-mix(in srgb, #000000 8%, #a869ff);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-sort-option-active {
+  color: #1a1a1a;
+}
+
+/* White / cream text → #1A1A1A in authenticated light mode */
+html[data-theme="light"] .app:not(.app-guest) :is(
+  [class*="history-"],
+  [class*="note-"],
+  [class*="notes-"],
+  [class*="settings-"],
+  [class*="search-"],
+  [class*="input-"],
+  [class*="hero-"],
+  [class*="nav-"],
+  [class*="card-"],
+  [class*="footer-"],
+  [class*="context-"],
+  [class*="modal-"],
+  [class*="detail-"],
+  [class*="btn-card"],
+  [class*="cluster-"],
+  [class*="paste-"],
+  [class*="uploaded-"],
+  [class*="chat-"],
+  [class*="error-box"],
+  [class*="plan-"],
+  [class*="auth-"],
+  [class*="split-"],
+  [class*="export-"],
+  [class*="selection-"]
+):not(.history-item-menu-option-delete):not(.history-error):not(.btn-refract):not(.history-new-button) {
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .note-card-modal-overlay :is(
+  [class*="note-"],
+  [class*="card-"],
+  [class*="footer-"],
+  [class*="modal-"],
+  [class*="btn-"]
+):not(.btn-refract) {
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) ::placeholder,
+html[data-theme="light"] .note-card-modal-overlay ::placeholder {
+  color: #1a1a1a;
+  opacity: 0.45;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .settings-modal-panel {
+  background: #ffffff;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-item-active {
+  box-shadow: inset 0 0 0 1px var(--stroke-muted);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-item-menu-back {
+  border-bottom-color: var(--stroke-subtle);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-item-menu-label-dot-none {
+  border-color: rgba(0, 0, 0, 0.22);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-panel-main,
+html[data-theme="light"] .app:not(.app-guest) .history-panel {
+  scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-panel-main::-webkit-scrollbar-thumb,
+html[data-theme="light"] .app:not(.app-guest) .history-panel::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.14);
+  border-color: rgba(0, 0, 0, 0.06);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-panel-main::-webkit-scrollbar-thumb:hover,
+html[data-theme="light"] .app:not(.app-guest) .history-panel::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-sidebar-search-match {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .notes-panel {
+  --notes-card-shadow-rest: inset 0 0 0 1px var(--note-stroke-color);
+  --notes-card-shadow-hover: inset 0 0 0 1px var(--note-stroke-color);
+  --notes-card-shadow-selected:
+    inset 0 0 0 1px var(--note-stroke-color),
+    0 0 0 3px color-mix(in srgb, var(--note-stroke-color) 16%, transparent);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card,
+html[data-theme="light"] .note-card-modal-card {
+  background: #ffffff;
+}
+
+/* Note titles use gradient-clip text in dark mode; stripping background-image leaves them invisible */
+html[data-theme="light"] .app:not(.app-guest) .note-title,
+html[data-theme="light"] .note-card-modal-card .note-title {
+  color: #1a1a1a;
+  -webkit-text-fill-color: #1a1a1a;
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-content,
+html[data-theme="light"] .note-card-modal-card .note-content {
+  color: #1a1a1a;
+  opacity: 0.72;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card .card-header-number {
+  color: #1a1a1a;
+  opacity: 0.55;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card .card-header-hash,
+html[data-theme="light"] .app:not(.app-guest) .note-card .card-header-index {
+  opacity: 1;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card--editing .note-title-field,
+html[data-theme="light"] .note-card-modal-card.note-card--editing .note-title-field {
+  color: #1a1a1a;
+  -webkit-text-fill-color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card .note-title-field,
+html[data-theme="light"] .app:not(.app-guest) .note-card .note-content-field,
+html[data-theme="light"] .note-card-modal-card .note-title-field,
+html[data-theme="light"] .note-card-modal-card .note-content-field {
+  caret-color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card.color-default {
+  --note-stroke-color: rgba(0, 0, 0, 0.16);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card.note-card--focused.color-default {
+  --note-stroke-color: rgba(0, 0, 0, 0.28);
+}
+
+/* Colored note cards — same tint treatment as history-item-labeled */
+html[data-theme="light"] .app:not(.app-guest) .note-card:is(
+  .color-violet,
+  .color-indigo,
+  .color-blue,
+  .color-green,
+  .color-yellow,
+  .color-orange,
+  .color-red
+) {
+  background: var(--note-card-tint-bg);
+  --note-stroke-color: var(--note-card-tint-border);
+}
+
+html[data-theme="light"] .note-card-modal-card:is(
+  .color-violet,
+  .color-indigo,
+  .color-blue,
+  .color-green,
+  .color-yellow,
+  .color-orange,
+  .color-red
+) {
+  --note-stroke-color: var(--note-card-tint-border);
+}
+
+html[data-theme="light"] .note-card-modal-card.color-violet {
+  background: color-mix(in srgb, #8b6ad4 10%, #ffffff);
+}
+
+html[data-theme="light"] .note-card-modal-card.color-indigo {
+  background: color-mix(in srgb, #6b6fd8 10%, #ffffff);
+}
+
+html[data-theme="light"] .note-card-modal-card.color-blue {
+  background: color-mix(in srgb, #4a7fd4 10%, #ffffff);
+}
+
+html[data-theme="light"] .note-card-modal-card.color-green {
+  background: color-mix(in srgb, #4a9c5a 10%, #ffffff);
+}
+
+html[data-theme="light"] .note-card-modal-card.color-yellow {
+  background: color-mix(in srgb, #c4a840 10%, #ffffff);
+}
+
+html[data-theme="light"] .note-card-modal-card.color-orange {
+  background: color-mix(in srgb, #d08048 10%, #ffffff);
+}
+
+html[data-theme="light"] .note-card-modal-card.color-red {
+  background: color-mix(in srgb, #d45a5a 10%, #ffffff);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .notes-feed .note-card:is(
+  .color-violet,
+  .color-indigo,
+  .color-blue,
+  .color-green,
+  .color-yellow,
+  .color-orange,
+  .color-red
+):hover:not(.note-card--focused):not(.note-card--editing),
+html[data-theme="light"] .app:not(.app-guest) .note-card:is(
+  .color-violet,
+  .color-indigo,
+  .color-blue,
+  .color-green,
+  .color-yellow,
+  .color-orange,
+  .color-red
+).note-card--focused {
+  background: var(--note-card-tint-bg-active);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card.color-violet,
+html[data-theme="light"] .note-card-modal-card.color-violet {
+  --note-card-tint-bg: rgba(139, 106, 212, 0.1);
+  --note-card-tint-bg-active: rgba(139, 106, 212, 0.16);
+  --note-card-tint-border: rgba(139, 106, 212, 0.28);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card.color-indigo,
+html[data-theme="light"] .note-card-modal-card.color-indigo {
+  --note-card-tint-bg: rgba(107, 111, 216, 0.1);
+  --note-card-tint-bg-active: rgba(107, 111, 216, 0.16);
+  --note-card-tint-border: rgba(107, 111, 216, 0.28);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card.color-blue,
+html[data-theme="light"] .note-card-modal-card.color-blue {
+  --note-card-tint-bg: rgba(74, 127, 212, 0.1);
+  --note-card-tint-bg-active: rgba(74, 127, 212, 0.16);
+  --note-card-tint-border: rgba(74, 127, 212, 0.28);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card.color-green,
+html[data-theme="light"] .note-card-modal-card.color-green {
+  --note-card-tint-bg: rgba(74, 156, 90, 0.1);
+  --note-card-tint-bg-active: rgba(74, 156, 90, 0.16);
+  --note-card-tint-border: rgba(74, 156, 90, 0.28);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card.color-yellow,
+html[data-theme="light"] .note-card-modal-card.color-yellow {
+  --note-card-tint-bg: rgba(196, 168, 64, 0.1);
+  --note-card-tint-bg-active: rgba(196, 168, 64, 0.16);
+  --note-card-tint-border: rgba(196, 168, 64, 0.28);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card.color-orange,
+html[data-theme="light"] .note-card-modal-card.color-orange {
+  --note-card-tint-bg: rgba(208, 128, 72, 0.1);
+  --note-card-tint-bg-active: rgba(208, 128, 72, 0.16);
+  --note-card-tint-border: rgba(208, 128, 72, 0.28);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card.color-red,
+html[data-theme="light"] .note-card-modal-card.color-red {
+  --note-card-tint-bg: rgba(212, 90, 90, 0.1);
+  --note-card-tint-bg-active: rgba(212, 90, 90, 0.16);
+  --note-card-tint-border: rgba(212, 90, 90, 0.28);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .input-box-has-paste:not(.input-box-has-attachments):not(.input-box-extracting) {
+  --input-box-stroke-color: rgba(0, 0, 0, 0.08);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .modal-overlay {
+  background: rgba(244, 242, 237, 0.72);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .modal-overlay--slide {
+  --modal-overlay-fade-color: rgba(244, 242, 237, 0.72);
+}
+
+/* Source conversation slide modal — bubbles and markdown use dark-mode white/cream text */
+html[data-theme="light"] .app:not(.app-guest) .modal.conversation-modal {
+  background: #ffffff;
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal .modal-header {
+  border-bottom-color: var(--stroke-subtle);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal .modal-title,
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal .conversation-modal-title {
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal .conversation-modal-meta {
+  color: #1a1a1a;
+  opacity: 0.45;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal .modal-close,
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal .conversation-copy-button {
+  color: #1a1a1a;
+  opacity: 0.55;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal .modal-close:hover,
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal .conversation-copy-button:hover:not(:disabled) {
+  color: #1a1a1a;
+  opacity: 0.85;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal .conversation-copy-button-copied,
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal .conversation-copy-button-copied:hover:not(:disabled) {
+  color: #1a1a1a;
+  opacity: 0.72;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body {
+  background: #ffffff;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .conversation-segment-divider {
+  background: var(--stroke-subtle);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .conversation-time-stamp {
+  border-color: var(--stroke-subtle);
+  background: rgba(0, 0, 0, 0.03);
+  color: #1a1a1a;
+  opacity: 0.55;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .msg-bubble-human {
+  background: rgba(0, 0, 0, 0.045);
+  border-color: var(--stroke-muted);
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .msg-bubble-ai {
+  background: rgba(0, 0, 0, 0.025);
+  border-color: var(--stroke-subtle);
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .msg-role-human {
+  color: #1a1a1a;
+  opacity: 0.55;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .msg-role-ai {
+  color: #1a1a1a;
+  opacity: 0.42;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .modal-plain-text {
+  color: #1a1a1a;
+  opacity: 0.72;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .message-markdown strong,
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .msg-bubble-human .message-markdown strong,
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .msg-bubble-ai .message-markdown strong {
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .message-markdown em {
+  color: #1a1a1a;
+  opacity: 0.78;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .message-markdown a {
+  color: #1a1a1a;
+  text-decoration-color: rgba(26, 26, 26, 0.35);
+  opacity: 0.75;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .message-markdown a:hover {
+  opacity: 1;
+  text-decoration-color: rgba(26, 26, 26, 0.6);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .message-markdown code {
+  background: rgba(0, 0, 0, 0.06);
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .message-markdown pre {
+  border-color: var(--stroke-subtle);
+  background: rgba(0, 0, 0, 0.04);
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .message-markdown blockquote {
+  border-left-color: var(--stroke-muted);
+  color: #1a1a1a;
+  opacity: 0.72;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .message-markdown th,
+html[data-theme="light"] .app:not(.app-guest) .conversation-modal-body .message-markdown td {
+  border-color: var(--stroke-subtle);
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .note-card-modal-overlay {
+  background: rgba(244, 242, 237, 0.78);
+}
+
+/* Detail slider — track dashes, thumb, and labels are white/cream in dark mode */
+html[data-theme="light"] .app:not(.app-guest) .detail-slider-label,
+html[data-theme="light"] .settings-modal-panel .detail-slider-label {
+  color: rgba(26, 26, 26, 0.42);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .detail-slider-readonly .detail-slider-label,
+html[data-theme="light"] .settings-modal-panel .detail-slider-readonly .detail-slider-label {
+  color: rgba(26, 26, 26, 0.32);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .detail-slider-segment,
+html[data-theme="light"] .settings-modal-panel .detail-slider-segment {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .detail-slider-compact .detail-slider-track-wrap-compact::before,
+html[data-theme="light"] .settings-modal-panel .detail-slider-compact .detail-slider-track-wrap-compact::before {
+  background: rgba(0, 0, 0, 0.14);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .detail-slider-input::-webkit-slider-thumb,
+html[data-theme="light"] .settings-modal-panel .detail-slider-input::-webkit-slider-thumb {
+  background: rgba(26, 26, 26, 0.62);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .detail-slider-input::-webkit-slider-thumb:hover,
+html[data-theme="light"] .app:not(.app-guest) .detail-slider-input:focus-visible::-webkit-slider-thumb,
+html[data-theme="light"] .settings-modal-panel .detail-slider-input::-webkit-slider-thumb:hover,
+html[data-theme="light"] .settings-modal-panel .detail-slider-input:focus-visible::-webkit-slider-thumb {
+  background: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .detail-slider-input::-moz-range-thumb,
+html[data-theme="light"] .settings-modal-panel .detail-slider-input::-moz-range-thumb {
+  background: rgba(26, 26, 26, 0.62);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .detail-slider-input::-moz-range-thumb:hover,
+html[data-theme="light"] .app:not(.app-guest) .detail-slider-input:focus-visible::-moz-range-thumb,
+html[data-theme="light"] .settings-modal-panel .detail-slider-input::-moz-range-thumb:hover,
+html[data-theme="light"] .settings-modal-panel .detail-slider-input:focus-visible::-moz-range-thumb {
+  background: #1a1a1a;
+}
+
+/* Icon buttons — SVG icons use currentColor */
+html[data-theme="light"] .app:not(.app-guest) :is(
+  .btn-upload,
+  .btn-upload:hover,
+  .split-mode-trigger,
+  .split-mode-trigger:hover,
+  .split-mode-trigger-open,
+  .nav-search-button,
+  .nav-search-button:hover,
+  .nav-view-chats-button,
+  .nav-view-chats-button:hover,
+  .nav-new-chat-button,
+  .nav-new-chat-button:hover,
+  .nav-export-button,
+  .nav-export-button:hover,
+  .nav-export-button-open,
+  .input-info-button,
+  .input-info-button:hover,
+  .input-info-button-active,
+  .input-collapse-button,
+  .input-collapse-button:hover,
+  .history-arrow-button,
+  .history-arrow-button:hover,
+  .history-search-button,
+  .history-search-button:hover,
+  .history-arrow-button-open,
+  .notes-header-view-chat-button,
+  .notes-header-export-button,
+  .action-btn,
+  .settings-modal-close,
+  .modal-close,
+  .note-card-modal-close
+),
+html[data-theme="light"] .note-card-modal-overlay :is(
+  .modal-close,
+  .note-card-modal-close,
+  .action-btn
+) {
+  color: #1a1a1a;
+}
+
+/* Raster / filtered icons → dark */
+html[data-theme="light"] .app:not(.app-guest) :is(
+  img[class*="-icon"],
+  img[class*="-image"],
+  [class*="-chevron"]
+):not([class*="logo"]):not([class*="avatar"]),
+html[data-theme="light"] .note-card-modal-overlay :is(
+  img[class*="-icon"],
+  img[class*="-image"]
+):not([class*="logo"]):not([class*="avatar"]) {
+  filter: brightness(0);
+  opacity: 0.55;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-avatar,
+html[data-theme="light"] .app:not(.app-guest) .history-avatar--image,
+html[data-theme="light"] .app:not(.app-guest) .history-panel-account-button:hover .history-avatar,
+html[data-theme="light"] .app:not(.app-guest) .history-panel-account-button:hover .history-avatar--image {
+  filter: none;
+  opacity: 1;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .chat-link-platform-logo {
+  filter: none;
+  opacity: 1;
+}
+
+/* Chat link attachment cards — logos are white/colored art on black PNG squares (dark-mode assets) */
+html[data-theme="light"] .app:not(.app-guest) :is(
+  .chat-link-card,
+  .uploaded-file-card
+) {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(var(--chat-link-accent-rgb, 26, 26, 26), 0.28);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .chat-link-card:hover,
+html[data-theme="light"] .app:not(.app-guest) .chat-link-card:focus-within {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(var(--chat-link-accent-rgb, 26, 26, 26), 0.45);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .uploaded-file-card {
+  box-shadow: inset 0 0 0 1px var(--stroke-muted);
+}
+
+/* Text cards use cream accent tokens in dark mode — need explicit dark borders on white */
+html[data-theme="light"] .app:not(.app-guest) .chat-text-card {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .chat-text-card:hover,
+html[data-theme="light"] .app:not(.app-guest) .chat-text-card:focus-within,
+html[data-theme="light"] .app:not(.app-guest) .chat-text-card:focus-visible {
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.24),
+    var(--focus-ring);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .chat-link-order {
+  border-color: var(--stroke-muted);
+  color: #1a1a1a;
+  opacity: 0.55;
+}
+
+html[data-theme="light"] .app:not(.app-guest) :is(
+  .chat-link-title,
+  .chat-link-host,
+  .chat-link-url,
+  .chat-text-title,
+  .chat-text-meta,
+  .chat-text-preview,
+  .chat-link-icon,
+  .chat-text-icon,
+  .chat-link-order,
+  .chat-link-copy,
+  .chat-link-view,
+  .chat-link-card-close,
+  .uploaded-file-name,
+  .uploaded-file-meta,
+  .uploaded-file-type-name,
+  .uploaded-file-type-suffix
+) {
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) :is(
+  .chat-link-url,
+  .chat-text-preview,
+  .chat-text-meta,
+  .uploaded-file-meta
+) {
+  opacity: 0.55;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .chat-link-icon {
+  opacity: 0.72;
+  border-color: var(--stroke-muted);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .chat-text-icon {
+  opacity: 0.82;
+  border-color: rgba(0, 0, 0, 0.16);
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .chat-link-copy,
+html[data-theme="light"] .app:not(.app-guest) .chat-link-view {
+  opacity: 0.72;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .chat-link-copy:hover,
+html[data-theme="light"] .app:not(.app-guest) .chat-link-copy:focus-visible,
+html[data-theme="light"] .app:not(.app-guest) .chat-link-view:hover,
+html[data-theme="light"] .app:not(.app-guest) .chat-link-view:focus-visible {
+  opacity: 1;
+}
+
+/* White-on-black logo PNGs → invert so the mark reads dark on light cards */
+html[data-theme="light"] .app:not(.app-guest) :is(
+  .chat-link-card--chatgpt,
+  .chat-link-card--grok,
+  .chat-link-card--kimi
+) .chat-link-platform-logo {
+  filter: invert(1);
+  opacity: 1;
+}
+
+/* Colored logo PNGs — lift contrast; black tile blends into white card */
+html[data-theme="light"] .app:not(.app-guest) :is(
+  .chat-link-card--claude,
+  .chat-link-card--meta,
+  .chat-link-card--deepseek,
+  .chat-link-card--perplexity,
+  .chat-link-card--gemini
+) .chat-link-platform-logo {
+  filter: contrast(1.08) saturate(1.12);
+  opacity: 1;
+}
+
+/* Prism wordmark */
+html[data-theme="light"] .app:not(.app-guest) :is(
+  .nav-logo-image,
+  .nav-prism-logo-icon
+) {
+  filter: brightness(0);
+  opacity: 0.92;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .nav-mobile-logo-menu-toggle:hover .nav-prism-logo-icon {
+  opacity: 0.82;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .action-btn svg,
+html[data-theme="light"] .note-card-modal-overlay .action-btn svg {
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-item-menu-option-delete .history-item-menu-option-icon,
+html[data-theme="light"] .app:not(.app-guest) .action-btn-delete .card-action-icon,
+html[data-theme="light"] .note-card-modal-overlay .action-btn-delete .card-action-icon {
+  filter: invert(71%) sepia(52%) saturate(349%) hue-rotate(309deg) brightness(98%) contrast(91%);
+  opacity: 0.7;
+}
+
+html[data-theme="light"] .app:not(.app-guest) :is(
+  button:hover img[class*="-icon"]:not([class*="avatar"]),
+  button:hover img[class*="-image"]:not([class*="avatar"]),
+  .history-item:hover img[class*="-icon"],
+  .history-item-active img[class*="-icon"],
+  .history-item-menu-button-open img[class*="-icon"],
+  .history-item-menu-button:hover img[class*="-icon"],
+  .history-share-button:hover img[class*="-image"],
+  .history-share-button-open img[class*="-image"],
+  .notes-feed-view-option:hover img[class*="-icon"],
+  .notes-feed-view-option-active img[class*="-icon"],
+  .notes-header-view-chat-button:hover img[class*="-icon"],
+  .notes-header-export-button:hover img[class*="-icon"],
+  .notes-header-export-button-open img[class*="-icon"],
+  .nav-view-chats-button:hover img[class*="-icon"],
+  .nav-new-chat-button:hover img[class*="-icon"],
+  .nav-export-button:hover img[class*="-icon"],
+  .nav-export-button-open img[class*="-icon"],
+  .card-header-expand:hover img[class*="-icon"],
+  .card-header-expand:focus-visible img[class*="-icon"],
+  .action-btn:hover img[class*="-icon"],
+  .action-btn:focus-visible img[class*="-icon"],
+  .action-btn:hover svg,
+  .action-btn:focus-visible svg,
+  .action-btn-open img[class*="-icon"],
+  .action-btn-open svg,
+  .settings-modal-nav-item-active img[class*="-icon"]
+),
+html[data-theme="light"] .note-card-modal-overlay :is(
+  .note-card-modal-nav:hover img[class*="-icon"],
+  .note-card-modal-nav:focus-visible img[class*="-icon"],
+  .action-btn:hover img[class*="-icon"],
+  .action-btn:focus-visible img[class*="-icon"]
+) {
+  opacity: 0.82;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .action-btn-delete:hover .card-action-icon,
+html[data-theme="light"] .app:not(.app-guest) .action-btn-delete:focus-visible .card-action-icon,
+html[data-theme="light"] .note-card-modal-overlay .action-btn-delete:hover .card-action-icon,
+html[data-theme="light"] .note-card-modal-overlay .action-btn-delete:focus-visible .card-action-icon {
+  opacity: 0.9;
+}
+
+@media (min-width: 1024px) {
+  html[data-theme="light"] .app-body-authenticated .nav-authenticated .nav-actions {
+    background: #ffffff;
+    border-color: var(--stroke-subtle);
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  html[data-theme="light"] .app:not(.app-guest) .history-panel {
+    border-bottom-color: var(--stroke-subtle);
+  }
+}
+
+@media (max-width: 1023px) {
+  html[data-theme="light"] .app-body-authenticated > .app-mobile-slide-track > .app-mobile-main-column > .nav.nav-authenticated::after {
+    background: var(--stroke-subtle);
+  }
+
+  html[data-theme="light"] .app-body-authenticated:not(.app-mobile-sidebar-open) > .app-mobile-slide-track > .app-mobile-main-column > .nav.nav-authenticated {
+    background: var(--surface-app);
+  }
+}

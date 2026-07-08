@@ -745,10 +745,7 @@ function AppearanceSettingsPanel({
           <SettingsSegmentedControl
             name="Theme"
             value={theme}
-            options={THEME_OPTIONS.map(option => ({
-              ...option,
-              disabled: option.id === "light",
-            }))}
+            options={THEME_OPTIONS}
             onChange={onThemeChange}
           />
         </SettingsField>
@@ -1008,6 +1005,8 @@ export default function SettingsModal({
   onProfileChange,
   planUsage,
   onSignOut,
+  theme,
+  onThemeChange,
 }) {
   const [activeSection, setActiveSection] = useState(initialSection)
   const [notionConnected, setNotionConnected] = useState(false)
@@ -1020,7 +1019,6 @@ export default function SettingsModal({
   const [render, setRender] = useState(open)
   const [closing, setClosing] = useState(false)
 
-  const [theme, setTheme] = useState(() => readStoredSetting("prism-settings-theme", "dark"))
   const [density, setDensity] = useState(() => readStoredSetting("prism-settings-density", "comfortable"))
   const [defaultDetailLevel, setDefaultDetailLevel] = useState(() => readStoredNumber("prism-settings-detail-level", 50))
   const [defaultSplitMode, setDefaultSplitMode] = useState(() => readStoredSetting("prism-settings-split-mode", "topic"))
@@ -1129,11 +1127,6 @@ export default function SettingsModal({
     }
   }
 
-  function handleThemeChange(nextTheme) {
-    setTheme(nextTheme)
-    writeStoredSetting("prism-settings-theme", nextTheme)
-  }
-
   function handleDensityChange(nextDensity) {
     setDensity(nextDensity)
     writeStoredSetting("prism-settings-density", nextDensity)
@@ -1239,7 +1232,7 @@ export default function SettingsModal({
             {activeSection === "appearance" && (
               <AppearanceSettingsPanel
                 theme={theme}
-                onThemeChange={handleThemeChange}
+                onThemeChange={onThemeChange}
                 density={density}
                 onDensityChange={handleDensityChange}
                 defaultDetailLevel={defaultDetailLevel}
