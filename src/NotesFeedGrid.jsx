@@ -1,23 +1,37 @@
 import { useEffect, useMemo, useState } from "react"
 import {
+  NOTE_FEED_COMPACT_ROW_CAPACITY,
   NOTE_FEED_ROW_CAPACITY,
   buildFlatNoteFeedItems,
   packNoteFeedRows,
+  resolveNoteFeedCompactRowCapacity,
   resolveNoteFeedRowCapacity,
 } from "./lib/noteFeedLayout.js"
 
 const NOTES_FEED_MASONRY_COLUMN_COUNT = 2
 
-export function useNoteFeedRowCapacity() {
-  const [rowCapacity, setRowCapacity] = useState(() =>
-    resolveNoteFeedRowCapacity(typeof window !== "undefined" ? window.innerWidth : 1024)
-  )
+export function useNoteFeedRowCapacity(density = "compact") {
+  const [rowCapacity, setRowCapacity] = useState(() => {
+    const width = typeof window !== "undefined" ? window.innerWidth : 1024
+    return density === "compact"
+      ? resolveNoteFeedCompactRowCapacity(width)
+      : resolveNoteFeedRowCapacity(width)
+  })
 
   useEffect(() => {
     const desktopQuery = window.matchMedia("(min-width: 1024px)")
     const tabletQuery = window.matchMedia("(min-width: 768px)")
 
     const update = () => {
+      if (density === "compact") {
+        setRowCapacity(
+          desktopQuery.matches
+            ? NOTE_FEED_COMPACT_ROW_CAPACITY.desktop
+            : NOTE_FEED_COMPACT_ROW_CAPACITY.tablet
+        )
+        return
+      }
+
       if (desktopQuery.matches) {
         setRowCapacity(NOTE_FEED_ROW_CAPACITY.desktop)
       } else if (tabletQuery.matches) {
@@ -34,7 +48,7 @@ export function useNoteFeedRowCapacity() {
       desktopQuery.removeEventListener("change", update)
       tabletQuery.removeEventListener("change", update)
     }
-  }, [])
+  }, [density])
 
   return rowCapacity
 }
@@ -208,11 +222,12 @@ export function NotesFeedFromDisplayed({
   renderBatchStart,
   renderBatchDivider,
   includeBatchMarkers = true,
+  includeBatchDividers = true,
   masonry = false,
 }) {
   const flatItems = useMemo(
-    () => buildFlatNoteFeedItems(displayedNotes, { includeBatchMarkers }),
-    [displayedNotes, includeBatchMarkers]
+    () => buildFlatNoteFeedItems(displayedNotes, { includeBatchMarkers, includeBatchDividers }),
+    [displayedNotes, includeBatchMarkers, includeBatchDividers]
   )
 
   return (

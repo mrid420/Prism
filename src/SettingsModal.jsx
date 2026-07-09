@@ -1,10 +1,14 @@
-import { useEffect, useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
+import { useIsMobileViewport } from "./useIsMobileViewport.js"
+import { useHorizontalDragScroll } from "./useHorizontalDragScroll.js"
 import googleIcon from "../assets/google.svg"
 import settingsIcon from "../assets/settings.svg"
 import cardIcon from "../assets/card.svg"
 import appearanceIcon from "../assets/dropdown_icons/label-outline-svgrepo-com.svg"
 import shareIcon from "../assets/share.svg"
 import lockIcon from "../assets/lock.svg"
+import obsidianIcon from "../assets/obsidian logo.svg"
+import logseqIcon from "../assets/logseq logo.png"
 import {
   disconnectGoogleDocs,
   fetchGoogleDocsStatus,
@@ -16,22 +20,20 @@ import {
 import { changePassword, deleteAccount, updateProfileUsername } from "./lib/supabase.js"
 import { getSubscriptionTierLabel, resolveSubscriptionTier } from "./lib/subscription.js"
 import { DetailSlider, SPLIT_MODE_LABELS } from "./pasteInputUi.jsx"
+import { SPLIT_MODE_IDS } from "./lib/pasteDefaults.js"
 
 const SETTINGS_SECTIONS = [
-  { id: "account", label: "General", iconSrc: settingsIcon },
+  { id: "account", label: "Account", iconSrc: settingsIcon },
   { id: "subscription", label: "Subscription", iconSrc: cardIcon },
   { id: "appearance", label: "Appearance", iconSrc: appearanceIcon },
-  { id: "integrations", label: "Integrations", iconSrc: shareIcon },
+  { id: "integrations", label: "Export", iconSrc: shareIcon },
   { id: "privacy", label: "Privacy & Data", iconSrc: lockIcon },
 ]
 
-const SPLIT_MODE_OPTIONS = [
-  { id: "topic", label: SPLIT_MODE_LABELS.topic },
-  { id: "action-items", label: SPLIT_MODE_LABELS["action-items"] },
-  { id: "qa", label: SPLIT_MODE_LABELS.qa },
-  { id: "importance", label: SPLIT_MODE_LABELS.importance },
-  { id: "custom", label: SPLIT_MODE_LABELS.custom },
-]
+const SPLIT_MODE_OPTIONS = SPLIT_MODE_IDS.map(id => ({
+  id,
+  label: SPLIT_MODE_LABELS[id],
+}))
 
 const THEME_OPTIONS = [
   { id: "dark", label: "Dark" },
@@ -39,35 +41,9 @@ const THEME_OPTIONS = [
 ]
 
 const DENSITY_OPTIONS = [
-  { id: "comfortable", label: "Comfortable" },
   { id: "compact", label: "Compact" },
+  { id: "comfortable", label: "Comfortable" },
 ]
-
-function readStoredSetting(key, fallback) {
-  if (typeof localStorage === "undefined") return fallback
-  try {
-    const value = localStorage.getItem(key)
-    return value ?? fallback
-  } catch {
-    return fallback
-  }
-}
-
-function writeStoredSetting(key, value) {
-  if (typeof localStorage === "undefined") return
-  try {
-    localStorage.setItem(key, value)
-  } catch {
-    // Ignore quota / privacy mode failures.
-  }
-}
-
-function readStoredNumber(key, fallback) {
-  const raw = readStoredSetting(key, null)
-  if (raw == null) return fallback
-  const parsed = Number(raw)
-  return Number.isFinite(parsed) ? parsed : fallback
-}
 
 function authProviderFromUser(user, profile) {
   return profile?.auth_provider || user?.app_metadata?.provider || user?.identities?.[0]?.provider || "email"
@@ -94,26 +70,11 @@ function GoogleDocsMark() {
 }
 
 function ObsidianMark() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-      <path
-        d="M12 3 4 8.5v7L12 21l8-5.5v-7L12 3Z"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-      <path d="M12 3v18M4 8.5l8 4.5 8-4.5" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-    </svg>
-  )
+  return <img src={obsidianIcon} alt="" aria-hidden="true" />
 }
 
 function LogseqMark() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M8.5 12h7M12 8.5v7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  )
+  return <img src={logseqIcon} alt="" aria-hidden="true" />
 }
 
 function SettingsSwitch({ id, checked, onChange, disabled = false, label }) {
@@ -374,9 +335,8 @@ function DeleteAccountModal({ open, confirming = false, error = "", onConfirm, o
   )
 }
 
-function AccountSettingsPanel({ user, profile, onProfileChange, onSignOut }) {
+function AccountSettingsPanel({ user, profile, onProfileChange, onSignOut, showSectionHeader = true }) {
   const nameId = useId()
-  const emailId = useId()
   const currentPasswordId = useId()
   const newPasswordId = useId()
   const confirmPasswordId = useId()
@@ -503,83 +463,78 @@ function AccountSettingsPanel({ user, profile, onProfileChange, onSignOut }) {
 
   return (
     <div className="settings-section">
-      <SettingsSectionHeader
-        title="Account"
-      />
+      {showSectionHeader && (
+        <SettingsSectionHeader
+          title="Account"
+        />
+      )}
 
-      <div className="settings-group">
+      <SettingsField
+        label="What should Prism call you"
+        hint={usernameError || undefined}
+        htmlFor={nameId}
+        className="settings-field-align-center"
+      >
+        <input
+          id={nameId}
+          className="settings-input"
+          type="text"
+          value={username}
+          onChange={(event) => {
+            setUsername(event.target.value)
+            if (usernameError) setUsernameError("")
+          }}
+          onBlur={() => { void saveUsername() }}
+          onKeyDown={handleUsernameKeyDown}
+          readOnly={isGoogleAuth}
+          aria-readonly={isGoogleAuth}
+          aria-invalid={Boolean(usernameError)}
+          aria-busy={usernameSaving}
+          disabled={usernameSaving}
+        />
+      </SettingsField>
+
+      {!isGoogleAuth && (
         <SettingsField
-          label="What should Prism call you"
-          hint={usernameError || undefined}
-          htmlFor={nameId}
+          label="Password"
+          hint={passwordSuccess || undefined}
+          className="settings-field-align-center"
         >
-          <input
-            id={nameId}
-            className="settings-input"
-            type="text"
-            value={username}
-            onChange={(event) => {
-              setUsername(event.target.value)
-              if (usernameError) setUsernameError("")
-            }}
-            onBlur={() => { void saveUsername() }}
-            onKeyDown={handleUsernameKeyDown}
-            readOnly={isGoogleAuth}
-            aria-readonly={isGoogleAuth}
-            aria-invalid={Boolean(usernameError)}
-            aria-busy={usernameSaving}
-            disabled={usernameSaving}
-          />
-        </SettingsField>
-
-        <SettingsField label="Email" htmlFor={emailId}>
-          <input
-            id={emailId}
-            className="settings-input"
-            type="email"
-            defaultValue={email}
-            readOnly
-            aria-readonly="true"
-          />
-        </SettingsField>
-
-        {!isGoogleAuth && (
-          <SettingsField
-            label="Password"
-            hint={passwordSuccess || undefined}
-          >
-            <button
-              type="button"
-              className="btn-ghost settings-action-button"
-              onClick={openChangePasswordModal}
-            >
-              Change password
-            </button>
-          </SettingsField>
-        )}
-
-        <SettingsField label="Log out">
           <button
             type="button"
             className="btn-ghost settings-action-button"
-            onClick={() => { void handleSignOut() }}
-            disabled={signingOut}
-            aria-busy={signingOut}
+            onClick={openChangePasswordModal}
           >
-            {signingOut ? "Signing out…" : "Log out"}
+            Change password
           </button>
         </SettingsField>
+      )}
 
-        <SettingsField label="Delete Account" className="settings-field-align-center">
-          <button
-            type="button"
-            className="btn-danger settings-action-button"
-            onClick={() => setDeleteAccountOpen(true)}
-          >
-            Delete account
-          </button>
-        </SettingsField>
-      </div>
+      <SettingsField label="Log out" className="settings-field-align-center">
+        <button
+          type="button"
+          className="btn-ghost settings-action-button"
+          onClick={() => { void handleSignOut() }}
+          disabled={signingOut}
+          aria-busy={signingOut}
+        >
+          {signingOut ? "Signing out…" : "Log out"}
+        </button>
+      </SettingsField>
+
+      <SettingsField label="Email" className="settings-field-align-center">
+        <p className="settings-field-value">{email}</p>
+      </SettingsField>
+
+      <SettingsField label="Delete Account" className="settings-field-align-center">
+        <button
+          type="button"
+          className="btn-danger settings-action-button"
+          onClick={() => setDeleteAccountOpen(true)}
+        >
+          Delete account
+        </button>
+      </SettingsField>
 
       <ChangePasswordModal
         open={changePasswordOpen}
@@ -693,7 +648,7 @@ function SubscriptionSettingsPanel({ user, profile, planUsage }) {
         </button>
       </div>
 
-      <div className="settings-group">
+      <div className="settings-usage-block">
         <p className="settings-group-label">Usage this month</p>
         <SettingsUsageMeter
           label="Imports"
@@ -740,8 +695,8 @@ function AppearanceSettingsPanel({
     <div className="settings-section">
       <SettingsSectionHeader title="Appearance" />
 
-      <div className="settings-group">
-        <SettingsField label="Theme">
+      <div className="settings-appearance-block">
+        <SettingsField label="Theme" className="settings-field-align-center">
           <SettingsSegmentedControl
             name="Theme"
             value={theme}
@@ -750,7 +705,7 @@ function AppearanceSettingsPanel({
           />
         </SettingsField>
 
-        <SettingsField label="Card density">
+        <SettingsField label="Card density" className="settings-field-align-center">
           <SettingsSegmentedControl
             name="Card density"
             value={density}
@@ -759,7 +714,7 @@ function AppearanceSettingsPanel({
           />
         </SettingsField>
 
-        <SettingsField label="Default granularity">
+        <SettingsField label="Default granularity" className="settings-field-align-center">
           <div className="settings-detail-slider-wrap">
             <DetailSlider
               value={defaultDetailLevel}
@@ -769,7 +724,7 @@ function AppearanceSettingsPanel({
           </div>
         </SettingsField>
 
-        <SettingsField label="Default split mode" htmlFor={splitModeId}>
+        <SettingsField label="Default split mode" htmlFor={splitModeId} className="settings-field-align-center">
           <select
             id={splitModeId}
             className="settings-select"
@@ -789,39 +744,26 @@ function AppearanceSettingsPanel({
 function IntegrationRow({
   icon,
   title,
-  statusText,
   connected,
-  loading,
-  disconnecting,
   switchId,
   onToggle,
   disabled,
   trailing,
+  enableLabel = "Enable",
+  disableLabel = "Disable",
 }) {
   return (
     <div className={`settings-integration-row${connected ? " settings-integration-row-active" : ""}`}>
       <span className="settings-integration-icon" aria-hidden="true">{icon}</span>
       <span className="settings-integration-copy">
         <span className="settings-integration-title">{title}</span>
-        <span className="settings-integration-status">
-          {(loading || disconnecting) && (
-            <span className="spinner settings-modal-spinner" aria-hidden="true" />
-          )}
-          {!loading && !disconnecting && (
-            <span
-              className={`settings-modal-status-dot${connected ? " settings-modal-status-dot-on" : ""}`}
-              aria-hidden="true"
-            />
-          )}
-          <span className="settings-integration-status-text">{statusText}</span>
-        </span>
       </span>
       {trailing ?? (
         <SettingsSwitch
           id={switchId}
           checked={connected}
           disabled={disabled}
-          label={`${connected ? "Disconnect" : "Connect"} ${title}`}
+          label={`${connected ? disableLabel : enableLabel} ${title}`}
           onChange={(event) => onToggle(event.target.checked)}
         />
       )}
@@ -831,15 +773,17 @@ function IntegrationRow({
 
 function IntegrationsSettingsPanel({
   notionConnected,
-  notionStatusText,
   notionLoading,
   notionDisconnecting,
   onNotionToggle,
   googleDocsConnected,
-  googleDocsStatusText,
   googleDocsLoading,
   googleDocsDisconnecting,
   onGoogleDocsToggle,
+  obsidianEnabled,
+  onObsidianToggle,
+  logseqEnabled,
+  onLogseqToggle,
   disconnecting,
 }) {
   const notionSwitchId = useId()
@@ -849,118 +793,100 @@ function IntegrationsSettingsPanel({
 
   return (
     <div className="settings-section">
-      <SettingsSectionHeader
-        title="Integrations"
-        description="Connect Prism to your note-taking tools and export destinations."
-      />
+      <SettingsSectionHeader title="Export" />
 
-      <div className="settings-group settings-group-integrations">
+      <div className="settings-integrations-block">
         <IntegrationRow
           icon={<NotionMark />}
           title="Notion"
-          statusText={notionStatusText}
           connected={notionConnected}
-          loading={notionLoading}
-          disconnecting={notionDisconnecting}
           switchId={notionSwitchId}
           disabled={notionLoading || disconnecting}
           onToggle={onNotionToggle}
+          enableLabel="Connect"
+          disableLabel="Disconnect"
         />
 
         <IntegrationRow
           icon={<GoogleDocsMark />}
           title="Google Docs"
-          statusText={googleDocsStatusText}
           connected={googleDocsConnected}
-          loading={googleDocsLoading}
-          disconnecting={googleDocsDisconnecting}
           switchId={googleSwitchId}
           disabled={googleDocsLoading || disconnecting}
           onToggle={onGoogleDocsToggle}
+          enableLabel="Connect"
+          disableLabel="Disconnect"
         />
 
         <IntegrationRow
           icon={<ObsidianMark />}
           title="Obsidian"
-          statusText="No connection required"
-          connected={false}
-          loading={false}
-          disconnecting={false}
+          connected={obsidianEnabled}
           switchId={obsidianSwitchId}
-          disabled
-          onToggle={() => {}}
-          trailing={(
-            <button type="button" className="btn-ghost settings-action-button settings-action-button-compact">
-              Export instructions
-            </button>
-          )}
+          onToggle={onObsidianToggle}
         />
 
         <IntegrationRow
           icon={<LogseqMark />}
           title="Logseq"
-          statusText="No connection required"
-          connected={false}
-          loading={false}
-          disconnecting={false}
+          connected={logseqEnabled}
           switchId={logseqSwitchId}
-          disabled
-          onToggle={() => {}}
-          trailing={(
-            <button type="button" className="btn-ghost settings-action-button settings-action-button-compact">
-              Export instructions
-            </button>
-          )}
+          onToggle={onLogseqToggle}
         />
       </div>
     </div>
   )
 }
 
-function PrivacySettingsPanel() {
+function PrivacySettingsPanel({ onExportData }) {
   const [deleteNotesConfirmOpen, setDeleteNotesConfirmOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState("")
+
+  async function handleExportData() {
+    if (exporting || !onExportData) return
+
+    setExporting(true)
+    setExportError("")
+    try {
+      await onExportData()
+    } catch (error) {
+      setExportError(error.message)
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <div className="settings-section">
-      <SettingsSectionHeader
-        title="Privacy & Data"
-        description="Export, review, or remove your data."
-      />
+      <SettingsSectionHeader title="Privacy & Data" />
 
-      <div className="settings-group">
+      <div className="settings-privacy-block">
         <SettingsField
           label="Export all my data"
-          hint="Download everything Prism has stored for your account as JSON or markdown."
+          hint={exportError || undefined}
+          className="settings-field-align-center"
         >
-          <button type="button" className="btn-accent settings-action-button">
-            Export data
+          <button
+            type="button"
+            className="btn-ghost settings-action-button"
+            onClick={() => { void handleExportData() }}
+            disabled={exporting || !onExportData}
+            aria-busy={exporting}
+          >
+            {exporting ? "Exporting…" : "Export data"}
           </button>
         </SettingsField>
 
-        <SettingsField
-          label="Clear guest usage data"
-          hint="Remove locally stored usage counters from this browser."
-        >
-          <button type="button" className="btn-ghost settings-action-button">
-            Clear guest data
-          </button>
-        </SettingsField>
-
-        <SettingsField
-          label="Privacy policy"
-          hint="Read how Prism collects, uses, and protects your data."
-        >
+        <SettingsField label="Privacy policy" className="settings-field-align-center">
           <button type="button" className="btn-ghost settings-action-button">
             View privacy policy
           </button>
         </SettingsField>
       </div>
 
-      <div className="settings-group settings-group-danger">
-        <SettingsField
-          label="Delete all notes"
-          hint="Remove every note and cluster from your account. Chats will remain."
-        >
+      <div className="settings-privacy-block">
+        <SettingsField label="Delete all notes" className="settings-field-align-center">
           {!deleteNotesConfirmOpen ? (
             <button
               type="button"
@@ -998,6 +924,7 @@ export default function SettingsModal({
   open,
   onClose,
   initialSection = "account",
+  view = "full",
   onEnableNotion,
   onEnableGoogleDocs,
   user,
@@ -1007,21 +934,37 @@ export default function SettingsModal({
   onSignOut,
   theme,
   onThemeChange,
+  density,
+  onDensityChange,
+  defaultDetailLevel,
+  onDefaultDetailLevelChange,
+  defaultSplitMode,
+  onDefaultSplitModeChange,
+  obsidianEnabled,
+  onObsidianEnabledChange,
+  logseqEnabled,
+  onLogseqEnabledChange,
+  onExportData,
 }) {
   const [activeSection, setActiveSection] = useState(initialSection)
   const [notionConnected, setNotionConnected] = useState(false)
   const [googleDocsConnected, setGoogleDocsConnected] = useState(false)
-  const [workspaceName, setWorkspaceName] = useState("")
   const [loading, setLoading] = useState(true)
   const [notionDisconnecting, setNotionDisconnecting] = useState(false)
   const [googleDocsDisconnecting, setGoogleDocsDisconnecting] = useState(false)
   const [err, setErr] = useState("")
   const [render, setRender] = useState(open)
   const [closing, setClosing] = useState(false)
+  const [presentedView, setPresentedView] = useState(view)
+  const isMobile = useIsMobileViewport()
+  const navRef = useRef(null)
+  useHorizontalDragScroll(navRef, isMobile && presentedView !== "account")
 
-  const [density, setDensity] = useState(() => readStoredSetting("prism-settings-density", "comfortable"))
-  const [defaultDetailLevel, setDefaultDetailLevel] = useState(() => readStoredNumber("prism-settings-detail-level", 50))
-  const [defaultSplitMode, setDefaultSplitMode] = useState(() => readStoredSetting("prism-settings-split-mode", "topic"))
+  useEffect(() => {
+    if (open) {
+      setPresentedView(view)
+    }
+  }, [open, view])
 
   useEffect(() => {
     if (!open) return
@@ -1073,7 +1016,6 @@ export default function SettingsModal({
         ])
         if (cancelled) return
         setNotionConnected(Boolean(notionStatus.connected))
-        setWorkspaceName(notionStatus.workspaceName || "")
         setGoogleDocsConnected(Boolean(googleDocsStatus.connected))
       } catch (error) {
         if (!cancelled) setErr(error.message)
@@ -1085,6 +1027,16 @@ export default function SettingsModal({
     loadSettings()
     return () => { cancelled = true }
   }, [open])
+
+  useEffect(() => {
+    if (!open || !isMobile || presentedView === "account") return
+
+    const nav = navRef.current
+    if (!nav) return
+
+    const activeButton = nav.querySelector(".settings-modal-nav-item-active")
+    activeButton?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" })
+  }, [activeSection, open, isMobile, presentedView])
 
   async function handleNotionToggle(enabled) {
     if (enabled) {
@@ -1099,7 +1051,6 @@ export default function SettingsModal({
     try {
       await disconnectNotion()
       setNotionConnected(false)
-      setWorkspaceName("")
     } catch (error) {
       setErr(error.message)
     } finally {
@@ -1127,40 +1078,20 @@ export default function SettingsModal({
     }
   }
 
-  function handleDensityChange(nextDensity) {
-    setDensity(nextDensity)
-    writeStoredSetting("prism-settings-density", nextDensity)
-  }
-
-  function handleDefaultDetailLevelChange(nextLevel) {
-    setDefaultDetailLevel(nextLevel)
-    writeStoredSetting("prism-settings-detail-level", String(nextLevel))
-  }
-
-  function handleDefaultSplitModeChange(nextMode) {
-    setDefaultSplitMode(nextMode)
-    writeStoredSetting("prism-settings-split-mode", nextMode)
-  }
-
   if (!render) return null
 
   const dataState = closing ? "closed" : "open"
-  const notionStatusText = loading
-    ? "Checking connection…"
-    : notionDisconnecting
-      ? "Disconnecting…"
-      : notionConnected
-        ? workspaceName
-          ? `Connected to ${workspaceName}`
-          : "Connected"
-        : "Not connected"
-  const googleDocsStatusText = loading
-    ? "Checking connection…"
-    : googleDocsDisconnecting
-      ? "Disconnecting…"
-      : googleDocsConnected
-        ? "Connected to Google Docs"
-        : "Not connected"
+  const isAccountView = presentedView === "account"
+  const activeSectionMeta = SETTINGS_SECTIONS.find(section => section.id === activeSection)
+  const modalTitle = isAccountView
+    ? "Account"
+    : (isMobile ? (activeSectionMeta?.label ?? "Settings") : "Settings")
+  const modalLabel = modalTitle
+  const panelClassName = [
+    "settings-modal-panel",
+    isAccountView ? "settings-modal-panel--account" : "",
+    isMobile ? "settings-modal-panel--mobile" : "",
+  ].filter(Boolean).join(" ")
 
   return (
     <div
@@ -1171,14 +1102,14 @@ export default function SettingsModal({
       }}
     >
       <div
-        className="settings-modal-panel"
+        className={panelClassName}
         data-state={dataState}
         role="dialog"
         aria-modal="true"
-        aria-label="Settings"
+        aria-label={modalLabel}
       >
         <header className="settings-modal-header">
-          <p className="settings-modal-title">Settings</p>
+          <p className="settings-modal-title">{modalTitle}</p>
           <button
             className="settings-modal-close"
             type="button"
@@ -1193,7 +1124,8 @@ export default function SettingsModal({
         </header>
 
         <div className="settings-modal-shell">
-          <nav className="settings-modal-nav" aria-label="Settings categories">
+          {!isAccountView && (
+          <nav className="settings-modal-nav" aria-label="Settings categories" ref={navRef}>
             {SETTINGS_SECTIONS.map(section => {
               const active = section.id === activeSection
               return (
@@ -1216,47 +1148,51 @@ export default function SettingsModal({
               )
             })}
           </nav>
+          )}
 
-          <div className="settings-modal-main" key={activeSection}>
-            {activeSection === "account" && (
+          <div className="settings-modal-main" key={isAccountView ? "account" : activeSection}>
+            {(isAccountView || activeSection === "account") && (
               <AccountSettingsPanel
                 user={user}
                 profile={profile}
                 onProfileChange={onProfileChange}
                 onSignOut={onSignOut}
+                showSectionHeader={!isAccountView}
               />
             )}
-            {activeSection === "subscription" && (
+            {!isAccountView && activeSection === "subscription" && (
               <SubscriptionSettingsPanel user={user} profile={profile} planUsage={planUsage} />
             )}
-            {activeSection === "appearance" && (
+            {!isAccountView && activeSection === "appearance" && (
               <AppearanceSettingsPanel
                 theme={theme}
                 onThemeChange={onThemeChange}
                 density={density}
-                onDensityChange={handleDensityChange}
+                onDensityChange={onDensityChange}
                 defaultDetailLevel={defaultDetailLevel}
-                onDefaultDetailLevelChange={handleDefaultDetailLevelChange}
+                onDefaultDetailLevelChange={onDefaultDetailLevelChange}
                 defaultSplitMode={defaultSplitMode}
-                onDefaultSplitModeChange={handleDefaultSplitModeChange}
+                onDefaultSplitModeChange={onDefaultSplitModeChange}
               />
             )}
-            {activeSection === "integrations" && (
+            {!isAccountView && activeSection === "integrations" && (
               <IntegrationsSettingsPanel
                 notionConnected={notionConnected}
-                notionStatusText={notionStatusText}
                 notionLoading={loading}
                 notionDisconnecting={notionDisconnecting}
                 onNotionToggle={handleNotionToggle}
                 googleDocsConnected={googleDocsConnected}
-                googleDocsStatusText={googleDocsStatusText}
                 googleDocsLoading={loading}
                 googleDocsDisconnecting={googleDocsDisconnecting}
                 onGoogleDocsToggle={handleGoogleDocsToggle}
+                obsidianEnabled={obsidianEnabled}
+                onObsidianToggle={onObsidianEnabledChange}
+                logseqEnabled={logseqEnabled}
+                onLogseqToggle={onLogseqEnabledChange}
                 disconnecting={disconnecting}
               />
             )}
-            {activeSection === "privacy" && <PrivacySettingsPanel />}
+            {!isAccountView && activeSection === "privacy" && <PrivacySettingsPanel onExportData={onExportData} />}
           </div>
         </div>
 

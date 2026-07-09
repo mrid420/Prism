@@ -91,6 +91,7 @@ import {
   loadConversations,
   loadDeletedConversations,
   loadConversation,
+  loadAllConversationsForExport,
   loadSavedCards,
   loadSavedCardsWithConversations,
   loadSavedCardsByIds,
@@ -109,6 +110,13 @@ import {
 } from "./lib/supabase"
 import { syncPlanUsageFromServer } from "./lib/planUsage.js"
 import { useAppTheme } from "./useAppTheme.js"
+import { useCardDensity } from "./useCardDensity.js"
+import { usePasteDefaults } from "./usePasteDefaults.js"
+import { useExportDestinations, useExportDestinationPreferences } from "./useExportDestinations.js"
+import { DEFAULT_SPLIT_MODE } from "./lib/pasteDefaults.js"
+import { isExportDestinationEnabled } from "./lib/exportDestinations.js"
+import { applyCardDensityToFeedNotes } from "./lib/noteFeedLayout.js"
+import { exportPrismDataToMarkdown } from "./lib/dataExport.js"
 import {
   canExportForAccount,
   DEFAULT_PLAN_ID,
@@ -1227,6 +1235,7 @@ const NoteCardFooterToolbar = ({
   const labelButtonRef = useRef(null)
   const exportButtonRef = useRef(null)
   const isHeader = variant === "header"
+  const exportPreferences = useExportDestinationPreferences()
 
   const actionButtons = (
     <div className="footer-actions">
@@ -1344,20 +1353,26 @@ const NoteCardFooterToolbar = ({
         </button>
         {openMenu === "export" && isHeader ? (
           <NoteCardExportDropdownMenu anchorRef={exportButtonRef} open>
-            {NOTE_CARD_EXPORT_DESTINATIONS.map(option => (
-              <button
-                key={option.id}
-                type="button"
-                role="menuitem"
-                className="nav-share-option"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onExportSelect?.(option.id)
-                }}
-              >
-                {option.label}
-              </button>
-            ))}
+            {NOTE_CARD_EXPORT_DESTINATIONS.map(option => {
+              const enabled = isExportDestinationEnabled(option.id, exportPreferences)
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="menuitem"
+                  className={`nav-share-option${enabled ? "" : " nav-share-option-disabled"}`}
+                  disabled={!enabled}
+                  aria-disabled={!enabled}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    if (!enabled) return
+                    onExportSelect?.(option.id)
+                  }}
+                >
+                  {option.label}
+                </button>
+              )
+            })}
           </NoteCardExportDropdownMenu>
         ) : openMenu === "export" ? (
           <div
@@ -1365,20 +1380,26 @@ const NoteCardFooterToolbar = ({
             role="menu"
             aria-label="Export options"
           >
-            {NOTE_CARD_EXPORT_DESTINATIONS.map(option => (
-              <button
-                key={option.id}
-                type="button"
-                role="menuitem"
-                className="nav-share-option"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onExportSelect?.(option.id)
-                }}
-              >
-                {option.label}
-              </button>
-            ))}
+            {NOTE_CARD_EXPORT_DESTINATIONS.map(option => {
+              const enabled = isExportDestinationEnabled(option.id, exportPreferences)
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="menuitem"
+                  className={`nav-share-option${enabled ? "" : " nav-share-option-disabled"}`}
+                  disabled={!enabled}
+                  aria-disabled={!enabled}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    if (!enabled) return
+                    onExportSelect?.(option.id)
+                  }}
+                >
+                  {option.label}
+                </button>
+              )
+            })}
           </div>
         ) : null}
       </div>
@@ -3302,10 +3323,10 @@ function formatHistoryTimestamp(value) {
   }).format(new Date(value))
 }
 
-function NoteBatchMeta({ note, compact = false, countLabel = null }) {
-  const hasTimestamp = Boolean(note.createdAt)
-  const hasDetailLevel = note.detailLevel != null
-  const splitModeLabel = getSplitModeLabel(note.splitMode)
+function NoteBatchMeta({ note, compact = false, countLabel = null, showBatchDetails = true }) {
+  const hasTimestamp = showBatchDetails && Boolean(note.createdAt)
+  const hasDetailLevel = showBatchDetails && note.detailLevel != null
+  const splitModeLabel = showBatchDetails ? getSplitModeLabel(note.splitMode) : null
 
   if (!countLabel && !hasTimestamp && !hasDetailLevel && !splitModeLabel) return null
 
@@ -4167,7 +4188,7 @@ function HistoryPanelCollapsedRail({
   onRefreshClusters,
   clustersRefreshing,
   onOpenSidebarSearch,
-  onOpenSettings,
+  onOpenAccount,
   conversations,
   starredConversations,
   starredClusters,
@@ -4276,7 +4297,7 @@ function HistoryPanelCollapsedRail({
         <button
           type="button"
           className="history-panel-collapsed-account-button"
-          onClick={() => onOpenSettings("account")}
+          onClick={onOpenAccount}
           aria-label={`Open account settings for ${displayName}`}
           title={displayName}
         >
@@ -5071,7 +5092,17 @@ function HistorySortMenu({ options, value, onChange, ariaLabel = "Sort options",
   )
 }
 
-function ShareMenu({ conversation, onShare, onOpenNotionExport, onOpenGoogleDocsExport, onOpenObsidianExport, onOpenLogseqExport, shareStatus, variant = "history" }) {
+function ShareMenu({
+  conversation,
+  onShare,
+  onOpenNotionExport,
+  onOpenGoogleDocsExport,
+  onOpenObsidianExport,
+  onOpenLogseqExport,
+  shareStatus,
+  variant = "history",
+  exportPreferences,
+}) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)
   const conversationKey = conversation?.id ?? "guest-session"
@@ -5092,6 +5123,7 @@ function ShareMenu({ conversation, onShare, onOpenNotionExport, onOpenGoogleDocs
   }, [open])
 
   async function handleSelect(destination) {
+    if (!isExportDestinationEnabled(destination, exportPreferences)) return
     setOpen(false)
     if (destination === "notion") {
       onOpenNotionExport(conversation)
@@ -5185,20 +5217,25 @@ function ShareMenu({ conversation, onShare, onOpenNotionExport, onOpenGoogleDocs
           role="menu"
           aria-label="Share destination"
         >
-          {SHARE_DESTINATIONS.map(option => (
-            <button
-              key={option.id}
-              type="button"
-              role="menuitem"
-              className={optionClass}
-              onClick={(event) => {
-                event.stopPropagation()
-                handleSelect(option.id)
-              }}
-            >
-              {option.label}
-            </button>
-          ))}
+          {SHARE_DESTINATIONS.map(option => {
+            const enabled = isExportDestinationEnabled(option.id, exportPreferences)
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="menuitem"
+                className={`${optionClass}${enabled ? "" : ` ${optionClass}-disabled`}`}
+                disabled={!enabled}
+                aria-disabled={!enabled}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  handleSelect(option.id)
+                }}
+              >
+                {option.label}
+              </button>
+            )
+          })}
         </div>
       )}
 
@@ -5596,7 +5633,7 @@ function getHistoryAccountMeta(user, profile) {
   }
 }
 
-function HistoryAccountSection({ user, profile, onOpenSettings, chatCount, noteCount }) {
+function HistoryAccountSection({ user, profile, onOpenAccount, onOpenSettings, chatCount, noteCount }) {
   const displayName = historyDisplayName(user, profile)
   const initial = displayName.charAt(0).toUpperCase()
   const chatLabel = chatCount === 1 ? "chat" : "chats"
@@ -5606,26 +5643,28 @@ function HistoryAccountSection({ user, profile, onOpenSettings, chatCount, noteC
 
   return (
     <div className="history-panel-account">
-      <button
-        type="button"
-        className="history-panel-account-button"
-        onClick={() => onOpenSettings("account")}
-        aria-label={`Open account settings for ${displayName}`}
-      >
-        <HistoryAvatar profile={profile} initial={initial} />
-        <span className="history-panel-account-text">
-          <span className="history-panel-account-heading">
+      <div className="history-panel-account-summary">
+        <button
+          type="button"
+          className="history-panel-account-avatar-button"
+          onClick={onOpenAccount}
+          aria-label={`Open account settings for ${displayName}`}
+        >
+          <HistoryAvatar profile={profile} initial={initial} />
+        </button>
+        <div className="history-panel-account-text">
+          <div className="history-panel-account-heading">
             <span className="history-username">{displayName}</span>
             <span className="history-subscription-tier-separator" aria-hidden="true">.</span>
             <span className={`history-subscription-tier history-subscription-tier-${subscriptionTier}`}>
               {subscriptionLabel}
             </span>
-          </span>
+          </div>
           <span className="history-subtext history-panel-account-stats">
             {chatCount} {chatLabel} · {noteCount} {noteLabel}
           </span>
-        </span>
-      </button>
+        </div>
+      </div>
       <button
         type="button"
         className="history-panel-account-settings-button"
@@ -5755,6 +5794,7 @@ function HistoryPanel({
   onPermanentDeleteConversation,
   onRestoreConversation,
   onToggleStar,
+  onOpenAccount,
   onOpenSettings,
   onActiveTabChange,
   historyTabResetKey = 0,
@@ -6363,7 +6403,7 @@ function HistoryPanel({
       onRefreshClusters={refreshClusters}
       clustersRefreshing={clustersRefreshing}
       onOpenSidebarSearch={openHistorySidebarSearch}
-      onOpenSettings={onOpenSettings}
+      onOpenAccount={onOpenAccount}
       conversations={conversations}
       starredConversations={starredConversations}
       starredClusters={starredClusters}
@@ -6444,7 +6484,7 @@ function HistoryPanel({
                 <button
                   type="button"
                   className="history-header-account-button"
-                  onClick={() => onOpenSettings("account")}
+                  onClick={onOpenAccount}
                   aria-label={`Open account settings for ${accountMeta.displayName}`}
                 >
                   <HistoryAvatar profile={profile} initial={accountMeta.initial} />
@@ -6734,6 +6774,7 @@ function HistoryPanel({
         <HistoryAccountSection
           user={user}
           profile={profile}
+          onOpenAccount={onOpenAccount}
           onOpenSettings={onOpenSettings}
           chatCount={conversations.length}
           noteCount={totalNotes}
@@ -6803,6 +6844,18 @@ function HistoryPanel({
           title="Refresh clusters"
         >
           Add +
+        </button>
+      )}
+
+      {user && isMobileDrawer && (
+        <button
+          type="button"
+          className="history-settings-fab"
+          onClick={() => onOpenSettings("account")}
+          aria-label="Settings"
+          title="Settings"
+        >
+          <HistorySettingsIcon />
         </button>
       )}
 
@@ -7739,29 +7792,46 @@ export default function App() {
   const [logseqExportContext, setLogseqExportContext] = useState(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsSection, setSettingsSection] = useState("account")
+  const [settingsView, setSettingsView] = useState("full")
   const { theme: appTheme, resolvedTheme, setTheme: setAppTheme } = useAppTheme(user)
-  const [detailLevel, setDetailLevel] = useState(50)
-  const [splitMode, setSplitMode] = useState("topic")
+  const { density: cardDensity, setDensity: setCardDensity } = useCardDensity()
+  const {
+    detailLevel,
+    setDetailLevel,
+    splitMode,
+    setSplitMode,
+    defaultDetailLevel,
+    setDefaultDetailLevel,
+    defaultSplitMode,
+    setDefaultSplitMode,
+  } = usePasteDefaults(user)
+  const {
+    obsidianEnabled,
+    setObsidianEnabled,
+    logseqEnabled,
+    setLogseqEnabled,
+    preferences: exportPreferences,
+  } = useExportDestinations()
   const [customKeywords, setCustomKeywords] = useState(readStoredCustomKeywords)
 
   const handleGuestPasteTutorialComplete = useCallback((options = {}) => {
     setGuestPasteTutorialStep(0)
     if (options.resetDefaults) {
-      setSplitMode("topic")
+      setSplitMode(DEFAULT_SPLIT_MODE)
     }
-  }, [])
+  }, [setSplitMode])
 
   useEffect(() => {
     if (guestPasteTutorialStep === 3) {
       setSplitMode(null)
     }
-  }, [guestPasteTutorialStep])
+  }, [guestPasteTutorialStep, setSplitMode])
 
   useEffect(() => {
     if (guestPasteTutorialStep === 0 && splitMode == null) {
-      setSplitMode("topic")
+      setSplitMode(DEFAULT_SPLIT_MODE)
     }
-  }, [guestPasteTutorialStep, splitMode])
+  }, [guestPasteTutorialStep, setSplitMode, splitMode])
 
   const conversationCacheRef = useRef(new Map())
   const conversationLoadSeqRef = useRef(0)
@@ -8060,15 +8130,72 @@ export default function App() {
     closeSettingsModal()
   }
 
+  function openAccountModal() {
+    setSettingsSection("account")
+    setSettingsView("account")
+    setSettingsOpen(true)
+  }
+
   function openSettingsModal(section = "account") {
     const validSections = ["account", "subscription", "appearance", "integrations", "privacy"]
     setSettingsSection(validSections.includes(section) ? section : "account")
+    setSettingsView("full")
     setSettingsOpen(true)
   }
 
   function closeSettingsModal() {
     setSettingsOpen(false)
-    setSettingsSection("account")
+    window.setTimeout(() => {
+      setSettingsSection("account")
+      setSettingsView("full")
+    }, 200)
+  }
+
+  async function handleExportAllData() {
+    if (user) {
+      let exportConversations = await loadAllConversationsForExport()
+
+      if (activeConversationId && notes.length > 0) {
+        exportConversations = exportConversations.map(conversation => {
+          if (conversation.id !== activeConversationId) return conversation
+
+          return {
+            ...conversation,
+            transcript: transcript || conversation.transcript,
+            cards: notes.map((note, index) => ({
+              id: note.id,
+              title: note.title,
+              content: note.content,
+              position: notes.length - index,
+              created_at: note.createdAt ?? note.created_at ?? conversation.created_at,
+            })),
+          }
+        })
+      }
+
+      exportPrismDataToMarkdown(exportConversations)
+      return
+    }
+
+    const trimmedTranscript = String(transcript || "").trim()
+    const sessionCards = notes.map(note => ({
+      title: note.title,
+      content: note.content,
+    }))
+
+    if (!trimmedTranscript && sessionCards.length === 0) {
+      exportPrismDataToMarkdown([])
+      return
+    }
+
+    exportPrismDataToMarkdown([{
+      title: activeConversationId
+        ? conversations.find(conversation => conversation.id === activeConversationId)?.title || "Prism notes"
+        : "Prism notes",
+      created_at: new Date().toISOString(),
+      transcript: trimmedTranscript,
+      cards: sessionCards,
+    }])
   }
 
   function openNotionConnectFromSettings() {
@@ -8230,13 +8357,16 @@ export default function App() {
   )
 
   const curatedDisplayedNotes = useMemo(
-    () => prepareNotesFeed(
-      displayedNotes,
-      (note, index) => getNoteSizeContext(note, index)
+    () => applyCardDensityToFeedNotes(
+      prepareNotesFeed(
+        displayedNotes,
+        (note, index) => getNoteSizeContext(note, index)
+      ),
+      cardDensity
     ),
-    [displayedNotes, getNoteSizeContext]
+    [displayedNotes, getNoteSizeContext, cardDensity]
   )
-  const noteFeedRowCapacity = useNoteFeedRowCapacity()
+  const noteFeedRowCapacity = useNoteFeedRowCapacity(cardDensity)
 
   useEffect(() => {
     if (expandedFeedIndex == null) return
@@ -9892,6 +10022,8 @@ export default function App() {
     const noteList = Array.isArray(notes) ? notes : [notes]
     if (!noteList.length) return
 
+    if (!isExportDestinationEnabled(destination, exportPreferences)) return
+
     if (user && !canExportForAccount(user, profile)) {
       openPlanLimitModal(setPlanLimitModal, {
         limitKey: "export",
@@ -10245,6 +10377,7 @@ export default function App() {
               onOpenObsidianExport={handleNotesPanelObsidianExport}
               onOpenLogseqExport={handleNotesPanelLogseqExport}
               shareStatus={canvasShareStatus}
+              exportPreferences={exportPreferences}
             />
           </div>
         )}
@@ -10301,16 +10434,21 @@ export default function App() {
       )}
 
       <NotesFeedFromDisplayed
-        className={isMobileViewport ? `notes-feed--${notesFeedView}` : ""}
+        className={[
+          isMobileViewport ? `notes-feed--${notesFeedView}` : "",
+          cardDensity === "compact" ? "notes-feed--density-compact" : "notes-feed--density-comfortable",
+        ].filter(Boolean).join(" ")}
         masonry={isMobileViewport && notesFeedView === "grid"}
         displayedNotes={curatedDisplayedNotes}
         rowCapacity={noteFeedRowCapacity}
+        includeBatchDividers={cardDensity !== "compact"}
         renderBatchStart={(note) => (
           <>
             <NoteBatchMeta
               note={note}
               compact={isMobileViewport}
               countLabel={notesCountLabel}
+              showBatchDetails={cardDensity !== "compact"}
             />
             {isMobileViewport && (
               <>
@@ -10328,7 +10466,13 @@ export default function App() {
             )}
           </>
         )}
-        renderBatchDivider={(note) => <NoteBatchMeta note={note} compact={isMobileViewport} />}
+        renderBatchDivider={(note) => (
+          <NoteBatchMeta
+            note={note}
+            compact={isMobileViewport}
+            showBatchDetails={cardDensity !== "compact"}
+          />
+        )}
         renderNote={({ note, index, size, feedIndex }) => {
           const noteColorKey = getNoteColorKey(note, index)
           const animationKey = getNoteAnimationKey(note)
@@ -10472,6 +10616,7 @@ export default function App() {
         open={settingsOpen}
         onClose={closeSettingsModal}
         initialSection={settingsSection}
+        view={settingsView}
         onEnableNotion={openNotionConnectFromSettings}
         onEnableGoogleDocs={openGoogleDocsConnectFromSettings}
         user={user}
@@ -10481,6 +10626,17 @@ export default function App() {
         onSignOut={handleSignOut}
         theme={appTheme}
         onThemeChange={setAppTheme}
+        density={cardDensity}
+        onDensityChange={setCardDensity}
+        defaultDetailLevel={defaultDetailLevel}
+        onDefaultDetailLevelChange={setDefaultDetailLevel}
+        defaultSplitMode={defaultSplitMode}
+        onDefaultSplitModeChange={setDefaultSplitMode}
+        obsidianEnabled={obsidianEnabled}
+        onObsidianEnabledChange={setObsidianEnabled}
+        logseqEnabled={logseqEnabled}
+        onLogseqEnabledChange={setLogseqEnabled}
+        onExportData={handleExportAllData}
       />
       {deleteConfirm && (
         <HistoryDeleteConfirmModal
@@ -10583,6 +10739,7 @@ export default function App() {
             onPermanentDeleteConversation={requestPermanentDeleteConversation}
             onRestoreConversation={handleRestoreConversation}
             onToggleStar={handleToggleStar}
+            onOpenAccount={openAccountModal}
             onOpenSettings={openSettingsModal}
             onActiveTabChange={handleHistoryActiveTabChange}
             historyTabResetKey={historyTabResetKey}
@@ -10681,6 +10838,7 @@ export default function App() {
                     onOpenObsidianExport={handleNavObsidianExport}
                     onOpenLogseqExport={handleNavLogseqExport}
                     shareStatus={canvasShareStatus}
+                    exportPreferences={exportPreferences}
                   />
                 )}
               </div>
@@ -10695,6 +10853,7 @@ export default function App() {
                   onOpenObsidianExport={handleNavObsidianExport}
                   onOpenLogseqExport={handleNavLogseqExport}
                   shareStatus={canvasShareStatus}
+                  exportPreferences={exportPreferences}
                 />
               )
             )}

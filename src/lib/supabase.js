@@ -711,13 +711,40 @@ export async function loadConversation(id) {
     .single()
 
   if (error) throw error
+  return normalizeConversationWithCards(data)
+}
 
-  const cards = [...(data.topic_cards ?? [])].sort((a, b) => {
+function normalizeConversationWithCards(row) {
+  const cards = [...(row.topic_cards ?? [])].sort((a, b) => {
     if (b.position !== a.position) return b.position - a.position
     return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
   })
-  const { topic_cards: _topicCards, ...conversation } = data
+  const { topic_cards: _topicCards, ...conversation } = row
   return { ...conversation, cards }
+}
+
+export async function loadAllConversationsForExport() {
+  let { data, error } = await supabase
+    .from("conversations")
+    .select(`
+      *,
+      topic_cards (*)
+    `)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+
+  if (error && isMissingColumnError(error, "deleted_at")) {
+    ({ data, error } = await supabase
+      .from("conversations")
+      .select(`
+        *,
+        topic_cards (*)
+      `)
+      .order("created_at", { ascending: false }))
+  }
+
+  if (error) throw error
+  return (data ?? []).map(normalizeConversationWithCards)
 }
 
 export async function updateConversationTitle(id, title) {

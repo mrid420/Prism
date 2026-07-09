@@ -10,8 +10,24 @@ export const NOTE_FEED_ROW_CAPACITY = Object.freeze({
   tablet: 6,
 })
 
+/** Compact density: three equal sm cards (2 units each) fill a row of capacity 6. */
+export const NOTE_FEED_COMPACT_ROW_CAPACITY = Object.freeze({
+  desktop: 6,
+  tablet: 6,
+})
+
 export function getNoteFeedSizeUnits(size) {
   return NOTE_FEED_SIZE_UNITS[size] ?? NOTE_FEED_SIZE_UNITS.sm
+}
+
+export function resolveNoteFeedCompactRowCapacity(viewportWidth) {
+  if (viewportWidth >= 1024) return NOTE_FEED_COMPACT_ROW_CAPACITY.desktop
+  return NOTE_FEED_COMPACT_ROW_CAPACITY.tablet
+}
+
+export function applyCardDensityToFeedNotes(displayedNotes, density) {
+  if (density !== "compact" || !Array.isArray(displayedNotes)) return displayedNotes
+  return displayedNotes.map(entry => ({ ...entry, size: "sm" }))
 }
 
 function noteBatchKey(note) {
@@ -31,7 +47,10 @@ export function shouldShowNoteBatchStart(items, currentIndex) {
   return currentIndex === 0 && Boolean(noteBatchKey(items[currentIndex]?.note))
 }
 
-export function buildFlatNoteFeedItems(displayedNotes, { includeBatchMarkers = true } = {}) {
+export function buildFlatNoteFeedItems(displayedNotes, {
+  includeBatchMarkers = true,
+  includeBatchDividers = true,
+} = {}) {
   const items = []
 
   displayedNotes.forEach((entry, visibleIndex) => {
@@ -43,7 +62,11 @@ export function buildFlatNoteFeedItems(displayedNotes, { includeBatchMarkers = t
       })
     }
 
-    if (includeBatchMarkers && shouldShowNoteBatchDivider(displayedNotes, visibleIndex)) {
+    if (
+      includeBatchMarkers &&
+      includeBatchDividers &&
+      shouldShowNoteBatchDivider(displayedNotes, visibleIndex)
+    ) {
       items.push({
         type: "batch-divider",
         key: `batch-divider-${visibleIndex}`,
