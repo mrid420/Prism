@@ -325,7 +325,7 @@ export default function PasteInputBox({
             : null
 
   const inputPlaceholder = activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasFiles
-    ? "Add more text or paste another chat link..."
+    ? "Add more..."
     : "Paste chat links, drop transcripts or upload your AI chats"
 
   const showCompactAddMoreField = Boolean(

@@ -174,13 +174,13 @@ function getNoteCardColor(colorIndex) {
 }
 
 const CHAT_LABEL_COLORS = [
-  { id: "red", name: "Red", dot: "#d45a5a", bg: "rgba(212, 90, 90, 0.1)", bgHover: "rgba(212, 90, 90, 0.16)", border: "rgba(212, 90, 90, 0.28)" },
-  { id: "orange", name: "Orange", dot: "#d08048", bg: "rgba(208, 128, 72, 0.1)", bgHover: "rgba(208, 128, 72, 0.16)", border: "rgba(208, 128, 72, 0.28)" },
-  { id: "yellow", name: "Yellow", dot: "#c4a840", bg: "rgba(196, 168, 64, 0.1)", bgHover: "rgba(196, 168, 64, 0.16)", border: "rgba(196, 168, 64, 0.28)" },
-  { id: "green", name: "Green", dot: "#4a9c5a", bg: "rgba(74, 156, 90, 0.1)", bgHover: "rgba(74, 156, 90, 0.16)", border: "rgba(74, 156, 90, 0.28)" },
-  { id: "blue", name: "Blue", dot: "#4a7fd4", bg: "rgba(74, 127, 212, 0.1)", bgHover: "rgba(74, 127, 212, 0.16)", border: "rgba(74, 127, 212, 0.28)" },
-  { id: "indigo", name: "Indigo", dot: "#6b6fd8", bg: "rgba(107, 111, 216, 0.1)", bgHover: "rgba(107, 111, 216, 0.16)", border: "rgba(107, 111, 216, 0.28)" },
-  { id: "violet", name: "Violet", dot: "#8b6ad4", bg: "rgba(139, 106, 212, 0.1)", bgHover: "rgba(139, 106, 212, 0.16)", border: "rgba(139, 106, 212, 0.28)" },
+  { id: "red", name: "Red", dot: "#d45a5a", bg: "rgba(212, 90, 90, 0.1)", bgHover: "rgba(212, 90, 90, 0.16)", bgStrong: "rgba(212, 90, 90, 1)", border: "rgba(212, 90, 90, 0.28)" },
+  { id: "orange", name: "Orange", dot: "#d08048", bg: "rgba(208, 128, 72, 0.1)", bgHover: "rgba(208, 128, 72, 0.16)", bgStrong: "rgba(208, 128, 72, 1)", border: "rgba(208, 128, 72, 0.28)" },
+  { id: "yellow", name: "Yellow", dot: "#c4a840", bg: "rgba(196, 168, 64, 0.1)", bgHover: "rgba(196, 168, 64, 0.16)", bgStrong: "rgba(196, 168, 64, 1)", border: "rgba(196, 168, 64, 0.28)" },
+  { id: "green", name: "Green", dot: "#4a9c5a", bg: "rgba(74, 156, 90, 0.1)", bgHover: "rgba(74, 156, 90, 0.16)", bgStrong: "rgba(74, 156, 90, 1)", border: "rgba(74, 156, 90, 0.28)" },
+  { id: "blue", name: "Blue", dot: "#4a7fd4", bg: "rgba(74, 127, 212, 0.1)", bgHover: "rgba(74, 127, 212, 0.16)", bgStrong: "rgb(74, 127, 212,1)", border: "rgba(74, 127, 212, 0.28)" },
+  { id: "indigo", name: "Indigo", dot: "#6b6fd8", bg: "rgba(107, 111, 216, 0.1)", bgHover: "rgba(107, 111, 216, 0.16)", bgStrong: "rgba(107, 111, 216, 1)", border: "rgba(107, 111, 216, 0.28)" },
+  { id: "violet", name: "Violet", dot: "#8b6ad4", bg: "rgba(139, 106, 212, 0.1)", bgHover: "rgba(139, 106, 212, 0.16)", bgStrong: "rgba(139, 106, 212, 1)", border: "rgba(139, 106, 212, 0.28)" },
 ]
 
 const CHAT_LABEL_NONE_OPTION = { id: "none", name: "None" }
@@ -5423,6 +5423,7 @@ function HistoryConversationRow({
     ? {
         "--history-item-label-bg": labelColor.bg,
         "--history-item-label-bg-hover": labelColor.bgHover,
+        "--history-item-label-bg-strong": labelColor.bgStrong,
         "--history-item-label-border": labelColor.border,
       }
     : undefined

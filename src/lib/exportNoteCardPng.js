@@ -36,25 +36,55 @@ function shouldIncludeNodeInPng(node) {
     node.classList.contains("footer-actions")
     || node.classList.contains("action-btn")
     || node.classList.contains("note-card-footer-dropdown")
+    || node.classList.contains("note-card-modal-nav-slot")
+    || node.classList.contains("note-card-modal-nav")
+    || node.classList.contains("note-card-modal-nav-icon")
   ) {
     return false
   }
   return true
 }
 
+function isLightTheme() {
+  return document.documentElement.getAttribute("data-theme") === "light"
+}
+
+function resolvePngBackgroundColor(element) {
+  if (!isLightTheme()) return "#0c0c0c"
+
+  const { backgroundColor } = getComputedStyle(element)
+  if (
+    backgroundColor
+    && backgroundColor !== "transparent"
+    && backgroundColor !== "rgba(0, 0, 0, 0)"
+  ) {
+    return backgroundColor
+  }
+
+  return "#ffffff"
+}
+
 function prepareNoteCardForPngExport(element) {
   const footerActions = element.querySelector(".footer-actions")
+  const modalNavSlots = [...element.querySelectorAll(".note-card-modal-nav-slot")]
 
   const saved = {
     footerActionsDisplay: footerActions?.style.display ?? "",
+    modalNavSlotDisplays: modalNavSlots.map(slot => slot.style.display ?? ""),
   }
 
   element.classList.add(PNG_EXPORT_CLASS)
   if (footerActions) footerActions.style.display = "none"
+  modalNavSlots.forEach(slot => {
+    slot.style.display = "none"
+  })
 
   return () => {
     element.classList.remove(PNG_EXPORT_CLASS)
     if (footerActions) footerActions.style.display = saved.footerActionsDisplay
+    modalNavSlots.forEach((slot, index) => {
+      slot.style.display = saved.modalNavSlotDisplays[index]
+    })
   }
 }
 
@@ -74,7 +104,7 @@ export async function exportNoteCardAsPng(element, { title, number } = {}) {
     const dataUrl = await toPng(element, {
       pixelRatio: 2,
       cacheBust: true,
-      backgroundColor: "#0c0c0c",
+      backgroundColor: resolvePngBackgroundColor(element),
       filter: shouldIncludeNodeInPng,
     })
 
