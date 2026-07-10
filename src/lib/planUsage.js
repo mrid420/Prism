@@ -1,5 +1,7 @@
 import { buildPrismApiHeaders } from './apiHeaders.js'
 
+let activeRefreshRequest = 0
+
 export async function syncPlanUsageFromServer() {
   const headers = await buildPrismApiHeaders()
   const response = await fetch('/api/plan/usage', {
@@ -35,4 +37,72 @@ export async function syncPlanUsageFromServer() {
 export function applyPlanUsageResponse(current, next) {
   if (!next || next.guest) return current
   return next
+}
+
+function isUsageCountsPayload(value) {
+  return Boolean(value?.imports || value?.searches)
+}
+
+export function mergeAuthenticatedPlanUsage(current, next) {
+  if (!next) return current
+
+  if (next.guest === false && next.usage) {
+    return {
+      ...(current ?? {}),
+      guest: false,
+      planId: next.planId ?? current?.planId,
+      role: next.role ?? current?.role,
+      displayLabel: next.displayLabel ?? current?.displayLabel,
+      usage: next.usage,
+      clusters: next.clusters ?? current?.clusters,
+      features: next.features ?? current?.features,
+      limits: next.limits ?? current?.limits,
+    }
+  }
+
+  if (next.usage && isUsageCountsPayload(next.usage)) {
+    return {
+      ...(current ?? {}),
+      guest: false,
+      planId: next.planId ?? current?.planId,
+      role: next.role ?? current?.role,
+      displayLabel: next.displayLabel ?? current?.displayLabel,
+      usage: next.usage,
+      clusters: next.clusters ?? current?.clusters,
+      features: next.features ?? current?.features,
+      limits: next.limits ?? current?.limits,
+    }
+  }
+
+  if (isUsageCountsPayload(next)) {
+    return {
+      ...(current ?? {}),
+      usage: next,
+      limits: current?.limits,
+      clusters: current?.clusters,
+      features: current?.features,
+    }
+  }
+
+  return current
+}
+
+export function applyPlanUsageUpdate(setPlanUsage, update) {
+  if (!update || !setPlanUsage) return
+  activeRefreshRequest += 1
+  setPlanUsage(prev => mergeAuthenticatedPlanUsage(prev, update))
+}
+
+export async function refreshPlanUsage(setPlanUsage) {
+  if (!setPlanUsage) return null
+
+  const requestId = ++activeRefreshRequest
+  try {
+    const snapshot = await syncPlanUsageFromServer()
+    if (requestId !== activeRefreshRequest) return snapshot
+    if (!snapshot?.guest) setPlanUsage(snapshot)
+    return snapshot
+  } catch {
+    return null
+  }
 }

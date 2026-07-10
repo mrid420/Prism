@@ -9,6 +9,13 @@ if (!url || !key) {
 
 export const supabase = createClient(url ?? "", key ?? "")
 
+const SAVED_CARDS_CACHE_TTL_MS = 60_000
+let savedCardsCache = { data: null, fetchedAt: 0 }
+
+function invalidateSavedCardsCache() {
+  savedCardsCache = { data: null, fetchedAt: 0 }
+}
+
 function requireUser(user) {
   if (!user) throw new Error("Not signed in")
   return user
@@ -77,7 +84,10 @@ async function insertTopicCards(rows) {
 
   while (true) {
     const { error } = await supabase.from("topic_cards").insert(payload)
-    if (!error) return
+    if (!error) {
+      invalidateSavedCardsCache()
+      return
+    }
 
     const missingColumn = TOPIC_CARD_OPTIONAL_COLUMNS.find(
       column => isMissingColumnError(error, column) && payload.some(row => column in row)
@@ -341,6 +351,7 @@ export async function saveTopicCards(notes, noteColors) {
 
   const { error } = await supabase.from("topic_cards").insert(rows)
   if (error) throw error
+  invalidateSavedCardsCache()
 }
 
 export async function saveConversationWithCards({ transcript, notes, noteColors, sourceType, sourceUrl }) {
@@ -406,6 +417,7 @@ export async function updateConversationWithCards({ id, transcript, notes, noteC
     .eq("user_id", user.id)
 
   if (deleteCardsError) throw deleteCardsError
+  invalidateSavedCardsCache()
 
   if (notes.length > 0) {
     const rows = notes.map((note, i) => ({
@@ -845,9 +857,19 @@ export async function deleteConversation(id) {
     .eq("user_id", user.id)
 
   if (error) throw error
+  invalidateSavedCardsCache()
 }
 
-export async function loadSavedCards() {
+export async function loadSavedCards({ force = false } = {}) {
+  const now = Date.now()
+  if (
+    !force &&
+    savedCardsCache.data &&
+    now - savedCardsCache.fetchedAt < SAVED_CARDS_CACHE_TTL_MS
+  ) {
+    return savedCardsCache.data
+  }
+
   const { data, error } = await supabase
     .from("topic_cards")
     .select("*")
@@ -855,7 +877,9 @@ export async function loadSavedCards() {
     .order("position", { ascending: true })
 
   if (error) throw error
-  return data ?? []
+  const cards = data ?? []
+  savedCardsCache = { data: cards, fetchedAt: now }
+  return cards
 }
 
 export async function loadSavedCardsWithConversations() {
@@ -921,6 +945,7 @@ export async function updateCard(id, { title, content }) {
     .single()
 
   if (error) throw error
+  invalidateSavedCardsCache()
   return data
 }
 
@@ -935,6 +960,7 @@ export async function deleteCard(id) {
     .eq("user_id", user.id)
 
   if (error) throw error
+  invalidateSavedCardsCache()
 }
 
 export async function loadNoteClusterSnapshot() {

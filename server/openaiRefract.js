@@ -6,11 +6,19 @@ import {
 } from '../lib/api/guestRequest.js'
 import { consumeGuestSplit, enforceGuestImportCharLimit } from '../lib/api/guestUsage.js'
 import {
+  buildAuthenticatedUsageSnapshot,
   enforceUserImport,
+  getAccountUsageSnapshot,
   handlePlanLimitError,
 } from '../lib/api/planLimits.js'
 import { refract, streamRefract } from './openai/refract.js'
 import { createPostHogClient, resolveDistinctId, resolveSessionId } from '../lib/api/posthog.js'
+
+async function loadPlanUsageSnapshot(user) {
+  if (!user) return null
+  const snapshot = await getAccountUsageSnapshot(user)
+  return buildAuthenticatedUsageSnapshot(snapshot)
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -26,19 +34,16 @@ export default async function handler(req, res) {
   const wantsStream = body?.stream === true
 
   let guestUsage = null
-  let planUsage = null
   let _authResult
 
   try {
     _authResult = await enforceGuestRequestLimits(req, res, { consumeSplit: false })
-    const guestResult = _authResult
 
-    if (guestResult.user) {
-      const importResult = await enforceUserImport(guestResult.user, transcript)
-      planUsage = importResult.usage
+    if (_authResult.user) {
+      await enforceUserImport(_authResult.user, transcript)
     } else {
       enforceGuestImportCharLimit(transcript)
-      guestUsage = await consumeGuestSplit(guestResult.fingerprintHash)
+      guestUsage = await consumeGuestSplit(_authResult.fingerprintHash)
     }
   } catch (error) {
     if (handleGuestLimitError(res, error)) return
@@ -53,7 +58,7 @@ export default async function handler(req, res) {
       if (distinctId) {
         const posthog = createPostHogClient()
         const sessionId = resolveSessionId(req)
-        posthog.capture({
+        void posthog.capture({
           distinctId,
           event: 'transcript_refracting_completed',
           properties: {
@@ -63,8 +68,10 @@ export default async function handler(req, res) {
             ...(sessionId ? { $session_id: sessionId } : {}),
           },
         })
-        await posthog.shutdown()
+        void posthog.shutdown()
       }
+
+      const planUsage = await loadPlanUsageSnapshot(_authResult?.user)
       return res.status(200).json({
         notes,
         ...(guestUsage ? { guestUsage } : {}),
@@ -74,7 +81,7 @@ export default async function handler(req, res) {
       const distinctId = resolveDistinctId(req, _authResult?.user, _authResult?.fingerprintHash)
       const posthog = createPostHogClient()
       posthog.captureException(error, distinctId || undefined)
-      await posthog.shutdown()
+      void posthog.shutdown()
       return res.status(500).json({ error: error.message || 'Refract request failed.' })
     }
   }
@@ -95,6 +102,7 @@ export default async function handler(req, res) {
     const { usage } = await streamRefract(transcript, detailLevel, splitOptions, {
       onNote: (note) => { streamNoteCount += 1; send({ type: 'note', note }) },
     })
+    const planUsage = await loadPlanUsageSnapshot(_authResult?.user)
     send({
       type: 'done',
       usage: usage ?? null,
@@ -105,7 +113,7 @@ export default async function handler(req, res) {
     if (distinctId) {
       const posthog = createPostHogClient()
       const sessionId = resolveSessionId(req)
-      posthog.capture({
+      void posthog.capture({
         distinctId,
         event: 'transcript_refracting_completed',
         properties: {
@@ -116,14 +124,14 @@ export default async function handler(req, res) {
           ...(sessionId ? { $session_id: sessionId } : {}),
         },
       })
-      await posthog.shutdown()
+      void posthog.shutdown()
     }
     res.end()
   } catch (error) {
     const distinctId = resolveDistinctId(req, _authResult?.user, _authResult?.fingerprintHash)
     const posthog = createPostHogClient()
     posthog.captureException(error, distinctId || undefined)
-    await posthog.shutdown()
+    void posthog.shutdown()
     send({ type: 'error', error: error.message || 'Refract request failed.' })
     res.end()
   }

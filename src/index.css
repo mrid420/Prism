@@ -2204,6 +2204,20 @@ body.history-panel-resizing {
   height: 16.8px;
 }
 
+.history-theme-button-icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  filter: invert(1);
+  opacity: 0.72;
+  transition: opacity 0.2s;
+}
+
+.history-theme-button:hover .history-theme-button-icon,
+.history-theme-button:focus-visible .history-theme-button-icon {
+  opacity: 1;
+}
+
 .history-arrow-button-icon-expand {
   transform: rotate(-90deg) scaleX(-1);
 }
@@ -4027,7 +4041,8 @@ body.history-panel-resizing {
 }
 
 .nav-view-chats-button,
-.nav-new-chat-button {
+.nav-new-chat-button,
+.nav-theme-button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4043,13 +4058,15 @@ body.history-panel-resizing {
 }
 
 .nav-view-chats-button:hover,
-.nav-new-chat-button:hover {
+.nav-new-chat-button:hover,
+.nav-theme-button:hover {
   color: rgba(255,255,255,0.85);
   background: transparent;
 }
 
 .nav-view-chats-icon,
-.nav-new-chat-icon {
+.nav-new-chat-icon,
+.nav-theme-button-icon {
   display: block;
   width: 16px;
   height: 16px;
@@ -4059,7 +4076,8 @@ body.history-panel-resizing {
 }
 
 .nav-view-chats-button:hover .nav-view-chats-icon,
-.nav-new-chat-button:hover .nav-new-chat-icon {
+.nav-new-chat-button:hover .nav-new-chat-icon,
+.nav-theme-button:hover .nav-theme-button-icon {
   opacity: 0.85;
 }
 
@@ -4076,6 +4094,7 @@ body.history-panel-resizing {
 .nav-search-button:focus-visible,
 .nav-view-chats-button:focus-visible,
 .nav-new-chat-button:focus-visible,
+.nav-theme-button:focus-visible,
 .nav-export-button:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
@@ -4084,6 +4103,7 @@ body.history-panel-resizing {
 .nav-search-button:active,
 .nav-view-chats-button:active,
 .nav-new-chat-button:active,
+.nav-theme-button:active,
 .nav-export-button:active {
   transform: scale(0.97);
 }
@@ -4666,14 +4686,19 @@ body.history-panel-resizing {
 }
 
 .input-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
+  column-gap: 8px;
   flex-shrink: 0;
-  gap: 8px;
   padding: var(--input-header-padding);
   border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+
+.input-header-title-row,
+.input-header-preview {
+  grid-column: 1;
+  min-width: 0;
 }
 
 .input-header-expandable {
@@ -4685,6 +4710,9 @@ body.history-panel-resizing {
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
   min-width: 0;
   flex-shrink: 0;
 }
@@ -5360,16 +5388,18 @@ body.history-panel-resizing {
 
 .chat-text-title {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.28em;
   margin-top: 2px;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.12;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
   letter-spacing: -0.01em;
 }
 
 .chat-text-title span {
-  display: block;
+  display: inline;
 }
 
 .chat-link-host {
@@ -7319,6 +7349,10 @@ body.history-panel-resizing {
   gap: 0;
 }
 
+.search-sessions-section--loading {
+  pointer-events: none;
+}
+
 .search-session-item {
   display: flex;
   flex-direction: column;
@@ -7329,6 +7363,11 @@ body.history-panel-resizing {
   padding-bottom: 10px;
   margin-bottom: 10px;
   border-bottom: 1px solid var(--stroke-subtle);
+}
+
+.search-session-item-expanded:not(:last-child) {
+  padding-bottom: var(--space-5);
+  margin-bottom: var(--space-5);
 }
 
 .search-session-answer {
@@ -7378,6 +7417,10 @@ body.history-panel-resizing {
 .search-session-option:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+
+.search-session-option .search-menu-option-preview {
+  color: rgba(255, 255, 255, 0.7);
 }
 
 .notes-search-subtitle {
@@ -7626,7 +7669,58 @@ body.history-panel-resizing {
 }
 
 .notes-search-grid {
-  --notes-feed-gap: 14px;
+  --notes-feed-gap: var(--notes-grid-gap, var(--space-4));
+  --notes-card-height: var(--notes-card-min-height, 212px);
+  --notes-card-min-height: 212px;
+  --notes-card-padding-block: 10px;
+  --notes-card-padding-inline-sm: 18px;
+  --notes-card-padding-inline-md: 20px;
+  --notes-card-padding-inline-lg: 22px;
+  --notes-grid-gap: var(--space-4);
+}
+
+.notes-search-grid .notes-feed-row {
+  justify-content: flex-start;
+}
+
+.notes-search-grid .notes-feed-row > .note-card {
+  --note-card-padding-block-edge: var(--notes-card-padding-block);
+  --note-card-padding-block-start: var(--note-card-padding-block-edge);
+  --note-card-padding-block-end: var(--note-card-padding-block-edge);
+  --note-card-padding-inline-start: var(--notes-card-padding-inline-sm);
+  --note-card-padding-inline-end: calc(var(--notes-card-padding-inline-sm) + 2px);
+  --note-card-header-body-gap: 2px;
+  min-height: var(--notes-card-height);
+  padding:
+    var(--note-card-padding-block-start)
+    var(--note-card-padding-inline-end)
+    var(--note-card-padding-block-end)
+    var(--note-card-padding-inline-start);
+}
+
+.notes-search-grid .notes-feed-row > .note-card .note-title {
+  margin-bottom: 6px;
+}
+
+.notes-search-grid.notes-feed--density-compact .notes-feed-row > .note-card--size-sm,
+.notes-search-grid.notes-feed--density-compact .notes-feed-row > .note-card--size-md,
+.notes-search-grid.notes-feed--density-compact .notes-feed-row > .note-card--size-lg {
+  flex: 0 1 calc((100% - 2 * var(--notes-feed-gap)) / 3);
+  max-width: calc((100% - 2 * var(--notes-feed-gap)) / 3);
+  min-width: 0;
+  width: auto;
+}
+
+@media (min-width: 1024px) {
+  .notes-search-grid.notes-feed--density-compact .notes-feed-row {
+    flex-wrap: nowrap;
+  }
+
+  .notes-search-grid.notes-feed--density-compact .notes-feed-row > .note-card--size-sm,
+  .notes-search-grid.notes-feed--density-compact .notes-feed-row > .note-card--size-md,
+  .notes-search-grid.notes-feed--density-compact .notes-feed-row > .note-card--size-lg {
+    min-width: 0;
+  }
 }
 
 /* Notes canvas: fixed-width cards, left-aligned from sidebar through main column */
@@ -9867,6 +9961,11 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   border-bottom: 1px solid var(--stroke-subtle);
 }
 
+.modal--slide .search-session-item-expanded:not(:last-child) {
+  padding-bottom: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
 .modal--slide .search-sessions-empty {
   padding: 6px 12px;
   font-family: Menlo, monospace;
@@ -9913,6 +10012,10 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
 
 .modal--slide .search-session-option:hover:not(:disabled) .search-menu-option-preview {
   text-shadow: 0 0 10px rgba(139, 106, 212, 0.28);
+}
+
+.modal--slide .search-session-option .search-menu-option-preview {
+  color: rgba(255, 255, 255, 0.7);
 }
 
 .modal--slide .search-session-option:focus-visible {
@@ -10823,12 +10926,11 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
 
 .settings-usage-meter-fill {
   display: block;
-  width: 100%;
+  width: 0;
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, #8b6ad4, #4a7fd4);
-  transform-origin: left center;
-  transition: transform 280ms var(--settings-ease-out);
+  transition: width 280ms var(--settings-ease-out);
 }
 
 .settings-segmented {
@@ -10837,7 +10939,7 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   gap: 2px;
   padding: 3px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--stroke-muted);
   background: rgba(255, 255, 255, 0.03);
 }
 
@@ -10869,7 +10971,7 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
 .settings-segmented-option-active {
   background: rgba(57, 44, 89, 0.4);
   color: var(--text-primary);
-  box-shadow: inset 0 0 0 1px rgba(139, 106, 212, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(139, 106, 212, 0.28);
 }
 
 .settings-segmented-option:disabled {
@@ -12523,12 +12625,6 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
 
 /* Compact paste footer: tablet + mobile */
 @media (max-width: 1023px) {
-  .input-header {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-
   .input-info-button {
     justify-content: flex-start;
     align-self: auto;
@@ -12537,6 +12633,7 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   .input-header-actions {
     width: auto;
     justify-content: flex-end;
+    justify-self: end;
   }
 
   :root {
@@ -12629,7 +12726,7 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   }
 
   .chat-text-title {
-    font-size: 17px;
+    font-size: 12px;
   }
 
   .hero-title-guest-line1 {
@@ -13071,9 +13168,11 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   .app-body-authenticated > .app-mobile-slide-track > .app-mobile-main-column:not(:has(.notes-panel)) > .nav.nav-authenticated .nav-actions {
     margin-right: 0;
     padding-right: 0;
+    gap: 8px;
   }
 
-  .app-body-authenticated > .app-mobile-slide-track > .app-mobile-main-column:not(:has(.notes-panel)) > .nav.nav-authenticated .nav-search-button {
+  .app-body-authenticated > .app-mobile-slide-track > .app-mobile-main-column:not(:has(.notes-panel)) > .nav.nav-authenticated .nav-search-button,
+  .app-body-authenticated > .app-mobile-slide-track > .app-mobile-main-column:not(:has(.notes-panel)) > .nav.nav-authenticated .nav-theme-button {
     width: 36px;
     height: 36px;
     min-width: 36px;
@@ -13274,7 +13373,8 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   }
 
   .nav-authenticated .nav-view-chats-button,
-  .nav-authenticated .nav-new-chat-button {
+  .nav-authenticated .nav-new-chat-button,
+  .nav-authenticated .nav-theme-button {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -13291,13 +13391,15 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   }
 
   .nav-authenticated .nav-view-chats-button:hover,
-  .nav-authenticated .nav-new-chat-button:hover {
+  .nav-authenticated .nav-new-chat-button:hover,
+  .nav-authenticated .nav-theme-button:hover {
     color: rgba(255, 255, 255, 1);
     background: transparent;
   }
 
   .nav-authenticated .nav-view-chats-icon,
-  .nav-authenticated .nav-new-chat-icon {
+  .nav-authenticated .nav-new-chat-icon,
+  .nav-authenticated .nav-theme-button-icon {
     display: block;
     width: var(--mobile-auth-nav-icon-size);
     height: var(--mobile-auth-nav-icon-size);
@@ -13922,7 +14024,7 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   }
 
   .chat-text-title {
-    font-size: calc(18px * var(--attachment-card-ui-scale));
+    font-size: calc(12px * var(--attachment-card-ui-scale));
   }
 
   .uploaded-file-name {
@@ -14410,7 +14512,7 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
     max-height: none;
   }
 
-  .note-card-footer-dropdown:not(.note-card-footer-menu-portal) {
+  .note-card-footer-dropdown:not(.note-card-footer-menu-portal):not(.note-card-color-dropdown-portal) {
     transform: translateX(-50%) scale(0.9);
     transform-origin: bottom center;
   }
@@ -14418,6 +14520,31 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   .note-card-footer-menu-portal {
     transform: scale(0.9);
     transform-origin: top right;
+  }
+
+  .note-card-color-dropdown-portal {
+    transform: scale(1.35);
+    transform-origin: top left;
+    gap: 12px;
+    padding: 12px 14px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .note-card-color-dropdown-portal .note-card-color-swatch {
+    width: 44px;
+    height: 44px;
+    padding: 8px;
+    background-clip: content-box;
+    box-sizing: border-box;
+  }
+
+  .note-card-color-dropdown-portal .note-card-color-swatch-none {
+    width: 44px;
+    height: 44px;
+    padding: 8px;
+    background-clip: content-box;
+    box-sizing: border-box;
   }
 
   .notes-feed.notes-feed--grid .note-card .card-footer {
@@ -15170,7 +15297,6 @@ html[data-theme="light"] .app:not(.app-guest) :is(
   .conversation-time-stamp,
   .settings-group:not(.settings-group-danger),
   .settings-input,
-  .settings-segmented,
   .settings-integration-row:not(.settings-integration-row-active),
   .settings-modal-row:not(.settings-modal-row-active),
   .note-card-color-swatch:not(.note-card-color-swatch-active),
@@ -15189,7 +15315,6 @@ html[data-theme="light"] .note-card-modal-overlay :is(
 html[data-theme="light"] .settings-modal-panel :is(
   .settings-group:not(.settings-group-danger),
   .settings-input,
-  .settings-segmented,
   .settings-integration-row:not(.settings-integration-row-active),
   .settings-modal-row:not(.settings-modal-row-active),
   .settings-field,
@@ -15264,6 +15389,30 @@ html[data-theme="light"] .app:not(.app-guest) .input-header-preview-placeholder 
 html[data-theme="light"] .app:not(.app-guest) .settings-modal-spinner {
   border-color: rgba(0, 0, 0, 0.22);
   border-top-color: transparent;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .input-textarea-extraction-lottie {
+  mix-blend-mode: normal;
+  filter: brightness(0);
+  opacity: 1;
+}
+
+html[data-theme="light"] .app:not(.app-guest) :is(
+  .conversation-loading-spinner,
+  .notion-export-spinner
+),
+html[data-theme="light"] .note-card-modal-overlay .notion-export-spinner {
+  border-color: rgba(0, 0, 0, 0.32);
+  border-top-color: transparent;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .auth-bootstrap-spinner {
+  border-color: rgba(0, 0, 0, 0.12);
+  border-top-color: rgba(0, 0, 0, 0.5);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .conversation-loading {
+  color: rgba(0, 0, 0, 0.45);
 }
 
 html[data-theme="light"] .app:not(.app-guest) .history-list {
@@ -15362,7 +15511,11 @@ html[data-theme="light"] .app:not(.app-guest) .history-new-button:focus-visible 
 }
 
 html[data-theme="light"] .app:not(.app-guest) .history-sort-option-active {
-  color: #1a1a1a;
+  color: #000000;
+}
+
+html[data-theme="light"] .history-panel-dropdown-portal .history-sort-option-active {
+  color: #000000;
 }
 
 html[data-theme="light"] .app:not(.app-guest) .history-tabs-indicator,
@@ -15387,6 +15540,82 @@ html[data-theme="light"] .app:not(.app-guest) .notes-search-form .notes-search-b
   background: rgba(103, 121, 206, 0.92);
 }
 
+html[data-theme="light"] .app:not(.app-guest) .notes-search-form .notes-search-button .spinner {
+  border-color: #ffffff;
+  border-top-color: transparent;
+}
+
+/* Search modal — relevant cards use brand blue with white content */
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-answer {
+  background: #ffffff;
+  background-image: none;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  box-shadow: none;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-answer-label {
+  color: rgba(26, 26, 26, 0.55);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-answer-text {
+  color: #1a1a1a;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .modal-search .search-session-option .search-menu-option-preview {
+  color: rgba(26, 26, 26, 0.5);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-grid .note-card.color-default {
+  background: #6779ce;
+  background-image: none;
+  --note-stroke-color: rgba(255, 255, 255, 0.16);
+  --notes-card-shadow-rest: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  --notes-card-shadow-hover:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 8px 24px rgba(0, 0, 0, 0.08);
+  --notes-card-shadow-selected:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    0 0 0 3px rgba(255, 255, 255, 0.12);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-grid .note-card.color-default .note-title {
+  color: #ffffff;
+  -webkit-text-fill-color: #ffffff;
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-grid .note-card.color-default .note-content {
+  color: #ffffff;
+  opacity: 0.88;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-grid .note-card.color-default .card-header-number,
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-grid .note-card.color-default .card-header-hash,
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-grid .note-card.color-default .card-header-index {
+  color: #ffffff;
+  opacity: 0.72;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-grid .note-card.color-default .action-btn,
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-grid .note-card.color-default .action-btn svg {
+  color: #ffffff;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-grid .note-card.color-default .action-btn .card-action-icon,
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-grid .note-card.color-default .card-expand-icon {
+  filter: brightness(0) invert(1);
+  opacity: 0.72;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-grid .note-card.color-default .action-btn:hover .card-action-icon,
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-grid .note-card.color-default .action-btn:focus-visible .card-action-icon,
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-grid .note-card.color-default .card-header-expand:hover .card-expand-icon,
+html[data-theme="light"] .app:not(.app-guest) .modal-search .notes-search-grid .note-card.color-default .card-header-expand:focus-visible .card-expand-icon {
+  opacity: 1;
+}
+
 html[data-theme="light"] .app:not(.app-guest) .history-new-chat-fab,
 html[data-theme="light"] .app:not(.app-guest) .history-settings-fab {
   background: rgb(103, 121, 206);
@@ -15400,6 +15629,28 @@ html[data-theme="light"] .app:not(.app-guest) .history-settings-fab .history-pan
 html[data-theme="light"] .app:not(.app-guest) .history-settings-fab:hover .history-panel-account-settings-icon {
   filter: brightness(0) invert(1) !important;
   opacity: 1 !important;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-panel-collapsed-icon {
+  filter: brightness(0);
+  opacity: 1;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-theme-button-icon {
+  filter: brightness(0);
+  opacity: 0.55;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .nav-theme-button-icon {
+  filter: brightness(0);
+  opacity: 0.55;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .history-theme-button:hover .history-theme-button-icon,
+html[data-theme="light"] .app:not(.app-guest) .history-theme-button:focus-visible .history-theme-button-icon,
+html[data-theme="light"] .app:not(.app-guest) .nav-theme-button:hover .nav-theme-button-icon,
+html[data-theme="light"] .app:not(.app-guest) .nav-theme-button:focus-visible .nav-theme-button-icon {
+  opacity: 0.85;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -15559,7 +15810,7 @@ html[data-theme="light"] .app:not(.app-guest) :is(
   [class*="split-"],
   [class*="export-"],
   [class*="selection-"]
-):not(.history-item-menu-option-delete):not(.history-error):not(.btn-refract):not(.history-new-button):not(.history-new-chat-fab):not(.history-settings-fab):not(.history-tab-active):not(.history-item-active):not(.split-mode-option-active):not(.history-item-title):not(.history-sidebar-search-match):not(.history-sidebar-search-dim):not(.split-mode-option-label):not(.split-mode-option-default):not(.split-mode-option-desc):not(.card-header-hash):not(.card-header-index):not(.note-content):not(.settings-modal-nav-item-active):not(.settings-modal-nav-label):not(.settings-modal-nav-icon):not(.settings-modal-nav-icon-image):not(.settings-segmented-option-active):not(.settings-select):not(.settings-action-button):not(.notes-search-button) {
+):not(.history-item-menu-option-delete):not(.history-error):not(.btn-refract):not(.history-new-button):not(.history-new-chat-fab):not(.history-settings-fab):not(.history-tab-active):not(.history-item-active):not(.split-mode-option-active):not(.history-item-title):not(.history-sidebar-search-match):not(.history-sidebar-search-dim):not(.split-mode-option-label):not(.split-mode-option-default):not(.split-mode-option-desc):not(.card-header-hash):not(.card-header-index):not(.note-content):not(.settings-modal-nav-item-active):not(.settings-modal-nav-label):not(.settings-modal-nav-icon):not(.settings-modal-nav-icon-image):not(.settings-segmented-option-active):not(.settings-select):not(.settings-action-button):not(.notes-search-button):not(.notes-search-answer-label):not(.notes-search-answer-text):not(.search-menu-option-preview) {
   color: #1a1a1a;
 }
 
@@ -16244,6 +16495,8 @@ html[data-theme="light"] .app:not(.app-guest) :is(
   .nav-view-chats-button:hover,
   .nav-new-chat-button,
   .nav-new-chat-button:hover,
+  .nav-theme-button,
+  .nav-theme-button:hover,
   .nav-export-button,
   .nav-export-button:hover,
   .nav-export-button-open,

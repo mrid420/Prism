@@ -10,6 +10,7 @@ function prefersReducedMotion() {
 export default function SlideModalShell({
   open,
   onClose,
+  onCloseStart,
   overlayClassName = "",
   panelClassName = "",
   dialogLabelledBy,
@@ -19,6 +20,7 @@ export default function SlideModalShell({
   const [mounted, setMounted] = useState(open)
   const [exiting, setExiting] = useState(false)
   const onCloseRef = useRef(onClose)
+  const onCloseStartRef = useRef(onCloseStart)
   const prevOpenRef = useRef(open)
   const finishedExitRef = useRef(false)
   const panelRef = useRef(null)
@@ -27,6 +29,10 @@ export default function SlideModalShell({
   useEffect(() => {
     onCloseRef.current = onClose
   }, [onClose])
+
+  useEffect(() => {
+    onCloseStartRef.current = onCloseStart
+  }, [onCloseStart])
 
   const finishExit = useCallback(() => {
     if (finishedExitRef.current) return
@@ -54,6 +60,7 @@ export default function SlideModalShell({
 
   const beginClose = useCallback(() => {
     if (exiting) return
+    onCloseStartRef.current?.()
     setExiting(true)
   }, [exiting])
 

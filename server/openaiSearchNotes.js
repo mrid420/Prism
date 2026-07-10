@@ -5,7 +5,9 @@ import {
   sendError,
 } from '../lib/api/guestRequest.js'
 import {
+  buildAuthenticatedUsageSnapshot,
   enforceUserSearch,
+  getAccountUsageSnapshot,
   handlePlanLimitError,
 } from '../lib/api/planLimits.js'
 import { searchNotes } from './openai/searchNotes.js'
@@ -20,15 +22,13 @@ export default async function handler(req, res) {
   const question = typeof body?.question === 'string' ? body.question : ''
   const notes = Array.isArray(body?.notes) ? body.notes : []
 
-  let planUsage = null
   let _authResult
 
   try {
     _authResult = await enforceGuestRequestLimits(req, res, { consumeSplit: false })
 
     if (_authResult.user) {
-      const searchResult = await enforceUserSearch(_authResult.user)
-      planUsage = searchResult.usage
+      await enforceUserSearch(_authResult.user)
     }
   } catch (error) {
     if (handleGuestLimitError(res, error)) return
@@ -42,7 +42,7 @@ export default async function handler(req, res) {
     if (distinctId) {
       const posthog = createPostHogClient()
       const sessionId = resolveSessionId(req)
-      posthog.capture({
+      void posthog.capture({
         distinctId,
         event: 'notes_searched',
         properties: {
@@ -50,8 +50,15 @@ export default async function handler(req, res) {
           ...(sessionId ? { $session_id: sessionId } : {}),
         },
       })
-      await posthog.shutdown()
+      void posthog.shutdown()
     }
+
+    let planUsage = null
+    if (_authResult?.user) {
+      const snapshot = await getAccountUsageSnapshot(_authResult.user)
+      planUsage = buildAuthenticatedUsageSnapshot(snapshot)
+    }
+
     return res.status(200).json({
       ...result,
       ...(planUsage ? { planUsage } : {}),

@@ -22,6 +22,8 @@ import noteIcon from "../assets/note.svg"
 import expandIcon from "../assets/expand.svg"
 import eyeIcon from "../assets/eye.svg"
 import triDropdownIcon from "../assets/tri_dropdown.svg"
+import moonIcon from "../assets/moon.svg"
+import sunIcon from "../assets/sun.svg"
 import noteShareIcon from "../assets/share.svg"
 import googleIcon from "../assets/google.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
@@ -36,7 +38,6 @@ import {
 } from "./NotesFeedGrid.jsx"
 import {
   buildNoteSizeContext,
-  getNoteCardSize,
   getNoteCardSizeClass,
   prepareNotesFeed,
 } from "./lib/noteCardSize.js"
@@ -108,7 +109,7 @@ import {
   updateConversationTitle,
   updateConversationLabelColor,
 } from "./lib/supabase"
-import { syncPlanUsageFromServer } from "./lib/planUsage.js"
+import { refreshPlanUsage, applyPlanUsageUpdate } from "./lib/planUsage.js"
 import { useAppTheme } from "./useAppTheme.js"
 import { useCardDensity } from "./useCardDensity.js"
 import { usePasteDefaults } from "./usePasteDefaults.js"
@@ -855,22 +856,22 @@ function SearchIcon() {
 
 function SearchSessionItem({
   session,
-  expanded,
   onToggle,
   rowCapacity,
   onViewConversation,
   onExportDestination,
 }) {
+  const expanded = session.isExpanded === true
   const searchDisplayedNotes = useMemo(() => {
     const relevantNotes = session.result?.relevantNotes ?? []
-    return relevantNotes.map((note, index) => ({
-      note,
-      index,
-      size: getNoteCardSize(note, {
-        searchRank: index,
-        totalNotes: relevantNotes.length,
-      }),
-    }))
+    const items = relevantNotes.map((note, index) => ({ note, index }))
+    const getContextForNote = buildNoteSizeContext({
+      totalNotes: relevantNotes.length,
+    })
+    return applyCardDensityToFeedNotes(
+      prepareNotesFeed(items, getContextForNote),
+      "compact"
+    )
   }, [session.result])
 
   return (
@@ -899,7 +900,7 @@ function SearchSessionItem({
                 {session.result.relevantNotes.length} relevant note{session.result.relevantNotes.length === 1 ? "" : "s"}
               </p>
               <NotesFeedFromDisplayed
-                className="notes-search-grid"
+                className="notes-search-grid notes-feed--density-compact"
                 displayedNotes={searchDisplayedNotes}
                 rowCapacity={rowCapacity}
                 includeBatchMarkers={false}
@@ -912,7 +913,6 @@ function SearchSessionItem({
                     title={note.title}
                     content={note.content}
                     source={note.source}
-                    colorIndex={note.colorIndex ?? undefined}
                     size={size}
                     onColorChange={() => {}}
                     onViewConversation={() => onViewConversation(note)}
@@ -931,8 +931,8 @@ function SearchSessionItem({
 function SearchModalFlow({
   open,
   onClose,
+  onCloseStart,
   searchSessions,
-  expandedSearchSessionId,
   onToggleSearchSession,
   query,
   onQueryChange,
@@ -945,7 +945,7 @@ function SearchModalFlow({
   onExportDestination,
 }) {
   const titleId = useId()
-  const rowCapacity = useNoteFeedRowCapacity()
+  const rowCapacity = useNoteFeedRowCapacity("compact")
   const searchPlaceholder = signedIn
     ? "Search across everything you have saved in Prism."
     : "Ask about the notes in your current chat."
@@ -955,6 +955,7 @@ function SearchModalFlow({
     <SlideModalShell
       open={open}
       onClose={onClose}
+      onCloseStart={onCloseStart}
       panelClassName="modal-search"
       dialogLabelledBy={titleId}
     >
@@ -1001,12 +1002,11 @@ function SearchModalFlow({
             {error && <div className="error-box notes-search-error">{error}</div>}
 
             {searchSessions.length > 0 ? (
-              <div className="search-sessions-section">
+              <div className={`search-sessions-section${loading ? " search-sessions-section--loading" : ""}`}>
                 {searchSessions.map(session => (
                   <SearchSessionItem
                     key={session.id}
                     session={session}
-                    expanded={expandedSearchSessionId === session.id}
                     onToggle={() => onToggleSearchSession(session.id)}
                     rowCapacity={rowCapacity}
                     onViewConversation={onViewConversation}
@@ -1276,7 +1276,11 @@ const NoteCardFooterToolbar = ({
                   colorIndex != null && colorIndex % TOPIC_COLORS.length === index ? " note-card-color-swatch-active" : ""
                 }`}
                 style={{ background: topicColor.dot }}
+                onPointerDown={(event) => {
+                  event.stopPropagation()
+                }}
                 onClick={(event) => {
+                  event.preventDefault()
                   event.stopPropagation()
                   onSelectColor(index)
                 }}
@@ -1288,7 +1292,11 @@ const NoteCardFooterToolbar = ({
               type="button"
               role="menuitem"
               className="note-card-color-swatch note-card-color-swatch-none"
+              onPointerDown={(event) => {
+                event.stopPropagation()
+              }}
               onClick={(event) => {
+                event.preventDefault()
                 event.stopPropagation()
                 onSelectColor(null)
               }}
@@ -3460,14 +3468,7 @@ function applyPlanLimitError(error, { setPlanLimitModal, setPlanUsage } = {}) {
   if (!isPlanLimitError(error)) return false
 
   if (error.planUsage) {
-    setPlanUsage?.(prev => ({
-      ...(prev ?? {}),
-      ...error.planUsage,
-      usage: error.planUsage.usage ?? prev?.usage,
-      limits: error.planUsage.limits ?? prev?.limits,
-      clusters: error.planUsage.clusters ?? prev?.clusters,
-      features: error.planUsage.features ?? prev?.features,
-    }))
+    applyPlanUsageUpdate(setPlanUsage, error.planUsage)
   }
 
   openPlanLimitModal(setPlanLimitModal, {
@@ -3573,6 +3574,7 @@ function normalizeSearchSession(session) {
     query,
     result,
     createdAt: session.createdAt || new Date().toISOString(),
+    isExpanded: false,
   }
 }
 
@@ -3594,9 +3596,12 @@ function readStoredSearchSessions() {
 
 function writeStoredSearchSessions(sessions) {
   if (typeof localStorage === "undefined") return
+  const persisted = sessions
+    .slice(0, SEARCH_SESSIONS_LIMIT)
+    .map(({ isExpanded, ...session }) => session)
   localStorage.setItem(
     SEARCH_SESSIONS_STORAGE_KEY,
-    JSON.stringify(sessions.slice(0, SEARCH_SESSIONS_LIMIT))
+    JSON.stringify(persisted)
   )
 }
 
@@ -3607,12 +3612,17 @@ function upsertSearchSession(sessions, query, result) {
     query: normalizedQuery,
     result: compactSearchResultForStorage(result),
     createdAt: new Date().toISOString(),
+    isExpanded: true,
   }
 
-  return [
+  const updated = [
     nextSession,
-    ...sessions.filter(session => session.query.trim().toLowerCase() !== normalizedQuery.toLowerCase()),
+    ...sessions
+      .filter(session => session.query.trim().toLowerCase() !== normalizedQuery.toLowerCase())
+      .map(session => ({ ...session, isExpanded: false })),
   ].slice(0, SEARCH_SESSIONS_LIMIT)
+
+  return { updated, newSessionId: nextSession.id }
 }
 
 function compareClusterTitles(a, b) {
@@ -4158,6 +4168,26 @@ function NavMenuIcon() {
 function HistorySearchIcon() {
   return (
     <img className="history-search-button-icon" src={searchIcon} alt="" aria-hidden="true" />
+  )
+}
+
+function HistoryThemeToggleButton({ theme, onThemeChange, className = "", iconClassName = "history-theme-button-icon" }) {
+  const isLight = theme === "light"
+  return (
+    <button
+      type="button"
+      className={`history-theme-button${className ? ` ${className}` : " history-arrow-button"}`}
+      onClick={() => onThemeChange(isLight ? "dark" : "light")}
+      aria-label={isLight ? "Switch to dark mode" : "Switch to light mode"}
+      title={isLight ? "Switch to dark mode" : "Switch to light mode"}
+    >
+      <img
+        className={iconClassName}
+        src={isLight ? moonIcon : sunIcon}
+        alt=""
+        aria-hidden="true"
+      />
+    </button>
   )
 }
 
@@ -5799,6 +5829,8 @@ function HistoryPanel({
   onOpenSettings,
   onActiveTabChange,
   historyTabResetKey = 0,
+  theme = "dark",
+  onThemeChange,
 }) {
   const [activeTab, setActiveTab] = useState("chats")
 
@@ -6460,16 +6492,21 @@ function HistoryPanel({
 
           <div className="history-header-actions">
             {!mobileHistorySearchOpen && (
-              <button
-                className={`history-arrow-button${mobileHistorySearchOpen ? " history-arrow-button-open" : ""}`}
-                type="button"
-                onClick={handleHistorySearchButtonClick}
-                aria-label={activeTab === "chats" ? "Search chats" : "Search clusters"}
-                aria-expanded={mobileHistorySearchOpen}
-                title={activeTab === "chats" ? "Search chats" : "Search clusters"}
-              >
-                <HistorySearchIcon />
-              </button>
+              <>
+                {!isMobileDrawer && onThemeChange && (
+                  <HistoryThemeToggleButton theme={theme} onThemeChange={onThemeChange} />
+                )}
+                <button
+                  className={`history-arrow-button${mobileHistorySearchOpen ? " history-arrow-button-open" : ""}`}
+                  type="button"
+                  onClick={handleHistorySearchButtonClick}
+                  aria-label={activeTab === "chats" ? "Search chats" : "Search clusters"}
+                  aria-expanded={mobileHistorySearchOpen}
+                  title={activeTab === "chats" ? "Search chats" : "Search clusters"}
+                >
+                  <HistorySearchIcon />
+                </button>
+              </>
             )}
             {mobileHistorySearchOpen ? (
               <button
@@ -7596,7 +7633,6 @@ export default function App() {
   const [aiSearchLoading, setAiSearchLoading] = useState(false)
   const [aiSearchError, setAiSearchError] = useState("")
   const [searchSessions, setSearchSessions] = useState(readStoredSearchSessions)
-  const [expandedSearchSessionId, setExpandedSearchSessionId] = useState(null)
   const [loadingMessage, setLoadingMessage] = useState("")
   const [transcript, setTranscript] = useState("")
   const [modalSegments, setModalSegments] = useState([])
@@ -7615,6 +7651,8 @@ export default function App() {
   const modalScrollYRef = useRef(0)
   const modalScrollLockRef = useRef(false)
   const aiSearchRequestRef = useRef(0)
+  const searchCorpusRef = useRef({ promise: null, corpus: null })
+  const suppressSearchSessionToggleUntilRef = useRef(0)
 
   const [user, setUser] = useState(null)
   const [authReady, setAuthReady] = useState(false)
@@ -7623,6 +7661,9 @@ export default function App() {
   const [guestLimitModalOpen, setGuestLimitModalOpen] = useState(false)
   const [planLimitModal, setPlanLimitModal] = useState(null)
   const [planUsage, setPlanUsage] = useState(null)
+  const handleRefreshPlanUsage = useCallback(() => {
+    void refreshPlanUsage(setPlanUsage)
+  }, [])
   const [deleteConfirm, setDeleteConfirm] = useState(null)
   const [deleteConfirming, setDeleteConfirming] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -7980,11 +8021,7 @@ export default function App() {
         } else {
           setHistoryError(profileResult.error.message)
         }
-        void syncPlanUsageFromServer()
-          .then(snapshot => {
-            if (!snapshot?.guest) setPlanUsage(snapshot)
-          })
-          .catch(() => {})
+        void refreshPlanUsage(setPlanUsage)
         setConversations(conversationData)
         setDeletedConversations(deletedData)
         if (userId) {
@@ -8089,11 +8126,7 @@ export default function App() {
       return undefined
     }
 
-    void syncPlanUsageFromServer()
-      .then(snapshot => {
-        if (!snapshot?.guest) setPlanUsage(snapshot)
-      })
-      .catch(() => {})
+    void refreshPlanUsage(setPlanUsage)
   }, [user?.id])
 
   useEffect(() => {
@@ -8142,6 +8175,9 @@ export default function App() {
     setSettingsSection(validSections.includes(section) ? section : "account")
     setSettingsView("full")
     setSettingsOpen(true)
+    if (user) {
+      handleRefreshPlanUsage()
+    }
   }
 
   function closeSettingsModal() {
@@ -8261,8 +8297,32 @@ export default function App() {
     setGoogleDocsExportContext(context)
   }
 
+  function collapseAllSearchSessions(sessions) {
+    return sessions.map(session => ({ ...session, isExpanded: false }))
+  }
+
   function openSearchModal() {
     setSearchOpen(true)
+    setSearchSessions(prev => collapseAllSearchSessions(prev))
+    if (user) {
+      searchCorpusRef.current = {
+        promise: loadSavedCards()
+          .then(cards => {
+            const corpus = cards.map(normalizeSavedNote)
+            searchCorpusRef.current.corpus = corpus
+            return corpus
+          })
+          .catch(() => {
+            searchCorpusRef.current = { promise: null, corpus: null }
+            return null
+          }),
+        corpus: null,
+      }
+    }
+  }
+
+  function collapseSearchSessions() {
+    setSearchSessions(prev => collapseAllSearchSessions(prev))
   }
 
   function closeSearchModal() {
@@ -8270,12 +8330,22 @@ export default function App() {
     setSearchOpen(false)
     setAiQuery("")
     setAiSearchError("")
-    setExpandedSearchSessionId(null)
+    setSearchSessions(prev => collapseAllSearchSessions(prev))
     setAiSearchLoading(false)
+    searchCorpusRef.current = { promise: null, corpus: null }
   }
 
   function toggleSearchSession(sessionId) {
-    setExpandedSearchSessionId(prev => (prev === sessionId ? null : sessionId))
+    if (Date.now() < suppressSearchSessionToggleUntilRef.current) return
+
+    setSearchSessions(prev => {
+      const target = prev.find(session => session.id === sessionId)
+      const willExpand = !target?.isExpanded
+      return prev.map(session => ({
+        ...session,
+        isExpanded: session.id === sessionId ? willExpand : false,
+      }))
+    })
   }
 
   function clearConversationSearch() {
@@ -8316,11 +8386,8 @@ export default function App() {
       const result = await searchNotes(conversationQuery, corpus)
       setConversationSearchResult(result)
       if (user) {
-        void syncPlanUsageFromServer()
-          .then(snapshot => {
-            if (!snapshot?.guest) setPlanUsage(snapshot)
-          })
-          .catch(() => {})
+        applyPlanUsageUpdate(setPlanUsage, result.planUsage)
+        void refreshPlanUsage(setPlanUsage)
       }
     } catch (error) {
       if (applyPlanLimitError(error, { setPlanLimitModal, setPlanUsage })) {
@@ -8596,8 +8663,17 @@ export default function App() {
       let corpus
 
       if (user) {
-        const cards = await loadSavedCards()
-        corpus = cards.map(normalizeSavedNote)
+        const cached = searchCorpusRef.current
+        if (cached.corpus) {
+          corpus = cached.corpus
+        } else if (cached.promise) {
+          corpus = await cached.promise
+        }
+        if (!corpus) {
+          const cards = await loadSavedCards()
+          corpus = cards.map(normalizeSavedNote)
+          searchCorpusRef.current.corpus = corpus
+        }
       } else {
         corpus = normalizeNotesForSearch(
           notes.map((note, index) => ({ ...note, id: `session-${index}` }))
@@ -8606,22 +8682,17 @@ export default function App() {
 
       const result = await searchNotes(submittedQuery, corpus)
       if (requestId !== aiSearchRequestRef.current) return
-      let expandedId = null
+      if (user) {
+        applyPlanUsageUpdate(setPlanUsage, result.planUsage)
+        void refreshPlanUsage(setPlanUsage)
+      }
       setSearchSessions(prev => {
-        const updated = upsertSearchSession(prev, submittedQuery, result)
+        const { updated } = upsertSearchSession(prev, submittedQuery, result)
         writeStoredSearchSessions(updated)
-        expandedId = updated[0]?.id ?? null
         return updated
       })
-      setExpandedSearchSessionId(expandedId)
+      suppressSearchSessionToggleUntilRef.current = Date.now() + 400
       setAiQuery("")
-      if (user) {
-        void syncPlanUsageFromServer()
-          .then(snapshot => {
-            if (!snapshot?.guest) setPlanUsage(snapshot)
-          })
-          .catch(() => {})
-      }
     } catch (error) {
       if (requestId !== aiSearchRequestRef.current) return
       if (applyPlanLimitError(error, { setPlanLimitModal, setPlanUsage })) {
@@ -9003,19 +9074,9 @@ export default function App() {
           if (!user && event?.guestUsage) {
             void refreshGuestUsageAfterSplit(event.guestUsage)
           }
-          if (user && event?.planUsage) {
-            setPlanUsage(prev => ({
-              ...(prev ?? {}),
-              usage: event.planUsage,
-              limits: prev?.limits,
-              clusters: prev?.clusters,
-              features: prev?.features,
-            }))
-            void syncPlanUsageFromServer()
-              .then(snapshot => {
-                if (!snapshot?.guest) setPlanUsage(snapshot)
-              })
-              .catch(() => {})
+          if (user) {
+            applyPlanUsageUpdate(setPlanUsage, event?.planUsage)
+            void refreshPlanUsage(setPlanUsage)
           }
         },
       })
@@ -10638,6 +10699,7 @@ export default function App() {
         logseqEnabled={logseqEnabled}
         onLogseqEnabledChange={setLogseqEnabled}
         onExportData={handleExportAllData}
+        onRefreshPlanUsage={handleRefreshPlanUsage}
       />
       {deleteConfirm && (
         <HistoryDeleteConfirmModal
@@ -10678,8 +10740,8 @@ export default function App() {
       <SearchModalFlow
         open={searchOpen}
         onClose={closeSearchModal}
+        onCloseStart={collapseSearchSessions}
         searchSessions={searchSessions}
-        expandedSearchSessionId={expandedSearchSessionId}
         onToggleSearchSession={toggleSearchSession}
         query={aiQuery}
         onQueryChange={setAiQuery}
@@ -10744,6 +10806,8 @@ export default function App() {
             onOpenSettings={openSettingsModal}
             onActiveTabChange={handleHistoryActiveTabChange}
             historyTabResetKey={historyTabResetKey}
+            theme={appTheme}
+            onThemeChange={setAppTheme}
           />
         )}
 
@@ -10806,6 +10870,14 @@ export default function App() {
               </button>
             )}
             {user && isMobileViewport && (activeConversationId || activeCluster) && (
+              <HistoryThemeToggleButton
+                theme={appTheme}
+                onThemeChange={setAppTheme}
+                className="nav-theme-button"
+                iconClassName="nav-theme-button-icon"
+              />
+            )}
+            {user && isMobileViewport && (activeConversationId || activeCluster) && (
               <button
                 type="button"
                 className="nav-new-chat-button"
@@ -10828,8 +10900,8 @@ export default function App() {
               </button>
             )}
             {isMobileViewport ? (
-              <div className="nav-export-slot">
-                {user && (activeConversationId || activeCluster) && visibleNotes.length > 0 && (
+              user && (activeConversationId || activeCluster) && visibleNotes.length > 0 && (
+                <div className="nav-export-slot">
                   <ShareMenu
                     variant="nav"
                     conversation={notesPanelConversation}
@@ -10841,8 +10913,8 @@ export default function App() {
                     shareStatus={canvasShareStatus}
                     exportPreferences={exportPreferences}
                   />
-                )}
-              </div>
+                </div>
+              )
             ) : (
               user && (activeConversationId || activeCluster) && visibleNotes.length > 0 && (
                 <ShareMenu
@@ -10859,14 +10931,24 @@ export default function App() {
               )
             )}
             {user && (
-              <button
-                className="nav-search-button"
-                onClick={openSearchModal}
-                aria-label="Search notes"
-                title="Search notes"
-              >
-                <SearchIcon />
-              </button>
+              <>
+                {isMobileViewport && !(activeConversationId || activeCluster) && (
+                  <HistoryThemeToggleButton
+                    theme={appTheme}
+                    onThemeChange={setAppTheme}
+                    className="nav-theme-button"
+                    iconClassName="nav-theme-button-icon"
+                  />
+                )}
+                <button
+                  className="nav-search-button"
+                  onClick={openSearchModal}
+                  aria-label="Search notes"
+                  title="Search notes"
+                >
+                  <SearchIcon />
+                </button>
+              </>
             )}
           </div>
         </nav>

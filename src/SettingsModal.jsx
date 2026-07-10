@@ -120,20 +120,30 @@ function SettingsSegmentedControl({ name, value, options, onChange, disabled = f
   )
 }
 
-function SettingsUsageMeter({ label, used, limit }) {
-  const ratio = limit == null ? (used > 0 ? 0.18 : 0) : Math.min(used / Math.max(limit, 1), 1)
-  const unlimited = limit == null
+const USAGE_METER_VISUAL_REFERENCE = {
+  imports: 10,
+  clusters: 5,
+  searches: 10,
+}
+
+function SettingsUsageMeter({ label, used, limit, visualReferenceLimit = 10 }) {
+  const normalizedUsed = Number.isFinite(Number(used)) ? Number(used) : 0
+  const normalizedLimit = limit == null ? null : Number(limit)
+  const meterDenominator = normalizedLimit ?? Math.max(Number(visualReferenceLimit) || 1, 1)
+  const ratio = Math.min(normalizedUsed / meterDenominator, 1)
+  const unlimited = normalizedLimit == null
+  const fillWidth = `${Math.max(ratio * 100, normalizedUsed > 0 ? 4 : 0)}%`
 
   return (
     <div className="settings-usage-meter">
       <div className="settings-usage-meter-head">
         <span className="settings-usage-meter-label">{label}</span>
-        <span className="settings-usage-meter-value">{formatUsageLine(used, limit)}</span>
+        <span className="settings-usage-meter-value">{formatUsageLine(normalizedUsed, normalizedLimit)}</span>
       </div>
       <div className="settings-usage-meter-track" aria-hidden="true">
         <span
           className={`settings-usage-meter-fill${unlimited ? " settings-usage-meter-fill-unlimited" : ""}`}
-          style={{ transform: `scaleX(${ratio})` }}
+          style={{ width: fillWidth }}
         />
       </div>
     </div>
@@ -654,16 +664,19 @@ function SubscriptionSettingsPanel({ user, profile, planUsage }) {
           label="Imports"
           used={imports?.count ?? 0}
           limit={imports?.limit ?? planUsage?.limits?.importsPerMonth ?? null}
+          visualReferenceLimit={USAGE_METER_VISUAL_REFERENCE.imports}
         />
         <SettingsUsageMeter
           label="Clusters"
           used={clusters?.count ?? 0}
           limit={clusters?.limit ?? planUsage?.limits?.maxClusters ?? null}
+          visualReferenceLimit={USAGE_METER_VISUAL_REFERENCE.clusters}
         />
         <SettingsUsageMeter
           label="Semantic searches"
           used={searches?.count ?? 0}
           limit={searches?.limit ?? planUsage?.limits?.semanticSearchesPerMonth ?? null}
+          visualReferenceLimit={USAGE_METER_VISUAL_REFERENCE.searches}
         />
       </div>
 
@@ -945,6 +958,7 @@ export default function SettingsModal({
   logseqEnabled,
   onLogseqEnabledChange,
   onExportData,
+  onRefreshPlanUsage,
 }) {
   const [activeSection, setActiveSection] = useState(initialSection)
   const [notionConnected, setNotionConnected] = useState(false)
@@ -1000,6 +1014,11 @@ export default function SettingsModal({
     document.addEventListener("keydown", handleKey)
     return () => document.removeEventListener("keydown", handleKey)
   }, [open, disconnecting, onClose])
+
+  useEffect(() => {
+    if (!open || activeSection !== "subscription") return
+    onRefreshPlanUsage?.()
+  }, [open, activeSection, onRefreshPlanUsage])
 
   useEffect(() => {
     if (!open) return

@@ -1,24 +1,36 @@
 import { callOpenAI } from './client.js'
 
 const SEARCH_MODEL = 'gpt-4o-mini'
-const MATCH_EXCERPT_MAX_LENGTH = 180
-const ANSWER_CONTENT_MAX_LENGTH = 3000
-const MATCH_BATCH_MAX_NOTES = 40
-const MATCH_BATCH_MAX_CHARS = 14000
-const MATCHES_PER_BATCH = 5
-const RERANK_CANDIDATE_LIMIT = 20
+const NOTE_EXCERPT_MAX_LENGTH = 500
+const PREFILTER_CANDIDATE_LIMIT = 12
 const FINAL_RELEVANT_NOTE_LIMIT = 5
-const MATCH_BATCH_CONCURRENCY = 3
+const MAX_OUTPUT_TOKENS = 700
 
-const matchSchema = {
+const STOP_WORDS = new Set([
+  'a', 'an', 'the', 'and', 'or', 'but', 'if', 'then', 'else', 'when', 'where', 'what',
+  'which', 'who', 'whom', 'whose', 'why', 'how', 'is', 'are', 'was', 'were', 'be',
+  'been', 'being', 'have', 'has', 'had', 'do', 'does', 'did', 'will', 'would',
+  'could', 'should', 'may', 'might', 'must', 'shall', 'can', 'to', 'of', 'in',
+  'on', 'at', 'for', 'from', 'by', 'with', 'about', 'into', 'through', 'during',
+  'before', 'after', 'above', 'below', 'between', 'under', 'again', 'further',
+  'once', 'here', 'there', 'all', 'each', 'few', 'more', 'most', 'other', 'some',
+  'such', 'no', 'nor', 'not', 'only', 'own', 'same', 'so', 'than', 'too', 'very',
+  'just', 'also', 'my', 'your', 'our', 'their', 'this', 'that', 'these', 'those',
+  'i', 'me', 'we', 'you', 'he', 'she', 'it', 'they', 'them', 'as', 'up', 'out',
+  'any', 'did', 'does', 'tell', 'show', 'find', 'give', 'get', 'know', 'notes',
+  'note', 'please', 'help',
+])
+
+const searchResponseSchema = {
   type: 'object',
   properties: {
+    answer: { type: 'string' },
     relevantNoteIds: {
       type: 'array',
       items: { type: 'string' },
     },
   },
-  required: ['relevantNoteIds'],
+  required: ['answer', 'relevantNoteIds'],
   additionalProperties: false,
 }
 
@@ -32,7 +44,7 @@ function buildNoteCatalog(notes) {
   return notes.map(note => ({
     id: String(note.id),
     title: note.title,
-    excerpt: truncateText(note.content, MATCH_EXCERPT_MAX_LENGTH),
+    excerpt: truncateText(note.content, NOTE_EXCERPT_MAX_LENGTH),
   }))
 }
 
@@ -48,135 +60,128 @@ function normalizeNotesForSearch(notes) {
   }))
 }
 
-function chunkNotesForMatching(notes) {
-  const chunks = []
-  let currentChunk = []
-  let currentChars = 0
-
-  for (const note of notes) {
-    const catalogEntry = buildNoteCatalog([note])[0]
-    const entryChars = JSON.stringify(catalogEntry).length
-    const wouldOverflowNoteCount = currentChunk.length >= MATCH_BATCH_MAX_NOTES
-    const wouldOverflowChars = currentChunk.length > 0 && currentChars + entryChars > MATCH_BATCH_MAX_CHARS
-
-    if (wouldOverflowNoteCount || wouldOverflowChars) {
-      chunks.push(currentChunk)
-      currentChunk = []
-      currentChars = 0
-    }
-
-    currentChunk.push(note)
-    currentChars += entryChars
-  }
-
-  if (currentChunk.length > 0) chunks.push(currentChunk)
-  return chunks
+function tokenize(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(token => token.length > 1 && !STOP_WORDS.has(token))
 }
 
-function parseMatchedNotes(outputText, notes, limit) {
+function scoreNoteAgainstQuestion(note, questionTokens, questionLower, now) {
+  const title = String(note.title || '').toLowerCase()
+  const content = String(note.content || '').toLowerCase()
+  const haystack = `${title}\n${content}`
+
+  let keywordScore = 0
+  for (const token of questionTokens) {
+    if (title.includes(token)) keywordScore += 4
+    else if (content.includes(token)) keywordScore += 1
+  }
+
+  if (questionLower.length > 4 && haystack.includes(questionLower)) {
+    keywordScore += 12
+  }
+
+  const createdAt = note.createdAt ? Date.parse(note.createdAt) : NaN
+  const ageDays = Number.isFinite(createdAt) ? (now - createdAt) / 86_400_000 : 365
+  const recencyScore = Math.max(0, 45 - ageDays) / 45
+
+  return keywordScore * 10 + recencyScore
+}
+
+function prefilterNotes(question, notes, limit = PREFILTER_CANDIDATE_LIMIT) {
+  if (notes.length <= limit) return notes
+
+  const questionLower = String(question || '').trim().toLowerCase()
+  const questionTokens = tokenize(questionLower)
+  const now = Date.now()
+
+  const scored = notes.map(note => ({
+    note,
+    score: scoreNoteAgainstQuestion(note, questionTokens, questionLower, now),
+  }))
+
+  scored.sort((a, b) => b.score - a.score)
+
+  const keywordHits = scored.filter(entry => entry.score >= 10)
+  if (keywordHits.length >= Math.min(5, limit)) {
+    return keywordHits.slice(0, limit).map(entry => entry.note)
+  }
+
+  const selected = []
+  const seen = new Set()
+
+  for (const entry of keywordHits) {
+    if (selected.length >= limit) break
+    const id = String(entry.note.id)
+    if (seen.has(id)) continue
+    seen.add(id)
+    selected.push(entry.note)
+  }
+
+  const byRecency = [...notes].sort((a, b) => {
+    const aTime = a.createdAt ? Date.parse(a.createdAt) : 0
+    const bTime = b.createdAt ? Date.parse(b.createdAt) : 0
+    return bTime - aTime
+  })
+
+  for (const note of byRecency) {
+    if (selected.length >= limit) break
+    const id = String(note.id)
+    if (seen.has(id)) continue
+    seen.add(id)
+    selected.push(note)
+  }
+
+  return selected
+}
+
+function parseSearchResponse(outputText, candidates, limit) {
   let parsed
   try {
     parsed = JSON.parse(outputText)
   } catch {
-    throw new Error('Could not parse note matching response as JSON.')
+    throw new Error('Could not parse note search response as JSON.')
   }
 
-  const ids = Array.isArray(parsed.relevantNoteIds) ? parsed.relevantNoteIds.map(String) : []
-  const noteById = new Map(notes.map(note => [String(note.id), note]))
+  const answer = typeof parsed.answer === 'string' && parsed.answer.trim()
+    ? parsed.answer.trim()
+    : 'I could not find anything in your saved notes that answers that question.'
 
-  return ids
+  const ids = Array.isArray(parsed.relevantNoteIds)
+    ? parsed.relevantNoteIds.map(String)
+    : []
+  const noteById = new Map(candidates.map(note => [String(note.id), note]))
+  const relevantNotes = ids
     .map(id => noteById.get(id))
     .filter(Boolean)
     .slice(0, limit)
+
+  return { answer, relevantNotes }
 }
 
-async function matchNotesBatch(question, notes, limit) {
-  if (notes.length === 0) return []
-
-  const catalog = buildNoteCatalog(notes)
-  const outputText = await callOpenAI({
-    instructions:
-      `You match user questions to saved personal notes. Return the note IDs most likely to help answer the question, ordered from most to least relevant. Include at most ${limit} IDs. Only use IDs from the catalog. If nothing is relevant, return an empty array.`,
-    input: JSON.stringify({ question, notes: catalog }),
-    schema: matchSchema,
-    schemaName: 'note_match_response',
-    model: SEARCH_MODEL,
-  })
-
-  return parseMatchedNotes(outputText, notes, limit)
-}
-
-async function matchNoteChunks(question, chunks, limit) {
-  const matches = []
-  let nextChunkIndex = 0
-
-  async function worker() {
-    while (nextChunkIndex < chunks.length) {
-      const chunk = chunks[nextChunkIndex]
-      nextChunkIndex += 1
-      const chunkMatches = await matchNotesBatch(question, chunk, limit)
-      matches.push(...chunkMatches)
+async function generateSearchResponse(question, notes) {
+  const candidates = prefilterNotes(question, notes, PREFILTER_CANDIDATE_LIMIT)
+  if (candidates.length === 0) {
+    return {
+      answer: 'I could not find anything in your saved notes that answers that question.',
+      relevantNotes: [],
     }
   }
 
-  const workerCount = Math.min(MATCH_BATCH_CONCURRENCY, chunks.length)
-  await Promise.all(Array.from({ length: workerCount }, worker))
-
-  return matches
-}
-
-function dedupeNotes(notes) {
-  const seen = new Set()
-  const deduped = []
-
-  for (const note of notes) {
-    const id = String(note.id)
-    if (seen.has(id)) continue
-    seen.add(id)
-    deduped.push(note)
-  }
-
-  return deduped
-}
-
-async function matchRelevantNotes(question, notes) {
-  if (notes.length === 0) return []
-
-  const chunks = chunkNotesForMatching(notes)
-  let candidates = dedupeNotes(
-    await matchNoteChunks(question, chunks, MATCHES_PER_BATCH)
-  )
-
-  while (candidates.length > RERANK_CANDIDATE_LIMIT) {
-    const rerankChunks = chunkNotesForMatching(candidates)
-    const nextCandidates = dedupeNotes(
-      await matchNoteChunks(question, rerankChunks, MATCHES_PER_BATCH)
-    )
-
-    if (nextCandidates.length === 0 || nextCandidates.length >= candidates.length) break
-    candidates = nextCandidates
-  }
-
-  if (candidates.length <= FINAL_RELEVANT_NOTE_LIMIT) return candidates
-
-  return matchNotesBatch(question, candidates, FINAL_RELEVANT_NOTE_LIMIT)
-}
-
-async function generateAnswer(question, relevantNotes) {
-  if (relevantNotes.length === 0) {
-    return 'I could not find anything in your saved notes that answers that question.'
-  }
-
-  const context = relevantNotes.map(note => ({
-    title: note.title,
-    content: truncateText(note.content, ANSWER_CONTENT_MAX_LENGTH),
-  }))
-
-  return callOpenAI({
+  const catalog = buildNoteCatalog(candidates)
+  const outputText = await callOpenAI({
     instructions:
-      'Answer the user\'s question using only the provided notes from their personal knowledge base. Respond directly and conversationally, as if you carefully read everything they saved. Do not list note titles unless helpful. Do not invent facts that are not supported by the notes. If the notes only partially answer the question, answer what you can and briefly mention what is missing.',
-    input: JSON.stringify({ question, notes: context }),
+      'Answer the user\'s question using only the provided saved notes. Return a direct, conversational answer and the note IDs you relied on (most relevant first, at most 5). Only use IDs from the catalog. If nothing is relevant, explain that briefly and return an empty relevantNoteIds array. Keep the answer concise.',
+    input: JSON.stringify({ question, notes: catalog }),
+    schema: searchResponseSchema,
+    schemaName: 'note_search_response',
+    model: SEARCH_MODEL,
+    maxOutputTokens: MAX_OUTPUT_TOKENS,
   })
+
+  return parseSearchResponse(outputText, candidates, FINAL_RELEVANT_NOTE_LIMIT)
 }
 
 export async function searchNotes(question, rawNotes) {
@@ -190,11 +195,5 @@ export async function searchNotes(question, rawNotes) {
     throw new Error('You do not have any saved notes to search yet.')
   }
 
-  const relevantNotes = await matchRelevantNotes(cleanQuestion, notes)
-  const answer = await generateAnswer(cleanQuestion, relevantNotes)
-
-  return {
-    answer,
-    relevantNotes,
-  }
+  return generateSearchResponse(cleanQuestion, notes)
 }

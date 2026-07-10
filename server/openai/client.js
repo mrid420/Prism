@@ -19,7 +19,14 @@ function extractOutputText(response) {
   return textParts.join('').trim()
 }
 
-export async function callOpenAI({ instructions, input, schema, schemaName, model = 'gpt-4o-mini-2024-07-18' }) {
+export async function callOpenAI({
+  instructions,
+  input,
+  schema,
+  schemaName,
+  model = 'gpt-4o-mini-2024-07-18',
+  maxOutputTokens,
+}) {
   const response = await fetch(OPENAI_API_URL, {
     method: 'POST',
     headers: {
@@ -30,6 +37,9 @@ export async function callOpenAI({ instructions, input, schema, schemaName, mode
       model,
       input,
       instructions,
+      ...(typeof maxOutputTokens === 'number'
+        ? { max_output_tokens: maxOutputTokens }
+        : {}),
       ...(schema
         ? {
             text: {
