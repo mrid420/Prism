@@ -2857,6 +2857,27 @@ body.history-panel-resizing {
   transform: scale(0.98);
 }
 
+.history-tabs--single-action {
+  display: inline-flex;
+  width: auto;
+  flex: none;
+}
+
+  width: calc(100% - 6px);
+  transform: none;
+}
+
+.history-tabs--single-action .history-tab {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.history-tabs--single-action .history-tab:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .history-tab-button {
   flex: none;
   background: rgba(57, 44, 89, 0.4);
@@ -7723,6 +7744,18 @@ body.history-panel-resizing {
   }
 }
 
+@media (max-width: 767px) {
+  .modal-search .notes-search-grid.notes-feed--grid {
+    --notes-feed-gap: 10px;
+    --notes-grid-gap: 10px;
+    width: 100%;
+  }
+
+  .modal-search .notes-search-relevant {
+    gap: 10px;
+  }
+}
+
 /* Notes canvas: fixed-width cards, left-aligned from sidebar through main column */
 @media (min-width: 1024px) {
   .app-body-authenticated .notes-panel {
@@ -10593,6 +10626,14 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   color: var(--text-primary);
 }
 
+.settings-field-label-mobile-break {
+  display: none;
+}
+
+.settings-modal-panel--mobile .settings-field-label-mobile-break {
+  display: block;
+}
+
 .settings-field-hint {
   margin: 0;
   font-size: 11.5px;
@@ -10820,12 +10861,33 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
 
 .history-delete-body.settings-password-form {
   gap: 12px;
+  width: 100%;
+}
+
+html:not([data-theme="light"]) .history-delete-modal .settings-password-form .settings-input,
+html:not([data-theme="light"]) .history-delete-modal .settings-password-form input.settings-input {
+  color: rgba(255, 255, 255, 0.8);
+  -webkit-text-fill-color: rgba(255, 255, 255, 0.8);
+  caret-color: #ffffff;
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+html:not([data-theme="light"]) .history-delete-modal .settings-password-form .settings-input::placeholder {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+html:not([data-theme="light"]) .history-delete-modal .settings-password-form .settings-input:focus-visible {
+  border-color: rgba(255, 255, 255, 0.75);
+  box-shadow: var(--focus-ring);
 }
 
 @media (hover: none) and (pointer: coarse) {
   .settings-password-form input,
   .settings-modal-panel--account .settings-input,
-  .settings-modal-panel--account input.settings-input {
+  .settings-modal-panel--account input.settings-input,
+  .notes-search-input,
+  .notes-search-form-inline.input-box .notes-search-input {
     font-size: 16px; /* ≥16px prevents iOS Safari focus zoom */
   }
 }
@@ -11492,21 +11554,53 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
     width: auto;
     min-width: 120px;
     max-width: 180px;
-    padding: 0;
-    border: none;
+    height: 35px;
+    min-height: 35px;
+    padding: 0 6px 0 0;
+    border: 1px solid rgba(128, 128, 128, 0.8);
+    border-radius: 9px;
     background: transparent;
     text-align: right;
     font-size: 16px;
+    line-height: 35px;
     color: var(--text-secondary);
+    box-sizing: border-box;
+    box-shadow: none;
   }
 
   .settings-modal-panel--mobile .settings-input:focus-visible {
-    box-shadow: none;
-    border-color: transparent;
+    border-color: rgba(128, 128, 128, 0.8);
+    box-shadow: var(--focus-ring);
   }
 
   .settings-modal-panel--mobile .settings-input:read-only {
     color: var(--text-secondary);
+  }
+
+  .settings-modal-panel--mobile .history-delete-modal .settings-password-form .settings-input,
+  .settings-modal-panel--mobile .history-delete-modal .settings-password-form input.settings-input {
+    width: 100%;
+    max-width: none;
+    text-align: left;
+    padding: 0 10px;
+  }
+
+  html:not([data-theme="light"]) .settings-modal-panel--mobile .history-delete-modal .settings-password-form .settings-input,
+  html:not([data-theme="light"]) .settings-modal-panel--mobile .history-delete-modal .settings-password-form input.settings-input {
+    color: rgba(255, 255, 255, 0.8);
+    -webkit-text-fill-color: rgba(255, 255, 255, 0.8);
+    caret-color: #ffffff;
+    background: transparent;
+    border-color: rgba(255, 255, 255, 0.55);
+  }
+
+  html:not([data-theme="light"]) .settings-modal-panel--mobile .history-delete-modal .settings-password-form .settings-input::placeholder {
+    color: rgba(255, 255, 255, 0.45);
+  }
+
+  html:not([data-theme="light"]) .settings-modal-panel--mobile .history-delete-modal .settings-password-form .settings-input:focus-visible {
+    border-color: rgba(255, 255, 255, 0.75);
+    box-shadow: var(--focus-ring);
   }
 
   .settings-modal-panel--mobile .settings-select {
@@ -12084,6 +12178,10 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
 
 .history-delete-modal {
   max-width: 440px;
+}
+
+.history-delete-modal .modal-footer {
+  justify-content: flex-end;
 }
 
 .tiers-coming-soon-modal {
@@ -14523,26 +14621,26 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   }
 
   .note-card-color-dropdown-portal {
-    transform: scale(1.35);
+    transform: scale(0.5);
     transform-origin: top left;
-    gap: 12px;
-    padding: 12px 14px;
+    gap: 10px;
+    padding: 10px 12px;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
 
   .note-card-color-dropdown-portal .note-card-color-swatch {
-    width: 44px;
-    height: 44px;
-    padding: 8px;
+    width: 38px;
+    height: 38px;
+    padding: 7px;
     background-clip: content-box;
     box-sizing: border-box;
   }
 
   .note-card-color-dropdown-portal .note-card-color-swatch-none {
-    width: 44px;
-    height: 44px;
-    padding: 8px;
+    width: 38px;
+    height: 38px;
+    padding: 7px;
     background-clip: content-box;
     box-sizing: border-box;
   }
@@ -14773,7 +14871,20 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
     padding: 0;
   }
 
-  .settings-modal-panel--account .modal-overlay-front {
+  .modal-overlay--slide {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .modal:not(.history-delete-modal) {
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .modal-overlay-front:has(.history-delete-modal) {
     align-items: center;
     justify-content: center;
     padding:
@@ -14782,11 +14893,12 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
       max(16px, env(safe-area-inset-bottom, 0px));
   }
 
-  .settings-modal-panel--account .modal-overlay-front .history-delete-modal {
+  .modal-overlay-front .history-delete-modal {
     width: min(100%, 400px);
     max-width: min(100%, 400px);
     height: auto;
     max-height: min(calc(100dvh - 32px), 560px);
+    align-self: center;
     border-radius: var(--app-dropdown-radius);
     border: var(--app-dropdown-border);
     background: var(--app-dropdown-background);
@@ -14794,11 +14906,16 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
     overflow: hidden;
   }
 
-  .settings-modal-panel--account .modal-overlay-front .history-delete-modal .modal-header {
+  .modal-overlay-front .history-delete-modal .modal-body {
+    flex: 0 1 auto;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .modal-overlay-front .history-delete-modal .modal-header {
     padding: var(--space-3) var(--space-4) var(--space-2);
   }
 
-  .settings-modal-panel--account .modal-overlay-front .history-delete-modal .modal-title {
+  .modal-overlay-front .history-delete-modal .modal-title {
     font-family: var(--font-ui);
     font-size: 16px;
     font-weight: 600;
@@ -14806,45 +14923,30 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
     color: var(--text-primary);
   }
 
-  .settings-modal-panel--account .modal-overlay-front .history-delete-modal .modal-close {
+  .modal-overlay-front .history-delete-modal .modal-close {
     min-width: 40px;
     min-height: 40px;
     width: 40px;
     height: 40px;
   }
 
-  .settings-modal-panel--account .modal-overlay-front .history-delete-modal .modal-body {
-    padding: var(--space-3) var(--space-4);
-  }
-
-  .settings-modal-panel--account .modal-overlay-front .history-delete-modal .modal-footer {
+  .modal-overlay-front .history-delete-modal .modal-footer {
     padding: var(--space-3) var(--space-4) var(--space-4);
     border-top: 1px solid var(--stroke-subtle);
-    justify-content: stretch;
+    justify-content: flex-end;
   }
 
-  .settings-modal-panel--account .modal-overlay-front .history-delete-modal .modal-footer > button {
-    display: inline-flex;
-    width: 100%;
-    justify-content: center;
-  }
-
-  .settings-modal-panel--account .modal-overlay-front .history-delete-modal .settings-input,
-  .settings-modal-panel--account .modal-overlay-front .history-delete-modal input {
+  .modal-overlay-front .history-delete-modal .settings-input,
+  .modal-overlay-front .history-delete-modal input {
     font-size: 16px; /* ≥16px prevents iOS Safari focus zoom */
   }
 
-  .modal-overlay--slide {
-    padding: 0;
-    align-items: stretch;
-  }
-
-  .modal {
+  .modal-overlay-front .history-delete-modal .settings-password-form .settings-input,
+  .modal-overlay-front .history-delete-modal .settings-password-form input.settings-input {
     width: 100%;
-    max-width: 100%;
-    height: 100dvh;
-    max-height: 100dvh;
-    border-radius: 0;
+    max-width: none;
+    text-align: left;
+    padding: 0 10px;
   }
 
   .modal--slide {
@@ -15744,6 +15846,22 @@ html[data-theme="light"] .settings-modal-panel .settings-input:hover:not(:read-o
 html[data-theme="light"] .settings-modal-panel .settings-input:focus-visible {
   border-color: transparent;
   box-shadow: inset 0 0 0 1px var(--light-control-active-bg), var(--focus-ring);
+}
+
+html[data-theme="light"] .settings-modal-panel--mobile .settings-input,
+html[data-theme="light"] .settings-modal-panel--mobile input.settings-input {
+  border: 1px solid var(--stroke-muted);
+  box-shadow: none;
+}
+
+html[data-theme="light"] .settings-modal-panel--mobile .settings-input:hover:not(:read-only) {
+  border-color: var(--stroke-muted);
+  box-shadow: none;
+}
+
+html[data-theme="light"] .settings-modal-panel--mobile .settings-input:focus-visible {
+  border-color: var(--stroke-muted);
+  box-shadow: var(--focus-ring);
 }
 
 html[data-theme="light"] .settings-modal-panel .settings-action-button.btn-danger {

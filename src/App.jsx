@@ -861,6 +861,7 @@ function SearchSessionItem({
   onViewConversation,
   onExportDestination,
 }) {
+  const isMobileViewport = useIsMobileViewport()
   const expanded = session.isExpanded === true
   const searchDisplayedNotes = useMemo(() => {
     const relevantNotes = session.result?.relevantNotes ?? []
@@ -900,10 +901,15 @@ function SearchSessionItem({
                 {session.result.relevantNotes.length} relevant note{session.result.relevantNotes.length === 1 ? "" : "s"}
               </p>
               <NotesFeedFromDisplayed
-                className="notes-search-grid notes-feed--density-compact"
+                className={[
+                  "notes-search-grid",
+                  "notes-feed--density-compact",
+                  isMobileViewport ? "notes-feed--grid" : "",
+                ].filter(Boolean).join(" ")}
                 displayedNotes={searchDisplayedNotes}
                 rowCapacity={rowCapacity}
                 includeBatchMarkers={false}
+                masonry={isMobileViewport}
                 renderBatchStart={() => null}
                 renderBatchDivider={() => null}
                 renderNote={({ note, index, size }) => (

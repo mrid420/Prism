@@ -269,7 +269,7 @@ function ChangePasswordModal({
           </div>
           <div className="modal-footer notion-export-footer">
             <button
-              className="history-tab history-tab-active history-tab-button"
+              className="btn-ghost settings-action-button"
               type="submit"
               disabled={confirming}
               aria-busy={confirming}
@@ -332,7 +332,7 @@ function DeleteAccountModal({ open, confirming = false, error = "", onConfirm, o
         </div>
         <div className="modal-footer notion-export-footer">
           <button
-            className="btn-danger"
+            className="btn-danger settings-action-button"
             type="button"
             onClick={onConfirm}
             disabled={confirming}
@@ -480,7 +480,13 @@ function AccountSettingsPanel({ user, profile, onProfileChange, onSignOut, showS
       )}
 
       <SettingsField
-        label="What should Prism call you"
+        label={
+          <>
+            {"What should "}
+            <br className="settings-field-label-mobile-break" aria-hidden="true" />
+            {"Prism call you"}
+          </>
+        }
         hint={usernameError || undefined}
         htmlFor={nameId}
         className="settings-field-align-center"
