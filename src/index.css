@@ -2863,6 +2863,7 @@ body.history-panel-resizing {
   flex: none;
 }
 
+.history-tabs--single-action .history-tabs-indicator {
   width: calc(100% - 6px);
   transform: none;
 }
