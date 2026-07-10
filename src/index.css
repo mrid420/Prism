@@ -14622,7 +14622,13 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
   }
 
   .note-card-color-dropdown-portal {
-    transform: scale(0.5);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    transform: none;
     transform-origin: top left;
     gap: 10px;
     padding: 10px 12px;
@@ -14630,15 +14636,9 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
     -webkit-tap-highlight-color: transparent;
   }
 
-  .note-card-color-dropdown-portal .note-card-color-swatch {
-    width: 38px;
-    height: 38px;
-    padding: 7px;
-    background-clip: content-box;
-    box-sizing: border-box;
-  }
-
+  .note-card-color-dropdown-portal .note-card-color-swatch,
   .note-card-color-dropdown-portal .note-card-color-swatch-none {
+    flex: 0 0 auto;
     width: 38px;
     height: 38px;
     padding: 7px;
