@@ -3502,11 +3502,19 @@ function getGuestImportLimits() {
 }
 
 function getImportCharLimit(user, planUsage) {
-  if (user) {
-    const maxChars = planUsage?.limits?.maxCharsPerImport
-    if (maxChars !== null && maxChars !== undefined) return maxChars
+  if (!user) {
+    return getPlanLimit(DEFAULT_PLAN_ID, 'maxCharsPerImport')
   }
-  return getPlanLimit(DEFAULT_PLAN_ID, 'maxCharsPerImport')
+
+  // Authenticated: null means unlimited (admin / paid). Don't fall back to Free's cap.
+  if (planUsage?.limits && Object.prototype.hasOwnProperty.call(planUsage.limits, 'maxCharsPerImport')) {
+    return planUsage.limits.maxCharsPerImport ?? null
+  }
+
+  if (planUsage?.role === 'admin') return null
+
+  // Usage not loaded yet — skip client-side char blocking; server still enforces.
+  return null
 }
 
 function getImportLimitBlockReason(user, planUsage, charCount) {
