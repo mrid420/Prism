@@ -70,6 +70,8 @@ import {
 import {
   buildNoteEnterDelays,
   getNoteAnimationKey,
+  getNoteEnterFallbackMs,
+  scrollNotesPanelIntoView,
   waitForScrollSettled,
 } from "./lib/noteCardEnterAnimation.js"
 import { platformFromUrl } from "./lib/platformFromUrl.js"
@@ -1549,6 +1551,14 @@ const NoteCardSurface = forwardRef(function NoteCardSurface({
   onPointerCancel,
   modalNav = null,
 }, ref) {
+  useEffect(() => {
+    if (awaitingReveal || enterDelay == null) return
+    const timeoutId = window.setTimeout(() => {
+      onEnterAnimationEnd?.()
+    }, getNoteEnterFallbackMs(enterDelay))
+    return () => window.clearTimeout(timeoutId)
+  }, [awaitingReveal, enterDelay, onEnterAnimationEnd])
+
   function handleTitleKeyDown(event) {
     if (!isEditing) return
     if (event.key === "Enter") {
@@ -7889,6 +7899,8 @@ export default function App() {
   const animatedNoteKeysRef = useRef(new Set())
   const noteEnterDelaysRef = useRef({})
   const awaitingRevealNoteKeysRef = useRef(new Set())
+  const pendingRevealNotesRef = useRef([])
+  const revealScrollInFlightRef = useRef(false)
   const [, setEnterAnimationTick] = useState(0)
 
   const markNotesAsSeen = useCallback((noteList) => {
@@ -7921,19 +7933,41 @@ export default function App() {
     animatedNoteKeysRef.current.clear()
     noteEnterDelaysRef.current = {}
     awaitingRevealNoteKeysRef.current = new Set()
+    pendingRevealNotesRef.current = []
+    revealScrollInFlightRef.current = false
     setEnterAnimationTick(tick => tick + 1)
   }, [])
 
   const revealNotesAfterScroll = useCallback((noteList) => {
     if (!noteList?.length) return
 
+    let queuedAny = false
+    for (const note of noteList) {
+      const key = getNoteAnimationKey(note)
+      if (animatedNoteKeysRef.current.has(key)) continue
+      if (awaitingRevealNoteKeysRef.current.has(key)) continue
+      if (pendingRevealNotesRef.current.some(item => getNoteAnimationKey(item) === key)) continue
+      pendingRevealNotesRef.current.push(note)
+      awaitingRevealNoteKeysRef.current.add(key)
+      queuedAny = true
+    }
+
+    if (!queuedAny) return
+    setEnterAnimationTick(tick => tick + 1)
+
+    if (revealScrollInFlightRef.current) return
+    revealScrollInFlightRef.current = true
+
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         const panel = document.getElementById("notes-panel")
 
         const startReveal = () => {
+          revealScrollInFlightRef.current = false
+          const notesToReveal = pendingRevealNotesRef.current
+          pendingRevealNotesRef.current = []
           awaitingRevealNoteKeysRef.current = new Set()
-          scheduleNotesEnterAnimation(noteList)
+          scheduleNotesEnterAnimation(notesToReveal)
         }
 
         if (!panel) {
@@ -7941,8 +7975,8 @@ export default function App() {
           return
         }
 
-        panel.scrollIntoView({ behavior: "smooth", block: "start" })
-        waitForScrollSettled(startReveal)
+        const scrollTarget = scrollNotesPanelIntoView(panel)
+        waitForScrollSettled(startReveal, { scrollTarget: scrollTarget ?? window })
       })
     })
   }, [scheduleNotesEnterAnimation])
@@ -8844,8 +8878,10 @@ export default function App() {
     const existingNoteColors = isContinuingSession ? noteColors : {}
     setLoading(true)
     setError(null)
-    setNotes([])
-    setNoteColors({})
+    if (!isContinuingSession) {
+      setNotes([])
+      setNoteColors({})
+    }
     setInputCollapsed(false)
     setInputCollapseEnabled(false)
 
@@ -9058,16 +9094,13 @@ export default function App() {
           setInputCollapsed(true)
           setInputCollapseEnabled(true)
           clearConversationSearch()
-          requestAnimationFrame(() => {
-            document.getElementById("notes-panel")?.scrollIntoView({ behavior: "smooth", block: "start" })
-          })
         }
 
         setNotes(isContinuingSession ? [...displayResult, ...existingNotes] : [...displayResult])
         if (displayResult.length === 1) {
           setNoteColors(isContinuingSession ? existingNoteColors : {})
         }
-        scheduleNotesEnterAnimation([displayNote])
+        revealNotesAfterScroll([displayNote])
       }
 
       await refractStream(textToRefract, detailLevel, {
@@ -9214,6 +9247,7 @@ export default function App() {
         },
       ])
       setPasteInputRevision(revision => revision + 1)
+      setInputCollapsed(false)
 
       if (isFreshUpload) {
         setTranscript("")
@@ -9221,7 +9255,6 @@ export default function App() {
         setNoteColors({})
         clearConversationSearch()
         setActiveConversationId(null)
-        setInputCollapsed(false)
         setInputCollapseEnabled(false)
       }
     } catch (err) {

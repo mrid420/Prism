@@ -7872,9 +7872,8 @@ body.history-panel-resizing {
 }
 
 .note-card--enter {
-  opacity: 0;
   pointer-events: none;
-  animation: note-card-enter 0.26s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  animation: note-card-enter 0.26s cubic-bezier(0.23, 1, 0.32, 1) both;
   animation-delay: var(--note-card-enter-delay, 0ms);
 }
 
@@ -13211,7 +13210,6 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
     right: 0;
     height: var(--mobile-top-header-bar-height);
     background: #05050a;
-    border-bottom: 1px solid var(--guest-frame-line, rgba(255, 255, 255, 0.08));
     z-index: 55;
     pointer-events: none;
   }
@@ -13284,9 +13282,11 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
     justify-content: space-between;
     gap: 12px;
     grid-template-columns: none;
-    position: relative;
-    background: transparent;
-    border-bottom: none;
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: #05050a;
+    border-bottom: 1px solid var(--guest-frame-line, rgba(255, 255, 255, 0.08));
   }
 
   .nav-authenticated {
@@ -13295,13 +13295,26 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
   }
 
   .nav-guest .nav-start {
-    flex: 1;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    flex: none;
     min-width: 0;
+    z-index: 1;
   }
 
   .nav-guest-menu-toggle {
     display: flex;
-    order: 2;
+    order: 1;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .nav-guest-menu-toggle:hover {
+    border: none;
+    background: transparent;
   }
 
   .nav-guest .nav-sections {
@@ -13334,7 +13347,8 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
   .nav-guest .nav-actions {
     order: 3;
     flex-shrink: 0;
-    margin-right: calc(-1 * var(--layout-gutter));
+    margin-left: auto;
+    margin-right: calc(24px - var(--layout-gutter));
     padding-right: env(safe-area-inset-right, 0px);
   }
 

@@ -326,7 +326,7 @@ export default function PasteInputBox({
 
   const inputPlaceholder = activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasFiles
     ? "Add more..."
-    : "Paste chat links, drop transcripts or upload your AI chats"
+    : "Paste your AI chat links, paste transcripts or upload chat files"
 
   const showCompactAddMoreField = Boolean(
     activeImportedLinkUrl || pendingLinkAttachments.length > 0 || hasFiles || hasActiveTextAttachments,
@@ -464,10 +464,11 @@ export default function PasteInputBox({
         return [...prev, { type: "link", url }]
       })
       setInput("")
+      if (pasteBoxCollapsed) onExpand?.()
     } else {
       setInput(value)
     }
-  }, [])
+  }, [pasteBoxCollapsed, onExpand])
 
   const removePendingSourceAttachment = useCallback((url) => {
     setPendingSourceAttachments(prev => prev.filter(item => !(item.type === "link" && item.url === url)))
