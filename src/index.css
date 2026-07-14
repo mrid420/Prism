@@ -950,8 +950,12 @@ body.modal-open {
 
 .guest-features-card--has-art {
   background: #05050a;
-  justify-content: flex-start;
+  justify-content: flex-end;
   align-items: flex-start;
+}
+
+.guest-features-card--has-art:has(.guest-features-card__text--lead) {
+  justify-content: flex-start;
 }
 
 .guest-features-card__art {
@@ -1006,7 +1010,7 @@ body.modal-open {
 
 .guest-features-card__text--lead {
   align-self: flex-start;
-  margin-top: clamp(var(--space-5), 7vw, var(--space-8));
+  margin-top: 0;
   max-width: min(48ch, 72%);
   font-size: clamp(20px, 2.4vw, 32px);
   font-weight: 600;

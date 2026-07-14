@@ -1,4 +1,8 @@
 import feature1Artwork from "../assets/features/1.png"
+import feature2Artwork from "../assets/features/2.png"
+import feature3Artwork from "../assets/features/3.png"
+import feature4Artwork from "../assets/features/4.png"
+import feature5Artwork from "../assets/features/5.png"
 
 const GUEST_FEATURE_ROWS = [
   [
@@ -9,27 +13,39 @@ const GUEST_FEATURE_ROWS = [
       image: feature1Artwork,
       imageAlt: "Light passing through a prism and splitting into notes",
       lines: [
-        "Provide any piece of text",
-        "and prism splits it into notes",
+        "Split AI Chats",
+        "To Notes",
       ],
     },
     {
       id: "semantic-search",
-      text: "Chat with your notes, Prism's robust semantic search lets you search and ask possibly anything you are looking for",
+      lead: true,
+      image: feature2Artwork,
+      imageAlt: "Abstract prism geometry representing semantic search",
+      text: "Ask Your Notes",
     },
   ],
   [
     {
       id: "clustering",
-      text: "Prism automatically scans your chats and notes and clusters them based on similar topics",
+      lead: true,
+      image: feature3Artwork,
+      imageAlt: "Abstract prism geometry representing note clustering",
+      text: "Auto Clusters",
     },
     {
       id: "split-controls",
-      text: "Prism parametrical controls lets user split notes based on quantity and factors",
+      lead: true,
+      image: feature4Artwork,
+      imageAlt: "Abstract prism geometry representing split controls",
+      text: "Intuitive Controls",
     },
     {
       id: "export",
-      text: "Prism lets you export your notes to platforms like notion, docs, obsidian and more...",
+      lead: true,
+      image: feature5Artwork,
+      imageAlt: "Abstract prism geometry representing connect and export",
+      text: "Connect & Export",
     },
   ],
 ]

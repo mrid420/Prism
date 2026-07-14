@@ -42,7 +42,7 @@ const THEME_OPTIONS = [
 
 const DENSITY_OPTIONS = [
   { id: "compact", label: "Compact" },
-  { id: "comfortable", label: "Comfortable" },
+  { id: "comfortable", label: "Detailed" },
 ]
 
 function authProviderFromUser(user, profile) {
