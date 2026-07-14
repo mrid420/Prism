@@ -2,6 +2,14 @@ import { getOpenAIApiKey } from '../../lib/api/serverEnv.js'
 
 const OPENAI_API_URL = 'https://api.openai.com/v1/responses'
 
+function formatOpenAIError(message) {
+  const text = typeof message === 'string' ? message : ''
+  if (/context window|maximum context length|too many tokens/i.test(text)) {
+    return 'This transcript is too long for the model to process. Try splitting it into smaller sections and importing them separately.'
+  }
+  return text || 'OpenAI request failed.'
+}
+
 function extractOutputText(response) {
   if (typeof response?.output_text === 'string' && response.output_text.trim()) {
     return response.output_text
@@ -62,7 +70,7 @@ export async function callOpenAI({
       data?.error?.message ||
       data?.message ||
       `OpenAI request failed with status ${response.status}.`
-    throw new Error(message)
+    throw new Error(formatOpenAIError(message))
   }
 
   const outputText = extractOutputText(data)
@@ -116,7 +124,7 @@ export async function streamOpenAI({
       data?.error?.message ||
       data?.message ||
       `OpenAI request failed with status ${response.status}.`
-    throw new Error(message)
+    throw new Error(formatOpenAIError(message))
   }
 
   const reader = response.body.getReader()
@@ -145,7 +153,9 @@ export async function streamOpenAI({
     } else if (event.type === 'response.completed' || event.type === 'response.incomplete') {
       usage = event.response?.usage ?? usage
     } else if (event.type === 'error') {
-      throw new Error(event.error?.message || event.message || 'OpenAI streaming error.')
+      throw new Error(
+        formatOpenAIError(event.error?.message || event.message || 'OpenAI streaming error.')
+      )
     }
   }
 

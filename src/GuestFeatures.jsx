@@ -1,4 +1,4 @@
-import feature1Artwork from "../assets/features/feature_1.png"
+import feature1Artwork from "../assets/features/1.png"
 
 const GUEST_FEATURE_ROWS = [
   [

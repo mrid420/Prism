@@ -24,6 +24,10 @@ const notesSchema = {
   additionalProperties: false,
 }
 
+// Keep each model request well under gpt-4o-mini's context window after
+// instructions + JSON schema + output tokens. ~100k chars ≈ 25k tokens.
+const MAX_CHUNK_CHARS = 100_000
+
 const SOURCE_RULES =
   'The transcript is split into numbered turns, each prefixed with a marker like "[T1]", "[T2]". For each note, set "sourceTurns" to an array of the turn numbers (integers only, without the "T" prefix) for every conversation turn — user and assistant — that supports that note. Reference complete turns, not partial quotes, and do not omit relevant back-and-forth exchanges. Do not reference turns about unrelated content. Do not place the same turn number in more than one note unless that turn genuinely spans multiple notes. NEVER output the turn text itself — only the integer turn numbers. Return only the structured JSON that matches the schema.'
 
@@ -62,8 +66,103 @@ function splitTranscriptIntoTurns(transcript) {
   return turns.map(turn => turn.trim()).filter(Boolean)
 }
 
-function buildNumberedTranscript(turns) {
-  return turns.map((turn, index) => `[T${index + 1}] ${turn}`).join('\n\n')
+function splitOversizedTurn(turn, maxChars) {
+  if (turn.length <= maxChars) return [turn]
+
+  const pieces = []
+  let remaining = turn
+  while (remaining.length > maxChars) {
+    let splitAt = remaining.lastIndexOf('\n', maxChars)
+    if (splitAt < Math.floor(maxChars * 0.5)) splitAt = maxChars
+    pieces.push(remaining.slice(0, splitAt).trim())
+    remaining = remaining.slice(splitAt).trim()
+  }
+  if (remaining) pieces.push(remaining)
+  return pieces.filter(Boolean)
+}
+
+function prepareTurns(transcript, maxChars = MAX_CHUNK_CHARS) {
+  const rawTurns = splitTranscriptIntoTurns(transcript)
+  const turns = rawTurns.length > 0 ? rawTurns : [transcript.trim()].filter(Boolean)
+  return turns.flatMap(turn => splitOversizedTurn(turn, maxChars))
+}
+
+function estimatedTurnSize(turn, turnNumber) {
+  // "[Tn] " + turn + "\n\n"
+  return turn.length + String(turnNumber).length + 6
+}
+
+function chunkTurns(turns, maxChars = MAX_CHUNK_CHARS) {
+  if (turns.length === 0) return []
+
+  const chunks = []
+  let start = 0
+  let size = 0
+
+  for (let i = 0; i < turns.length; i++) {
+    const turnNumber = i + 1
+    const turnSize = estimatedTurnSize(turns[i], turnNumber)
+    if (i > start && size + turnSize > maxChars) {
+      chunks.push({ turns: turns.slice(start, i), startTurnNumber: start + 1 })
+      start = i
+      size = 0
+    }
+    size += turnSize
+  }
+
+  chunks.push({ turns: turns.slice(start), startTurnNumber: start + 1 })
+  return chunks
+}
+
+function buildNumberedTranscript(turns, startTurnNumber = 1) {
+  return turns
+    .map((turn, index) => `[T${startTurnNumber + index}] ${turn}`)
+    .join('\n\n')
+}
+
+function mergeUsage(total, next) {
+  if (!next || typeof next !== 'object') return total
+  if (!total) {
+    return {
+      input_tokens: next.input_tokens ?? 0,
+      output_tokens: next.output_tokens ?? 0,
+      total_tokens: next.total_tokens ?? 0,
+    }
+  }
+  return {
+    input_tokens: (total.input_tokens ?? 0) + (next.input_tokens ?? 0),
+    output_tokens: (total.output_tokens ?? 0) + (next.output_tokens ?? 0),
+    total_tokens: (total.total_tokens ?? 0) + (next.total_tokens ?? 0),
+  }
+}
+
+function parseNotesResponse(outputText) {
+  let parsed
+  try {
+    parsed = JSON.parse(outputText)
+  } catch {
+    throw new Error('Could not parse OpenAI response as JSON.')
+  }
+
+  const rawNotes = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.notes)
+      ? parsed.notes
+      : null
+
+  if (!rawNotes) {
+    throw new Error('Unexpected response shape: ' + JSON.stringify(parsed).slice(0, 200))
+  }
+
+  return rawNotes
+}
+
+function mapNotes(rawNotes, allTurns) {
+  return rawNotes.map(note => ({
+    title: note?.title ?? '',
+    content: note?.content ?? '',
+    source: reconstructSource(allTurns, note?.sourceTurns),
+  }))
 }
 
 // Incrementally extracts complete note objects from a streamed
@@ -188,76 +287,67 @@ export async function refract(transcript, detailLevel = 50, splitOptions = {}) {
     throw new Error('Transcript must be a non-empty string.')
   }
 
-  const turns = splitTranscriptIntoTurns(transcript)
-  const numberedTranscript = turns.length > 0 ? buildNumberedTranscript(turns) : transcript
-
-  const outputText = await callOpenAI({
-    instructions: getSplitInstructions(splitOptions.mode ?? 'topic', {
-      detailLevel,
-      customKeywords: splitOptions.customKeywords ?? '',
-    }),
-    input: numberedTranscript,
-    schema: notesSchema,
-    schemaName: 'notes_response',
+  const turns = prepareTurns(transcript)
+  const chunks = chunkTurns(turns)
+  const instructions = getSplitInstructions(splitOptions.mode ?? 'topic', {
+    detailLevel,
+    customKeywords: splitOptions.customKeywords ?? '',
   })
 
-  let parsed
-  try {
-    parsed = JSON.parse(outputText)
-  } catch {
-    throw new Error('Could not parse OpenAI response as JSON.')
+  const notes = []
+  for (const chunk of chunks) {
+    const outputText = await callOpenAI({
+      instructions,
+      input: buildNumberedTranscript(chunk.turns, chunk.startTurnNumber),
+      schema: notesSchema,
+      schemaName: 'notes_response',
+    })
+    notes.push(...mapNotes(parseNotesResponse(outputText), turns))
   }
 
-  const rawNotes = Array.isArray(parsed)
-    ? parsed
-    : Array.isArray(parsed?.notes)
-      ? parsed.notes
-      : null
-
-  if (!rawNotes) {
-    throw new Error('Unexpected response shape: ' + JSON.stringify(parsed).slice(0, 200))
-  }
-
-  return rawNotes.map(note => ({
-    title: note?.title ?? '',
-    content: note?.content ?? '',
-    source: reconstructSource(turns, note?.sourceTurns),
-  }))
+  return notes
 }
 
 // Streaming variant of refract(). Invokes onNote(note) as each note finishes
 // generating, so the UI can reveal cards progressively. Resolves with
 // { count, usage } once the stream completes.
+// Large transcripts are processed in sequential chunks so each request stays
+// within the model context window.
 export async function streamRefract(transcript, detailLevel = 50, splitOptions = {}, { onNote } = {}) {
   if (typeof transcript !== 'string' || !transcript.trim()) {
     throw new Error('Transcript must be a non-empty string.')
   }
 
-  const turns = splitTranscriptIntoTurns(transcript)
-  const numberedTranscript = turns.length > 0 ? buildNumberedTranscript(turns) : transcript
-
-  const pushChunk = createNotesStreamParser()
-  let count = 0
-
-  const { usage } = await streamOpenAI({
-    instructions: getSplitInstructions(splitOptions.mode ?? 'topic', {
-      detailLevel,
-      customKeywords: splitOptions.customKeywords ?? '',
-    }),
-    input: numberedTranscript,
-    schema: notesSchema,
-    schemaName: 'notes_response',
-    onDelta: (delta) => {
-      for (const raw of pushChunk(delta)) {
-        count++
-        onNote?.({
-          title: raw?.title ?? '',
-          content: raw?.content ?? '',
-          source: reconstructSource(turns, raw?.sourceTurns),
-        })
-      }
-    },
+  const turns = prepareTurns(transcript)
+  const chunks = chunkTurns(turns)
+  const instructions = getSplitInstructions(splitOptions.mode ?? 'topic', {
+    detailLevel,
+    customKeywords: splitOptions.customKeywords ?? '',
   })
+
+  let count = 0
+  let usage = null
+
+  for (const chunk of chunks) {
+    const pushChunk = createNotesStreamParser()
+    const result = await streamOpenAI({
+      instructions,
+      input: buildNumberedTranscript(chunk.turns, chunk.startTurnNumber),
+      schema: notesSchema,
+      schemaName: 'notes_response',
+      onDelta: (delta) => {
+        for (const raw of pushChunk(delta)) {
+          count++
+          onNote?.({
+            title: raw?.title ?? '',
+            content: raw?.content ?? '',
+            source: reconstructSource(turns, raw?.sourceTurns),
+          })
+        }
+      },
+    })
+    usage = mergeUsage(usage, result?.usage)
+  }
 
   return { count, usage }
 }
