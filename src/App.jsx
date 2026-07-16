@@ -25,7 +25,12 @@ import triDropdownIcon from "../assets/tri_dropdown.svg"
 import moonIcon from "../assets/moon.svg"
 import sunIcon from "../assets/sun.svg"
 import noteShareIcon from "../assets/share.svg"
+import arrowIcon from "../assets/arrow.svg"
 import googleIcon from "../assets/google.svg"
+import obsidianIcon from "../assets/obsidian logo.svg"
+import logseqIcon from "../assets/logseq logo.png"
+import picIcon from "../assets/pic.svg"
+import txtIcon from "../assets/txt.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
 import SlideModalShell from "./SlideModalShell.jsx"
 import AuthModal from "./AuthModal.jsx"
@@ -1385,7 +1390,7 @@ const NoteCardFooterToolbar = ({
                     onExportSelect?.(option.id)
                   }}
                 >
-                  {option.label}
+                  <ShareOptionContent id={option.id} label={option.label} />
                 </button>
               )
             })}
@@ -1412,7 +1417,7 @@ const NoteCardFooterToolbar = ({
                     onExportSelect?.(option.id)
                   }}
                 >
-                  {option.label}
+                  <ShareOptionContent id={option.id} label={option.label} />
                 </button>
               )
             })}
@@ -2842,6 +2847,71 @@ function GoogleDocsMark() {
   )
 }
 
+function ObsidianMark() {
+  return <img src={obsidianIcon} alt="" aria-hidden="true" />
+}
+
+function LogseqMark() {
+  return <img src={logseqIcon} alt="" aria-hidden="true" />
+}
+
+function ShareDestinationMark({ id }) {
+  switch (id) {
+    case "notion":
+      return (
+        <span className="share-option-mark" aria-hidden="true">
+          <NotionMark />
+        </span>
+      )
+    case "obsidian":
+      return (
+        <span className="share-option-mark" aria-hidden="true">
+          <ObsidianMark />
+        </span>
+      )
+    case "google-docs":
+      return (
+        <span className="share-option-mark" aria-hidden="true">
+          <GoogleDocsMark />
+        </span>
+      )
+    case "logseq":
+      return (
+        <span className="share-option-mark" aria-hidden="true">
+          <LogseqMark />
+        </span>
+      )
+    case "png":
+      return (
+        <span className="share-option-mark share-option-mark-mono" aria-hidden="true">
+          <img src={picIcon} alt="" aria-hidden="true" />
+        </span>
+      )
+    case "markdown":
+      return (
+        <span className="share-option-mark share-option-mark-mono" aria-hidden="true">
+          <img src={txtIcon} alt="" aria-hidden="true" />
+        </span>
+      )
+    default:
+      return null
+  }
+}
+
+function ShareOptionContent({ id, label, showArrow = true }) {
+  return (
+    <>
+      <span className="share-option-main">
+        <ShareDestinationMark id={id} />
+        <span className="share-option-label">{label}</span>
+      </span>
+      {showArrow ? (
+        <img className="share-option-arrow-icon" src={arrowIcon} alt="" aria-hidden="true" />
+      ) : null}
+    </>
+  )
+}
+
 function ObsidianExportModal({ exportContext, onClose }) {
   const [exporting, setExporting] = useState(false)
   const [successMessage, setSuccessMessage] = useState("")
@@ -4051,7 +4121,7 @@ const NOTE_CARD_EXPORT_DESTINATIONS = [
   { id: "obsidian", label: "Obsidian" },
   { id: "google-docs", label: "Google Docs" },
   { id: "logseq", label: "Logseq" },
-  { id: "png", label: "PNG" },
+  { id: "png", label: "Png" },
 ]
 
 function sanitizeShareFilename(title) {
@@ -5283,7 +5353,7 @@ function ShareMenu({
                   handleSelect(option.id)
                 }}
               >
-                {option.label}
+                <ShareOptionContent id={option.id} label={option.label} />
               </button>
             )
           })}

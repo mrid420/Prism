@@ -3637,6 +3637,10 @@ body.history-panel-resizing {
 }
 
 .history-share-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   width: 100%;
   padding: 9px 12px;
   border: none;
@@ -3757,6 +3761,10 @@ body.history-panel-resizing {
 }
 
 .canvas-share-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   width: 100%;
   padding: 9px 12px;
   border: none;
@@ -4187,11 +4195,15 @@ body.history-panel-resizing {
   display: flex;
   flex-direction: column;
   gap: var(--app-dropdown-gap);
-  min-width: 160px;
+  min-width: 176px;
   padding: var(--app-dropdown-padding);
 }
 
 .nav-share-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   width: 100%;
   padding: 9px 12px;
   border: none;
@@ -4222,6 +4234,74 @@ body.history-panel-resizing {
 .nav-share-option-disabled:hover {
   background: transparent;
   color: var(--text-faint);
+}
+
+.share-option-label {
+  min-width: 0;
+}
+
+.share-option-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.share-option-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: inherit;
+}
+
+.share-option-mark svg,
+.share-option-mark img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.share-option-mark-mono img {
+  filter: brightness(0) invert(1);
+  opacity: 0.85;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .share-option-mark-mono img,
+html[data-theme="light"] .note-card-modal-overlay .share-option-mark-mono img {
+  filter: brightness(0);
+  opacity: 0.7;
+}
+
+.share-option-arrow-icon {
+  display: block;
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  opacity: 0.55;
+  filter: invert(1);
+  transform: scale(1.1);
+}
+
+.nav-share-option:hover .share-option-arrow-icon,
+.history-share-option:hover .share-option-arrow-icon,
+.canvas-share-option:hover .share-option-arrow-icon,
+.notes-header-share-option:hover .share-option-arrow-icon {
+  opacity: 0.85;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card-footer-menu .share-option-arrow-icon,
+html[data-theme="light"] .note-card-modal-overlay .note-card-footer-menu .share-option-arrow-icon {
+  filter: brightness(0);
+  opacity: 0.55;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-card-footer-menu .nav-share-option:hover .share-option-arrow-icon,
+html[data-theme="light"] .note-card-modal-overlay .note-card-footer-menu .nav-share-option:hover .share-option-arrow-icon {
+  opacity: 0.85;
 }
 
 .nav-share-status {
@@ -6871,6 +6951,10 @@ body.history-panel-resizing {
 }
 
 .notes-header-share-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   width: 100%;
   padding: 9px 12px;
   border: none;
@@ -8382,7 +8466,7 @@ body.history-panel-resizing {
   display: flex;
   flex-direction: column;
   gap: var(--app-dropdown-gap);
-  min-width: 160px;
+  min-width: 176px;
   padding: var(--app-dropdown-padding);
 }
 
@@ -12511,6 +12595,21 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
     max-width: 100%;
     margin-left: 0;
     margin-right: 0;
+  }
+
+  .nav-share-dropdown {
+    transform: scale(1.1);
+    transform-origin: top right;
+  }
+
+  .note-card-footer-dropdown.note-card-footer-menu:not(.note-card-footer-menu-portal) {
+    transform: translateX(-50%) scale(1.1);
+    transform-origin: bottom center;
+  }
+
+  .note-card-footer-menu-portal {
+    transform: scale(1.1);
+    transform-origin: top right;
   }
 }
 
@@ -16925,7 +17024,7 @@ html[data-theme="light"] .app:not(.app-guest) .note-card:is(
   .color-yellow,
   .color-orange,
   .color-red
-) img[class*="-icon"]:not([class*="logo"]):not([class*="avatar"]),
+) img[class*="-icon"]:not([class*="logo"]):not([class*="avatar"]):not(.share-option-arrow-icon),
 html[data-theme="light"] .app:not(.app-guest) .note-card:is(
   .color-violet,
   .color-indigo,
@@ -16952,7 +17051,7 @@ html[data-theme="light"] .note-card-modal-overlay .note-card-modal-card:is(
   .color-yellow,
   .color-orange,
   .color-red
-) img[class*="-icon"]:not([class*="logo"]):not([class*="avatar"]),
+) img[class*="-icon"]:not([class*="logo"]):not([class*="avatar"]):not(.share-option-arrow-icon),
 html[data-theme="light"] .note-card-modal-overlay .note-card-modal-card:is(
   .color-violet,
   .color-indigo,
