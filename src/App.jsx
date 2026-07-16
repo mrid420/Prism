@@ -3319,9 +3319,6 @@ function HistoryDeleteConfirmModal({
           </p>
         </div>
         <div className="modal-footer notion-export-footer">
-          <button className="btn-ghost" type="button" onClick={onCancel} disabled={confirming}>
-            Cancel
-          </button>
           <button
             className={isPermanent ? "btn-danger" : "btn-accent"}
             type="button"
@@ -5332,12 +5329,6 @@ function NavMobileLogoMenu() {
         title={open ? "Close menu" : "Open menu"}
       >
         <img className="nav-prism-logo-icon" src={prismLogo} alt="" aria-hidden="true" />
-        <img
-          className="nav-mobile-logo-menu-chevron"
-          src={triDropdownIcon}
-          alt=""
-          aria-hidden="true"
-        />
       </button>
 
       {open && (
@@ -6739,7 +6730,7 @@ function HistoryPanel({
             <>
               {error && <p className="history-error">{error}</p>}
               {!loading && conversations.length === 0 && !isHistorySidebarSearchActive && (
-                <p className="history-empty">Refract a chat and it will appear here automatically.</p>
+                <p className="history-empty">Split a chat and it will appear here automatically.</p>
               )}
               {isHistorySidebarSearchActive && displayHistoryEntries.length === 0 && (
                 <p className="history-empty">No chats match your search.</p>
@@ -11100,7 +11091,7 @@ export default function App() {
             <div className="hero-line hero-line-bottom" aria-hidden="true" />
             <section id="what-is-prism" className="guest-what-is-prism">
               <p className="guest-what-is-prism-text">
-                <span className="guest-what-is-prism-lead">Your AI Memory.</span>
+                <span className="guest-what-is-prism-lead">Your Second Brain.</span>
               </p>
               <p className="guest-what-is-prism-text guest-what-is-prism-text--secondary">
                 <span className="guest-what-is-prism-lead">
