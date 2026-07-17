@@ -2,9 +2,10 @@ export const DETAIL_LEVEL_STORAGE_KEY = "prism-settings-detail-level"
 export const SPLIT_MODE_STORAGE_KEY = "prism-settings-split-mode"
 
 export const DEFAULT_DETAIL_LEVEL = 50
-export const DEFAULT_SPLIT_MODE = "topic"
+export const DEFAULT_SPLIT_MODE = "content"
 
 export const SPLIT_MODE_IDS = Object.freeze([
+  "content",
   "topic",
   "action-items",
   "qa",

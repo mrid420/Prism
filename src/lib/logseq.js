@@ -90,7 +90,7 @@ export function buildLogseqNoteMarkdown(note, relatedTitles = []) {
     `- source:: ${note.conversationTitle || "Prism notes"}`,
     `- platform:: ${note.platform || "Other"}`,
     date ? `- date:: [[${date}]]` : null,
-    `- split-mode:: ${note.splitModeLabel || note.splitMode || "By Topic"}`,
+    `- split-mode:: ${note.splitModeLabel || note.splitMode || "By Content"}`,
     note.cluster?.trim() ? `- cluster:: [[${note.cluster.trim()}]]` : null,
     `- tags:: ${buildNoteTags(note)}`,
     "",

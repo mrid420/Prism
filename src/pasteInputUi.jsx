@@ -8,6 +8,7 @@ const DETAIL_SLIDER_GRANULAR_TOOLTIP = "More Notes"
 const DETAIL_SLIDER_SEGMENT_COUNT = 12
 
 export const SPLIT_MODE_LABELS = {
+  content: "By Content",
   topic: "By Topic",
   "action-items": "By Action Items",
   qa: "By Q&A",
@@ -259,7 +260,8 @@ function DetailSliderFull({ value, onChange, disabled = false, readOnly = false,
 }
 
 const SPLIT_MODES = [
-  { id: "topic", label: SPLIT_MODE_LABELS.topic, description: "Split by different subjects discussed", default: true },
+  { id: "content", label: SPLIT_MODE_LABELS.content, description: "Preserve existing structure, or split by sequential ideas", default: true },
+  { id: "topic", label: SPLIT_MODE_LABELS.topic, description: "Split by different subjects discussed" },
   { id: "action-items", label: SPLIT_MODE_LABELS["action-items"], description: "Tasks, decisions, and next steps only" },
   { id: "qa", label: SPLIT_MODE_LABELS.qa, description: "Each question paired with the AI's answer" },
   { id: "importance", label: SPLIT_MODE_LABELS.importance, description: "Only the most valuable insights" },

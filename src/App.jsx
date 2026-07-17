@@ -9150,7 +9150,7 @@ export default function App() {
       setTranscript(text)
       setLoadingMessage("Extracting topics...")
       const appendedAt = batchTimestamp || new Date().toISOString()
-      const resolvedSplitMode = splitMode || "topic"
+      const resolvedSplitMode = splitMode || DEFAULT_SPLIT_MODE
       const displayResult = []
 
       const handleStreamedNote = (note) => {
@@ -9828,7 +9828,7 @@ export default function App() {
         ...note,
         cluster: note.id ? clusterMap.get(String(note.id)) ?? null : null,
         colorName: note.colorIndex == null || color.name === "Default" ? "None" : color.name,
-        splitModeLabel: getSplitModeLabel(note.splitMode) || "By Topic",
+        splitModeLabel: getSplitModeLabel(note.splitMode) || "By Content",
       }
     })
   }

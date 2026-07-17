@@ -276,6 +276,9 @@ function getSplitInstructions(splitMode, { detailLevel = 50, customKeywords = ''
       return `Organise the chat transcript around these specific categories: ${categoryList}. Create one note per category that has relevant content in the chat. If a category has no matching content, omit it. Title each note with the category name. Content should capture everything from the chat related to that category. ${SOURCE_RULES}`
     }
 
+    case 'content':
+      return `Split the transcript based on its existing structure — preserve the user's own organization rather than reinterpreting or regrouping by topic or meaning. If the content has bullet points, numbered lists, headings, or clear sections, each one becomes its own note. If the content is plain flowing text with no structure, split it into natural sequential chunks based on where one idea ends and the next begins, without trying to categorize or group by subject matter. Title each note from the structural unit itself (list item, section heading, or opening phrase of the idea), not from invented topic categories. ${SOURCE_RULES}`
+
     case 'topic':
     default:
       return `${getTopicSplitInstructions(detailLevel)} ${SOURCE_RULES}`

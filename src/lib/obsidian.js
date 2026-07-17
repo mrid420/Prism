@@ -89,7 +89,7 @@ export function buildObsidianNoteMarkdown(note, relatedTitles = []) {
     `source: "${escapeYamlString(note.conversationTitle || "Prism notes")}"`,
     `platform: "${escapeYamlString(note.platform || "Other")}"`,
     `date: ${formatExportDate(note.createdAt) || formatExportDate(new Date().toISOString())}`,
-    `split_mode: "${escapeYamlString(note.splitModeLabel || note.splitMode || "By Topic")}"`,
+    `split_mode: "${escapeYamlString(note.splitModeLabel || note.splitMode || "By Content")}"`,
   ]
 
   if (note.cluster?.trim()) {
