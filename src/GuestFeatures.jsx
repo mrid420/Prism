@@ -1,8 +1,15 @@
+import { useEffect, useRef, useState } from "react"
+import LottieImport from "lottie-react"
 import feature1Artwork from "../assets/features/1.png"
 import feature2Artwork from "../assets/features/2.png"
 import feature3Artwork from "../assets/features/3.png"
 import feature4Artwork from "../assets/features/4.png"
-import feature5Artwork from "../assets/features/5.png"
+import shareAni from "../assets/share_ani.json"
+
+// Vite serves lottie-react as a CJS module object; unwrap the real component.
+const Lottie = typeof LottieImport === "function" ? LottieImport : LottieImport?.default
+
+const SHARE_ANI_IDLE_FRAME = 55
 
 const GUEST_FEATURE_ROWS = [
   [
@@ -43,12 +50,149 @@ const GUEST_FEATURE_ROWS = [
     {
       id: "export",
       lead: true,
-      image: feature5Artwork,
-      imageAlt: "Abstract prism geometry representing connect and export",
-      text: "Connect & Export",
+      animation: shareAni,
+      text: "Share",
+      // Replace with final copy when ready
+      backText:
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.",
     },
   ],
 ]
+
+function FeatureLottie({ animationData, playing }) {
+  const lottieRef = useRef(null)
+  const playingRef = useRef(playing)
+  playingRef.current = playing
+
+  useEffect(() => {
+    const api = lottieRef.current
+    if (!api) return
+
+    if (playing) {
+      api.play()
+    } else {
+      api.goToAndStop(SHARE_ANI_IDLE_FRAME, true)
+    }
+  }, [playing])
+
+  if (!Lottie) return null
+
+  return (
+    <Lottie
+      lottieRef={lottieRef}
+      className="guest-features-card__art guest-features-card__art--lottie"
+      animationData={animationData}
+      loop
+      autoplay={false}
+      onDOMLoaded={() => {
+        if (playingRef.current) {
+          lottieRef.current?.play()
+        } else {
+          lottieRef.current?.goToAndStop(SHARE_ANI_IDLE_FRAME, true)
+        }
+      }}
+      aria-hidden="true"
+    />
+  )
+}
+
+function FeatureCardArt({ feature, playing }) {
+  if (feature.animation) {
+    return <FeatureLottie animationData={feature.animation} playing={playing} />
+  }
+
+  if (feature.image) {
+    return (
+      <img
+        className="guest-features-card__art"
+        src={feature.image}
+        alt={feature.imageAlt ?? ""}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+      />
+    )
+  }
+
+  return null
+}
+
+function FeatureCardFront({ feature, playing }) {
+  return (
+    <>
+      <FeatureCardArt feature={feature} playing={playing} />
+      <p
+        className={`guest-features-card__text${feature.lead ? " guest-features-card__text--lead" : ""}`}
+      >
+        {feature.lines
+          ? feature.lines.map((line, lineIndex) => (
+              <span key={lineIndex}>
+                {lineIndex > 0 ? <br /> : null}
+                {line}
+              </span>
+            ))
+          : feature.text}
+      </p>
+    </>
+  )
+}
+
+function FeatureCard({ feature }) {
+  const [playing, setPlaying] = useState(false)
+  const [flipped, setFlipped] = useState(false)
+  const hasArt = Boolean(feature.image || feature.animation)
+  const hasAnimation = Boolean(feature.animation)
+  const canFlip = Boolean(feature.backText)
+
+  const handleToggleFlip = () => {
+    if (!canFlip) return
+    setFlipped((value) => !value)
+    setPlaying(false)
+  }
+
+  const handleKeyDown = (event) => {
+    if (!canFlip) return
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault()
+      handleToggleFlip()
+    }
+  }
+
+  return (
+    <article
+      className={[
+        "guest-features-card",
+        feature.wide ? "guest-features-card--wide" : "",
+        hasArt ? "guest-features-card--has-art" : "",
+        canFlip ? "guest-features-card--flippable" : "",
+        flipped ? "guest-features-card--flipped" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      onMouseEnter={hasAnimation && !flipped ? () => setPlaying(true) : undefined}
+      onMouseLeave={hasAnimation ? () => setPlaying(false) : undefined}
+      onClick={canFlip ? handleToggleFlip : undefined}
+      onKeyDown={canFlip ? handleKeyDown : undefined}
+      role={canFlip ? "button" : undefined}
+      tabIndex={canFlip ? 0 : undefined}
+      aria-pressed={canFlip ? flipped : undefined}
+      aria-label={canFlip ? `${feature.text}. Click to ${flipped ? "close" : "read more"}` : undefined}
+    >
+      {canFlip ? (
+        <div className="guest-features-card__flipper">
+          <div className="guest-features-card__face guest-features-card__face--front">
+            <FeatureCardFront feature={feature} playing={playing && !flipped} />
+          </div>
+          <div className="guest-features-card__face guest-features-card__face--back">
+            <p className="guest-features-card__back-text">{feature.backText}</p>
+          </div>
+        </div>
+      ) : (
+        <FeatureCardFront feature={feature} playing={playing} />
+      )}
+    </article>
+  )
+}
 
 export default function GuestFeatures() {
   return (
@@ -59,33 +203,7 @@ export default function GuestFeatures() {
           className={`guest-features-row${rowIndex === 0 ? " guest-features-row--top" : ""}`}
         >
           {row.map((feature) => (
-            <article
-              key={feature.id}
-              className={`guest-features-card${feature.wide ? " guest-features-card--wide" : ""}${feature.image ? " guest-features-card--has-art" : ""}`}
-            >
-              {feature.image ? (
-                <img
-                  className="guest-features-card__art"
-                  src={feature.image}
-                  alt={feature.imageAlt ?? ""}
-                  loading="lazy"
-                  decoding="async"
-                  draggable={false}
-                />
-              ) : null}
-              <p
-                className={`guest-features-card__text${feature.lead ? " guest-features-card__text--lead" : ""}`}
-              >
-                {feature.lines
-                  ? feature.lines.map((line, lineIndex) => (
-                      <span key={lineIndex}>
-                        {lineIndex > 0 ? <br /> : null}
-                        {line}
-                      </span>
-                    ))
-                  : feature.text}
-              </p>
-            </article>
+            <FeatureCard key={feature.id} feature={feature} />
           ))}
         </div>
       ))}
