@@ -10,6 +10,23 @@ import shareAni from "../assets/share_ani.json"
 const Lottie = typeof LottieImport === "function" ? LottieImport : LottieImport?.default
 
 const SHARE_ANI_IDLE_FRAME = 55
+const MOBILE_LAYOUT_QUERY = "(max-width: 767px)"
+
+function useIsMobileLayout() {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia(MOBILE_LAYOUT_QUERY).matches : false,
+  )
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia(MOBILE_LAYOUT_QUERY)
+    const handleChange = () => setIsMobile(mediaQuery.matches)
+    handleChange()
+    mediaQuery.addEventListener("change", handleChange)
+    return () => mediaQuery.removeEventListener("change", handleChange)
+  }, [])
+
+  return isMobile
+}
 
 const GUEST_FEATURE_ROWS = [
   [
@@ -138,16 +155,18 @@ function FeatureCardFront({ feature, playing }) {
 }
 
 function FeatureCard({ feature }) {
-  const [playing, setPlaying] = useState(false)
+  const isMobile = useIsMobileLayout()
+  const [hovered, setHovered] = useState(false)
   const [flipped, setFlipped] = useState(false)
   const hasArt = Boolean(feature.image || feature.animation)
   const hasAnimation = Boolean(feature.animation)
   const canFlip = Boolean(feature.backText)
+  const playing = hasAnimation && !flipped && (isMobile || hovered)
 
   const handleToggleFlip = () => {
     if (!canFlip) return
     setFlipped((value) => !value)
-    setPlaying(false)
+    setHovered(false)
   }
 
   const handleKeyDown = (event) => {
@@ -169,8 +188,8 @@ function FeatureCard({ feature }) {
       ]
         .filter(Boolean)
         .join(" ")}
-      onMouseEnter={hasAnimation && !flipped ? () => setPlaying(true) : undefined}
-      onMouseLeave={hasAnimation ? () => setPlaying(false) : undefined}
+      onMouseEnter={hasAnimation && !flipped && !isMobile ? () => setHovered(true) : undefined}
+      onMouseLeave={hasAnimation && !isMobile ? () => setHovered(false) : undefined}
       onClick={canFlip ? handleToggleFlip : undefined}
       onKeyDown={canFlip ? handleKeyDown : undefined}
       role={canFlip ? "button" : undefined}
@@ -181,7 +200,7 @@ function FeatureCard({ feature }) {
       {canFlip ? (
         <div className="guest-features-card__flipper">
           <div className="guest-features-card__face guest-features-card__face--front">
-            <FeatureCardFront feature={feature} playing={playing && !flipped} />
+            <FeatureCardFront feature={feature} playing={playing} />
           </div>
           <div className="guest-features-card__face guest-features-card__face--back">
             <p className="guest-features-card__back-text">{feature.backText}</p>

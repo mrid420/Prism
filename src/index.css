@@ -13246,6 +13246,11 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
     --guest-connect-gap-top: 64px;
   }
 
+  .guest-features-card__art--lottie {
+    transform: scale(1.4);
+    transform-origin: center center;
+  }
+
   .app-body-authenticated {
     --input-textarea-min-height: var(--paste-input-textarea-min-height);
     --input-preview-min-height: var(--paste-input-preview-min-height);
