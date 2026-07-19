@@ -4048,8 +4048,8 @@ function HistorySidebarSearchHighlight({ text, query, className, as: Component =
 
 function buildConversationViewState(conversation) {
   const cards = [...(conversation.cards ?? [])].sort((a, b) => {
-    if (b.position !== a.position) return b.position - a.position
-    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    if (a.position !== b.position) return a.position - b.position
+    return new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
   })
   const restoredNotes = cards.map(card => ({
     id: card.id,
@@ -7755,6 +7755,7 @@ export default function App() {
   const [conversations, setConversations] = useState([])
   const [deletedConversations, setDeletedConversations] = useState([])
   const [activeConversationId, setActiveConversationId] = useState(null)
+  const [sessionHeroTitle, setSessionHeroTitle] = useState("")
   const [activeCluster, setActiveCluster] = useState(null)
   const [focusedNoteKey, setFocusedNoteKey] = useState(null)
   const [selectedNoteKeys, setSelectedNoteKeys] = useState([])
@@ -8061,6 +8062,7 @@ export default function App() {
 
   const applyConversationViewState = useCallback((viewState, { bumpPasteRevision = true } = {}) => {
     setActiveConversationId(viewState.id)
+    setSessionHeroTitle("")
     setTranscript(viewState.transcript)
     setPasteInputSeed(viewState.pasteInputSeed)
     if (bumpPasteRevision) {
@@ -8312,7 +8314,7 @@ export default function App() {
               id: note.id,
               title: note.title,
               content: note.content,
-              position: notes.length - index,
+              position: index,
               created_at: note.createdAt ?? note.created_at ?? conversation.created_at,
             })),
           }
@@ -8950,6 +8952,7 @@ export default function App() {
     if (!isContinuingSession) {
       setNotes([])
       setNoteColors({})
+      setSessionHeroTitle("")
     }
     setInputCollapsed(false)
     setInputCollapseEnabled(false)
@@ -9153,6 +9156,17 @@ export default function App() {
       const resolvedSplitMode = splitMode || DEFAULT_SPLIT_MODE
       const displayResult = []
 
+      let streamedConversationTitle = ""
+      let sessionHeroTitleLocked = false
+
+      const applySessionHeroTitle = (title, { force = false } = {}) => {
+        const trimmed = typeof title === "string" ? title.trim() : ""
+        if (!trimmed || isContinuingSession) return
+        if (sessionHeroTitleLocked && !force) return
+        if (force) sessionHeroTitleLocked = true
+        setSessionHeroTitle(trimmed)
+      }
+
       const handleStreamedNote = (note) => {
         const displayNote = { ...note, createdAt: appendedAt, detailLevel, splitMode: resolvedSplitMode }
         displayResult.push(displayNote)
@@ -9163,9 +9177,16 @@ export default function App() {
           setInputCollapsed(true)
           setInputCollapseEnabled(true)
           clearConversationSearch()
+          // Same heading for every split mode: thematic conversationTitle when ready,
+          // otherwise the first note until that title streams in.
+          if (streamedConversationTitle) {
+            applySessionHeroTitle(streamedConversationTitle, { force: true })
+          } else {
+            applySessionHeroTitle(displayNote.title)
+          }
         }
 
-        setNotes(isContinuingSession ? [...displayResult, ...existingNotes] : [...displayResult])
+        setNotes(isContinuingSession ? [...existingNotes, ...displayResult] : [...displayResult])
         if (displayResult.length === 1) {
           setNoteColors(isContinuingSession ? existingNoteColors : {})
         }
@@ -9177,8 +9198,19 @@ export default function App() {
         customKeywords,
       }, {
         onNote: handleStreamedNote,
+        onConversationTitle: (title) => {
+          streamedConversationTitle = title
+          // Prefer the thematic chat title as soon as it arrives (all split modes).
+          if (displayResult.length >= 1) {
+            applySessionHeroTitle(title, { force: true })
+          }
+        },
         requestHeaders: apiRequestHeaders,
         onDone: (event) => {
+          if (typeof event?.conversationTitle === "string" && event.conversationTitle.trim()) {
+            streamedConversationTitle = event.conversationTitle.trim()
+            applySessionHeroTitle(streamedConversationTitle, { force: true })
+          }
           if (!user && event?.guestUsage) {
             void refreshGuestUsageAfterSplit(event.guestUsage)
           }
@@ -9201,6 +9233,8 @@ export default function App() {
       setUploadedFileAttachments([])
 
       if (user) {
+        // Every split mode uses the same thematic conversationTitle for the chat heading.
+        const conversationTitle = streamedConversationTitle
         const savePromise = continuingConversationId
           ? appendConversationWithCards({
             id: continuingConversationId,
@@ -9216,6 +9250,7 @@ export default function App() {
             noteColors: {},
             sourceType,
             sourceUrl,
+            ...(conversationTitle ? { title: conversationTitle } : {}),
           })
 
         savePromise
@@ -9234,6 +9269,7 @@ export default function App() {
               }, ...prev.filter(item => item.id !== conversation.id)]
             })
             setActiveConversationId(conversation.id)
+            setSessionHeroTitle("")
             conversationCacheRef.current.delete(conversation.id)
           })
           .catch(err => {
@@ -9379,6 +9415,7 @@ export default function App() {
     clearConversationSearch()
     setError(null)
     setActiveConversationId(null)
+    setSessionHeroTitle("")
     setActiveCluster(null)
     setFocusedNoteKey(null)
     setSelectedNoteKeys([])
@@ -10358,10 +10395,12 @@ export default function App() {
   const authenticatedHeroTitle = user
     ? `Hello, ${getHistoryAccountMeta(user, profile).displayName}`
     : ""
-  const isGuestHeroTitle = !user && !(activeConversationId && activeConversation?.title)
-  const fittedHeroTitleText = activeCluster?.title
-    ?? (activeConversationId && activeConversation?.title)
-    ?? authenticatedHeroTitle
+  const resolvedHeroTitle = activeCluster?.title
+    || (activeConversationId && activeConversation?.title)
+    || sessionHeroTitle
+    || ""
+  const isGuestHeroTitle = !user && !resolvedHeroTitle
+  const fittedHeroTitleText = resolvedHeroTitle || authenticatedHeroTitle
   useFitWrappedText(
     heroTitleRef,
     !isGuestHeroTitle,
@@ -11069,10 +11108,8 @@ export default function App() {
               isGuestHeroTitle ? " hero-title-guest" : ""
             }`}
           >
-            {activeCluster?.title
-              ? activeCluster.title
-              : activeConversationId && activeConversation?.title
-              ? activeConversation.title
+            {resolvedHeroTitle
+              ? resolvedHeroTitle
               : user
                 ? authenticatedHeroTitle
                 : (
@@ -11085,7 +11122,7 @@ export default function App() {
                   </span>
                 )}
           </h1>
-          {!activeConversationId && !activeCluster && (
+          {!activeConversationId && !activeCluster && !sessionHeroTitle && (
             <p className="hero-subtitle">
               {user ? "What do you want to remember today?" : "Paste it. Prism splits it."}
             </p>

@@ -13247,7 +13247,7 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
   }
 
   .guest-features-card__art--lottie {
-    transform: scale(1.4);
+    transform: scale(1.3);
     transform-origin: center center;
   }
 

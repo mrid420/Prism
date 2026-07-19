@@ -20,14 +20,19 @@ export async function refract(transcript, detailLevel = 50, splitOptions = {}) {
 
 // Streaming split: onNote(note) fires as each note arrives. Resolves with the
 // full notes array once the stream completes.
-export async function refractStream(transcript, detailLevel = 50, splitOptions = {}, { onNote, onDone, requestHeaders } = {}) {
+export async function refractStream(
+  transcript,
+  detailLevel = 50,
+  splitOptions = {},
+  { onNote, onConversationTitle, onDone, requestHeaders } = {},
+) {
   if (typeof transcript !== 'string' || !transcript.trim()) {
     throw new Error('Transcript must be a non-empty string.')
   }
 
   const notes = await streamOpenAIRefract(
     { transcript, detailLevel, splitOptions },
-    { onNote, onDone, requestHeaders },
+    { onNote, onConversationTitle, onDone, requestHeaders },
   )
 
   if (!Array.isArray(notes)) {

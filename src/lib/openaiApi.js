@@ -50,7 +50,10 @@ export function postOpenAIRefract(body, requestHeaders = {}) {
 // Streams the split from /api/openai/refract via Server-Sent Events, invoking
 // onNote(note) as each note arrives. Falls back to a plain JSON response if the
 // server doesn't support streaming. Resolves with the full notes array.
-export async function streamOpenAIRefract(body, { onNote, onDone, requestHeaders = {} } = {}) {
+export async function streamOpenAIRefract(
+  body,
+  { onNote, onConversationTitle, onDone, requestHeaders = {} } = {},
+) {
   const response = await fetch('/api/openai/refract', {
     method: 'POST',
     headers: {
@@ -80,8 +83,15 @@ export async function streamOpenAIRefract(body, { onNote, onDone, requestHeaders
       )
     }
     const notes = Array.isArray(data.notes) ? data.notes : []
+    const conversationTitle = typeof data.conversationTitle === 'string'
+      ? data.conversationTitle.trim()
+      : ''
+    if (conversationTitle) onConversationTitle?.(conversationTitle)
     notes.forEach(note => onNote?.(note))
-    onDone?.(data)
+    onDone?.({
+      ...data,
+      ...(conversationTitle ? { conversationTitle } : {}),
+    })
     return notes
   }
 
@@ -110,7 +120,10 @@ export async function streamOpenAIRefract(body, { onNote, onDone, requestHeaders
       return
     }
 
-    if (event.type === 'note' && event.note) {
+    if (event.type === 'conversationTitle' && typeof event.conversationTitle === 'string') {
+      const title = event.conversationTitle.trim()
+      if (title) onConversationTitle?.(title)
+    } else if (event.type === 'note' && event.note) {
       notes.push(event.note)
       onNote?.(event.note)
     } else if (event.type === 'done') {

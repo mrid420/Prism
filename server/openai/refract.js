@@ -3,6 +3,7 @@ import { callOpenAI, streamOpenAI } from './client.js'
 const notesSchema = {
   type: 'object',
   properties: {
+    conversationTitle: { type: 'string' },
     notes: {
       type: 'array',
       items: {
@@ -20,8 +21,30 @@ const notesSchema = {
       },
     },
   },
-  required: ['notes'],
+  required: ['conversationTitle', 'notes'],
   additionalProperties: false,
+}
+
+const CONVERSATION_TITLE_RULES =
+  'Also set "conversationTitle" to a short thematic label for the whole chat (about 2–6 words) that names the overall subject. Prefer a clear subject label over a section heading, list item, spoiler label, chapter marker, a single question, a single action item, or the first note\'s title unless that phrase genuinely names the entire conversation.'
+
+function getConversationTitleRules(splitMode) {
+  const flavor = {
+    topic:
+      'Slight mode flavor: frame it as the topics/themes discussed (e.g. "Startup Pricing Strategy"), not a single subtopic note title.',
+    qa:
+      'Slight mode flavor: frame it as the Q&A subject (e.g. "Pricing FAQ" or "Launch Questions"), not one individual question.',
+    'action-items':
+      'Slight mode flavor: frame it as the work or next-steps subject (e.g. "Launch Checklist"), not one individual task.',
+    importance:
+      'Slight mode flavor: frame it as the key insights subject (e.g. "Growth Insights"), not one individual takeaway.',
+    content:
+      'Slight mode flavor: name the document or outline\'s overall subject (e.g. "Product Spec Notes"), not the first heading or list item.',
+    custom:
+      'Slight mode flavor: frame it as the categories/organization subject (e.g. "Research Categories"), not one category name alone.',
+  }[splitMode]
+
+  return flavor ? `${CONVERSATION_TITLE_RULES} ${flavor}` : CONVERSATION_TITLE_RULES
 }
 
 // Keep each model request well under gpt-4o-mini's context window after
@@ -154,7 +177,21 @@ function parseNotesResponse(outputText) {
     throw new Error('Unexpected response shape: ' + JSON.stringify(parsed).slice(0, 200))
   }
 
-  return rawNotes
+  const conversationTitle = typeof parsed?.conversationTitle === 'string'
+    ? parsed.conversationTitle.trim()
+    : ''
+
+  return { rawNotes, conversationTitle }
+}
+
+function extractConversationTitleFromPartial(text) {
+  const match = String(text || '').match(/"conversationTitle"\s*:\s*"((?:\\.|[^"\\])*)"/)
+  if (!match) return ''
+  try {
+    return JSON.parse(`"${match[1]}"`).trim()
+  } catch {
+    return match[1].trim()
+  }
 }
 
 function mapNotes(rawNotes, allTurns) {
@@ -257,15 +294,17 @@ function getTopicSplitInstructions(detailLevel) {
 }
 
 function getSplitInstructions(splitMode, { detailLevel = 50, customKeywords = '' } = {}) {
+  const titleRules = getConversationTitleRules(splitMode)
+
   switch (splitMode) {
     case 'action-items':
-      return `Extract only tasks, decisions, and next steps from the chat transcript. Each task, decision, or next step becomes its own note. Ignore general discussion, explanations, and background context unless they are essential to understanding the action item. Title each note with a concise action-oriented label. ${SOURCE_RULES}`
+      return `Extract only tasks, decisions, and next steps from the chat transcript. Each task, decision, or next step becomes its own note. Ignore general discussion, explanations, and background context unless they are essential to understanding the action item. Title each note with a concise action-oriented label. ${titleRules} ${SOURCE_RULES}`
 
     case 'qa':
-      return `Split the chat into question-and-answer pairs. Each note represents one question the user asked paired with the AI's answer. Title each note with the user's question (shortened if needed). The content should summarize the AI's answer clearly. Skip greetings, filler, and turns that are not a clear Q&A exchange. ${SOURCE_RULES}`
+      return `Split the chat into question-and-answer pairs. Each note represents one question the user asked paired with the AI's answer. Title each note with the user's question (shortened if needed). The content should summarize the AI's answer clearly. Skip greetings, filler, and turns that are not a clear Q&A exchange. ${titleRules} ${SOURCE_RULES}`
 
     case 'importance':
-      return `Read the entire chat and pull out only the most valuable insights, ideas, and conclusions. Ignore filler, small talk, pleasantries, and low-value tangents. Each note should capture a single high-value insight worth remembering. Be selective — fewer, stronger notes are better than many weak ones. ${SOURCE_RULES}`
+      return `Read the entire chat and pull out only the most valuable insights, ideas, and conclusions. Ignore filler, small talk, pleasantries, and low-value tangents. Each note should capture a single high-value insight worth remembering. Be selective — fewer, stronger notes are better than many weak ones. ${titleRules} ${SOURCE_RULES}`
 
     case 'custom': {
       const keywords = customKeywords
@@ -273,15 +312,15 @@ function getSplitInstructions(splitMode, { detailLevel = 50, customKeywords = ''
         .map(k => k.trim())
         .filter(Boolean)
       const categoryList = keywords.length > 0 ? keywords.join(', ') : 'the user\'s categories'
-      return `Organise the chat transcript around these specific categories: ${categoryList}. Create one note per category that has relevant content in the chat. If a category has no matching content, omit it. Title each note with the category name. Content should capture everything from the chat related to that category. ${SOURCE_RULES}`
+      return `Organise the chat transcript around these specific categories: ${categoryList}. Create one note per category that has relevant content in the chat. If a category has no matching content, omit it. Title each note with the category name. Content should capture everything from the chat related to that category. ${titleRules} ${SOURCE_RULES}`
     }
 
     case 'content':
-      return `Split the transcript based on its existing structure — preserve the user's own organization rather than reinterpreting or regrouping by topic or meaning. If the content has bullet points, numbered lists, headings, or clear sections, each one becomes its own note. If the content is plain flowing text with no structure, split it into natural sequential chunks based on where one idea ends and the next begins, without trying to categorize or group by subject matter. Title each note from the structural unit itself (list item, section heading, or opening phrase of the idea), not from invented topic categories. ${SOURCE_RULES}`
+      return `Split the transcript based on its existing structure — preserve the user's own organization rather than reinterpreting or regrouping by topic or meaning. If the content has bullet points, numbered lists, headings, or clear sections, each one becomes its own note. If the content is plain flowing text with no structure, split it into natural sequential chunks based on where one idea ends and the next begins, without trying to categorize or group by subject matter. Title each note from the structural unit itself (list item, section heading, or opening phrase of the idea), not from invented topic categories. ${titleRules} ${SOURCE_RULES}`
 
     case 'topic':
     default:
-      return `${getTopicSplitInstructions(detailLevel)} ${SOURCE_RULES}`
+      return `${getTopicSplitInstructions(detailLevel)} ${getConversationTitleRules('topic')} ${SOURCE_RULES}`
   }
 }
 
@@ -298,6 +337,7 @@ export async function refract(transcript, detailLevel = 50, splitOptions = {}) {
   })
 
   const notes = []
+  let conversationTitle = ''
   for (const chunk of chunks) {
     const outputText = await callOpenAI({
       instructions,
@@ -305,18 +345,25 @@ export async function refract(transcript, detailLevel = 50, splitOptions = {}) {
       schema: notesSchema,
       schemaName: 'notes_response',
     })
-    notes.push(...mapNotes(parseNotesResponse(outputText), turns))
+    const { rawNotes, conversationTitle: chunkTitle } = parseNotesResponse(outputText)
+    if (!conversationTitle && chunkTitle) conversationTitle = chunkTitle
+    notes.push(...mapNotes(rawNotes, turns))
   }
 
-  return notes
+  return { notes, conversationTitle }
 }
 
 // Streaming variant of refract(). Invokes onNote(note) as each note finishes
 // generating, so the UI can reveal cards progressively. Resolves with
-// { count, usage } once the stream completes.
+// { count, usage, conversationTitle } once the stream completes.
 // Large transcripts are processed in sequential chunks so each request stays
 // within the model context window.
-export async function streamRefract(transcript, detailLevel = 50, splitOptions = {}, { onNote } = {}) {
+export async function streamRefract(
+  transcript,
+  detailLevel = 50,
+  splitOptions = {},
+  { onNote, onConversationTitle } = {},
+) {
   if (typeof transcript !== 'string' || !transcript.trim()) {
     throw new Error('Transcript must be a non-empty string.')
   }
@@ -330,15 +377,30 @@ export async function streamRefract(transcript, detailLevel = 50, splitOptions =
 
   let count = 0
   let usage = null
+  let conversationTitle = ''
+  let conversationTitleEmitted = false
+
+  const emitConversationTitle = (title) => {
+    const trimmed = typeof title === 'string' ? title.trim() : ''
+    if (!trimmed || conversationTitleEmitted) return
+    conversationTitle = trimmed
+    conversationTitleEmitted = true
+    onConversationTitle?.(trimmed)
+  }
 
   for (const chunk of chunks) {
     const pushChunk = createNotesStreamParser()
+    let outputText = ''
     const result = await streamOpenAI({
       instructions,
       input: buildNumberedTranscript(chunk.turns, chunk.startTurnNumber),
       schema: notesSchema,
       schemaName: 'notes_response',
       onDelta: (delta) => {
+        outputText += delta
+        if (!conversationTitleEmitted) {
+          emitConversationTitle(extractConversationTitleFromPartial(outputText))
+        }
         for (const raw of pushChunk(delta)) {
           count++
           onNote?.({
@@ -349,8 +411,11 @@ export async function streamRefract(transcript, detailLevel = 50, splitOptions =
         }
       },
     })
+    if (!conversationTitleEmitted) {
+      emitConversationTitle(extractConversationTitleFromPartial(outputText))
+    }
     usage = mergeUsage(usage, result?.usage)
   }
 
-  return { count, usage }
+  return { count, usage, conversationTitle }
 }

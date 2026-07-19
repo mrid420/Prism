@@ -53,7 +53,7 @@ export default async function handler(req, res) {
 
   if (!wantsStream) {
     try {
-      const notes = await refract(transcript, detailLevel, splitOptions)
+      const { notes, conversationTitle } = await refract(transcript, detailLevel, splitOptions)
       const distinctId = resolveDistinctId(req, _authResult?.user, _authResult?.fingerprintHash)
       if (distinctId) {
         const posthog = createPostHogClient()
@@ -74,6 +74,7 @@ export default async function handler(req, res) {
       const planUsage = await loadPlanUsageSnapshot(_authResult?.user)
       return res.status(200).json({
         notes,
+        ...(conversationTitle ? { conversationTitle } : {}),
         ...(guestUsage ? { guestUsage } : {}),
         ...(planUsage ? { planUsage } : {}),
       })
@@ -99,13 +100,17 @@ export default async function handler(req, res) {
 
   try {
     let streamNoteCount = 0
-    const { usage } = await streamRefract(transcript, detailLevel, splitOptions, {
+    const { usage, conversationTitle } = await streamRefract(transcript, detailLevel, splitOptions, {
       onNote: (note) => { streamNoteCount += 1; send({ type: 'note', note }) },
+      onConversationTitle: (title) => {
+        send({ type: 'conversationTitle', conversationTitle: title })
+      },
     })
     const planUsage = await loadPlanUsageSnapshot(_authResult?.user)
     send({
       type: 'done',
       usage: usage ?? null,
+      ...(conversationTitle ? { conversationTitle } : {}),
       ...(guestUsage ? { guestUsage } : {}),
       ...(planUsage ? { planUsage } : {}),
     })

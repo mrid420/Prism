@@ -354,15 +354,26 @@ export async function saveTopicCards(notes, noteColors) {
   invalidateSavedCardsCache()
 }
 
-export async function saveConversationWithCards({ transcript, notes, noteColors, sourceType, sourceUrl }) {
+export async function saveConversationWithCards({
+  transcript,
+  notes,
+  noteColors,
+  sourceType,
+  sourceUrl,
+  title,
+}) {
   const { data: { user } } = await supabase.auth.getUser()
   requireUser(user)
+
+  const conversationTitle = typeof title === "string" && title.trim()
+    ? title.trim()
+    : titleFromNotes(notes)
 
   const { data: conversation, error: conversationError } = await supabase
     .from("conversations")
     .insert({
       user_id: user.id,
-      title: titleFromNotes(notes),
+      title: conversationTitle,
       source_type: sourceType,
       source_url: sourceUrl,
       transcript,
@@ -391,14 +402,26 @@ export async function saveConversationWithCards({ transcript, notes, noteColors,
   return conversation
 }
 
-export async function updateConversationWithCards({ id, transcript, notes, noteColors, sourceType, sourceUrl }) {
+export async function updateConversationWithCards({
+  id,
+  transcript,
+  notes,
+  noteColors,
+  sourceType,
+  sourceUrl,
+  title,
+}) {
   const { data: { user } } = await supabase.auth.getUser()
   requireUser(user)
+
+  const conversationTitle = typeof title === "string" && title.trim()
+    ? title.trim()
+    : titleFromNotes(notes)
 
   const { data: conversation, error: conversationError } = await supabase
     .from("conversations")
     .update({
-      title: titleFromNotes(notes),
+      title: conversationTitle,
       source_type: sourceType,
       source_url: sourceUrl,
       transcript,
@@ -728,8 +751,8 @@ export async function loadConversation(id) {
 
 function normalizeConversationWithCards(row) {
   const cards = [...(row.topic_cards ?? [])].sort((a, b) => {
-    if (b.position !== a.position) return b.position - a.position
-    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    if (a.position !== b.position) return a.position - b.position
+    return new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
   })
   const { topic_cards: _topicCards, ...conversation } = row
   return { ...conversation, cards }
