@@ -1057,11 +1057,13 @@ body.modal-open {
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
   transition: transform 0.55s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .guest-features-card--flipped .guest-features-card__flipper {
   transform: rotateX(180deg);
+  -webkit-transform: rotateX(180deg);
 }
 
 .guest-features-card__face {
@@ -1078,6 +1080,17 @@ body.modal-open {
   background: #05050a;
   box-shadow: var(--shadow-elevation-1);
   overflow: hidden;
+  /* Explicit transform required for Safari backface-visibility */
+  transform: rotateX(0deg);
+  -webkit-transform: rotateX(0deg);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  /* Promote a stable compositing layer on iOS */
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Safari often paints face children through the backface; hide them too */
+.guest-features-card__face * {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
@@ -1089,12 +1102,39 @@ body.modal-open {
   height: 58%;
   background: linear-gradient(to top, rgba(5, 5, 10, 0.94) 0%, rgba(5, 5, 10, 0.55) 42%, transparent 100%);
   pointer-events: none;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 .guest-features-card__face--back {
   transform: rotateX(180deg);
+  -webkit-transform: rotateX(180deg);
   justify-content: center;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.03));
+}
+
+/*
+ * iOS Safari fallback: backface-visibility alone often fails and both faces
+ * show at once. Hide the outgoing face at the midpoint of the flip.
+ */
+.guest-features-card__face--front {
+  transition: opacity 0s linear 0.27s;
+}
+
+.guest-features-card--flipped .guest-features-card__face--front {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.guest-features-card__face--back {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0s linear 0.27s;
+}
+
+.guest-features-card--flipped .guest-features-card__face--back {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .guest-features-card__back-text {
@@ -1124,6 +1164,11 @@ body.modal-open {
 
 @media (prefers-reduced-motion: reduce) {
   .guest-features-card__flipper {
+    transition: none;
+  }
+
+  .guest-features-card__face--front,
+  .guest-features-card__face--back {
     transition: none;
   }
 }
@@ -6773,18 +6818,10 @@ html[data-theme="light"] .note-card-modal-overlay .note-card-footer-menu .nav-sh
   animation: btn-refract-gradient 8s linear infinite;
 }
 
-.app-guest .btn-refract {
-  animation: none;
-}
-
 .app-guest .btn-refract:focus-visible {
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.18),
     var(--focus-ring);
-}
-
-.app-guest .btn-refract-loading {
-  animation: btn-refract-gradient 8s linear infinite;
 }
 
 .btn-refract-loading .btn-refract-label {
@@ -15462,10 +15499,75 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
     --layout-gutter: 24px;
     --nav-padding-x: clamp(24px, 12vw, 270px);
     --nav-sections-gap: 48px;
-    --nav-section-link-font-size: 15px;
+    --nav-section-link-font-size: 16px;
     --nav-actions-gap: 24px;
     --detail-slider-ui-scale: 1;
-    --split-mode-dropdown-scale: 0.85;
+    --split-mode-dropdown-scale: 1;
+    --input-textarea-font-size: 15px;
+    --btn-refract-font-size: 14px;
+    --input-textarea-hint-font-size: 15px;
+  }
+
+  /* Larger dropdown / menu type on desktop */
+  .split-mode-dropdown-label {
+    font-size: 11px;
+  }
+
+  .split-mode-option-label {
+    font-size: 14px;
+  }
+
+  .split-mode-option-desc {
+    font-size: 12px;
+  }
+
+  .history-sort-option,
+  .history-item-menu-option,
+  .canvas-share-option,
+  .notes-feed-view-option,
+  .context-menu-item,
+  .context-menu-item-text {
+    font-size: 14px;
+  }
+
+  .history-share-option,
+  .nav-share-option,
+  .notes-header-share-option {
+    font-size: 13px;
+  }
+
+  .split-mode-keywords-input {
+    font-size: 13px;
+  }
+
+  /* History sidebar list type */
+  .history-new-button {
+    font-size: 15px;
+  }
+
+  .history-tab {
+    font-size: 14px;
+  }
+
+  .history-item,
+  .history-item-title,
+  .history-item-title-input,
+  .history-cluster-title {
+    font-size: 14px;
+  }
+
+  .history-item-meta,
+  .history-cluster-meta,
+  .history-cluster-note-excerpt {
+    font-size: 12px;
+  }
+
+  .history-cluster-note-title {
+    font-size: 13px;
+  }
+
+  .history-cluster-note-meta {
+    font-size: 11px;
   }
 
   .notion-export-panel {
