@@ -112,6 +112,10 @@ function FeatureLottie({ animationData, playing, idleFrame = DEFAULT_ANI_IDLE_FR
       animationData={animationData}
       loop
       autoplay={false}
+      rendererSettings={{
+        preserveAspectRatio: "xMidYMid slice",
+      }}
+      style={{ width: "100%", height: "100%" }}
       onDOMLoaded={() => {
         if (playingRef.current) {
           lottieRef.current?.play()
