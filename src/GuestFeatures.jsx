@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react"
 import LottieImport from "lottie-react"
 import feature1Artwork from "../assets/features/1.png"
-import feature2Artwork from "../assets/features/2.png"
-import feature3Artwork from "../assets/features/3.png"
-import feature4Artwork from "../assets/features/4.png"
-import shareAni from "../assets/share_ani.json"
+import aynAni from "../assets/JSONs/ayn_ani.json"
+import clusterAni from "../assets/JSONs/cluster_ani.json"
+import controlsAni from "../assets/JSONs/controls_ani.json"
+import shareAni from "../assets/JSONs/share_ani.json"
 
 // Vite serves lottie-react as a CJS module object; unwrap the real component.
 const Lottie = typeof LottieImport === "function" ? LottieImport : LottieImport?.default
 
+const DEFAULT_ANI_IDLE_FRAME = 0
 const SHARE_ANI_IDLE_FRAME = 55
+const CONTROLS_ANI_IDLE_FRAME = 64
 const MOBILE_LAYOUT_QUERY = "(max-width: 767px)"
 
 function useIsMobileLayout() {
@@ -28,6 +30,9 @@ function useIsMobileLayout() {
   return isMobile
 }
 
+const FEATURE_CARD_BACK_PLACEHOLDER =
+  "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris."
+
 const GUEST_FEATURE_ROWS = [
   [
     {
@@ -40,43 +45,49 @@ const GUEST_FEATURE_ROWS = [
         "Split AI Chats",
         "To Notes",
       ],
+      // Replace with final copy when ready
+      backText: FEATURE_CARD_BACK_PLACEHOLDER,
     },
     {
       id: "semantic-search",
       lead: true,
-      image: feature2Artwork,
-      imageAlt: "Abstract prism geometry representing semantic search",
+      animation: aynAni,
       text: "Ask Your Notes",
+      // Replace with final copy when ready
+      backText: FEATURE_CARD_BACK_PLACEHOLDER,
     },
   ],
   [
     {
       id: "clustering",
       lead: true,
-      image: feature3Artwork,
-      imageAlt: "Abstract prism geometry representing note clustering",
+      animation: clusterAni,
       text: "Auto Clusters",
+      // Replace with final copy when ready
+      backText: FEATURE_CARD_BACK_PLACEHOLDER,
     },
     {
       id: "split-controls",
       lead: true,
-      image: feature4Artwork,
-      imageAlt: "Abstract prism geometry representing split controls",
+      animation: controlsAni,
+      idleFrame: CONTROLS_ANI_IDLE_FRAME,
       text: "Intuitive Controls",
+      // Replace with final copy when ready
+      backText: FEATURE_CARD_BACK_PLACEHOLDER,
     },
     {
       id: "export",
       lead: true,
       animation: shareAni,
+      idleFrame: SHARE_ANI_IDLE_FRAME,
       text: "Share",
       // Replace with final copy when ready
-      backText:
-        "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.",
+      backText: FEATURE_CARD_BACK_PLACEHOLDER,
     },
   ],
 ]
 
-function FeatureLottie({ animationData, playing }) {
+function FeatureLottie({ animationData, playing, idleFrame = DEFAULT_ANI_IDLE_FRAME }) {
   const lottieRef = useRef(null)
   const playingRef = useRef(playing)
   playingRef.current = playing
@@ -88,9 +99,9 @@ function FeatureLottie({ animationData, playing }) {
     if (playing) {
       api.play()
     } else {
-      api.goToAndStop(SHARE_ANI_IDLE_FRAME, true)
+      api.goToAndStop(idleFrame, true)
     }
-  }, [playing])
+  }, [playing, idleFrame])
 
   if (!Lottie) return null
 
@@ -105,7 +116,7 @@ function FeatureLottie({ animationData, playing }) {
         if (playingRef.current) {
           lottieRef.current?.play()
         } else {
-          lottieRef.current?.goToAndStop(SHARE_ANI_IDLE_FRAME, true)
+          lottieRef.current?.goToAndStop(idleFrame, true)
         }
       }}
       aria-hidden="true"
@@ -115,7 +126,13 @@ function FeatureLottie({ animationData, playing }) {
 
 function FeatureCardArt({ feature, playing }) {
   if (feature.animation) {
-    return <FeatureLottie animationData={feature.animation} playing={playing} />
+    return (
+      <FeatureLottie
+        animationData={feature.animation}
+        playing={playing}
+        idleFrame={feature.idleFrame}
+      />
+    )
   }
 
   if (feature.image) {
@@ -160,6 +177,8 @@ function FeatureCard({ feature }) {
   const [flipped, setFlipped] = useState(false)
   const hasArt = Boolean(feature.image || feature.animation)
   const hasAnimation = Boolean(feature.animation)
+  const labelText = feature.text
+    || (Array.isArray(feature.lines) ? feature.lines.join(" ") : "Feature")
   const canFlip = Boolean(feature.backText)
   const playing = hasAnimation && !flipped && (isMobile || hovered)
 
@@ -195,7 +214,7 @@ function FeatureCard({ feature }) {
       role={canFlip ? "button" : undefined}
       tabIndex={canFlip ? 0 : undefined}
       aria-pressed={canFlip ? flipped : undefined}
-      aria-label={canFlip ? `${feature.text}. Click to ${flipped ? "close" : "read more"}` : undefined}
+      aria-label={canFlip ? `${labelText}. Click to ${flipped ? "close" : "read more"}` : undefined}
     >
       {canFlip ? (
         <div className="guest-features-card__flipper">
