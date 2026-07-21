@@ -1141,6 +1141,121 @@ function NoteCardColorDropdownMenu({ anchorRef, open, children }) {
   )
 }
 
+function NotesBatchColorFilter({ value, onChange }) {
+  const [open, setOpen] = useState(false)
+  const buttonRef = useRef(null)
+  const menuRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return undefined
+
+    function handlePointerDown(event) {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (buttonRef.current?.contains(target)) return
+      if (target.closest(".note-card-color-dropdown-portal")) return
+      if (menuRef.current?.contains(target)) return
+      setOpen(false)
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") setOpen(false)
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown, true)
+    document.addEventListener("keydown", handleKeyDown)
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown, true)
+      document.removeEventListener("keydown", handleKeyDown)
+    }
+  }, [open])
+
+  function handleSelect(nextColorIndex) {
+    onChange(nextColorIndex)
+    setOpen(false)
+  }
+
+  const activeColor = value != null ? TOPIC_COLORS[value % TOPIC_COLORS.length] : null
+  const sortLabel = activeColor
+    ? `Sort notes by color: ${activeColor.name}`
+    : "Sort notes by color"
+
+  return (
+    <div className="notes-batch-color-filter" ref={menuRef}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={`notes-batch-color-filter-button${open ? " notes-batch-color-filter-button-open" : ""}${
+          activeColor ? " notes-batch-color-filter-button-active" : ""
+        }`}
+        onClick={(event) => {
+          event.stopPropagation()
+          setOpen(prev => !prev)
+        }}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label={sortLabel}
+        title={sortLabel}
+      >
+        {activeColor ? (
+          <svg
+            className="notes-batch-color-filter-icon"
+            viewBox="-9 0 32 32"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              fill={activeColor.dot}
+              d="M0.281 13.063l5.969-7.438c0.531-0.688 1.406-0.688 1.938 0l5.969 7.438c0.531 0.688 0.281 1.25-0.625 1.25h-12.625c-0.906 0-1.156-0.563-0.625-1.25zM14.156 18.938l-5.969 7.438c-0.531 0.688-1.406 0.688-1.938 0l-5.969-7.438c-0.531-0.688-0.281-1.25 0.625-1.25h12.625c0.906 0 1.156 0.563 0.625 1.25z"
+            />
+          </svg>
+        ) : (
+          <SortIcon />
+        )}
+      </button>
+
+      <NoteCardColorDropdownMenu anchorRef={buttonRef} open={open}>
+        {TOPIC_COLORS.map((topicColor, index) => (
+          <button
+            key={topicColor.name}
+            type="button"
+            role="menuitem"
+            className={`note-card-color-swatch${
+              value != null && value % TOPIC_COLORS.length === index ? " note-card-color-swatch-active" : ""
+            }`}
+            style={{ background: topicColor.dot }}
+            onPointerDown={(event) => {
+              event.stopPropagation()
+            }}
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              handleSelect(index)
+            }}
+            aria-label={topicColor.name}
+            title={topicColor.name}
+          />
+        ))}
+        <button
+          type="button"
+          role="menuitem"
+          className="note-card-color-swatch note-card-color-swatch-none"
+          onPointerDown={(event) => {
+            event.stopPropagation()
+          }}
+          onClick={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            handleSelect(null)
+          }}
+          aria-label="None"
+          title="None"
+        />
+      </NoteCardColorDropdownMenu>
+    </div>
+  )
+}
+
 function getNoteCardExportDropdownStyle(anchorEl, dropdownEl) {
   const gap = 0
   const inset = 16
@@ -7704,6 +7819,7 @@ export default function App() {
   const [pasteInputSeed, setPasteInputSeed] = useState("")
   const [notes, setNotes] = useState([])
   const [noteColors, setNoteColors] = useState({})
+  const [notesColorFilter, setNotesColorFilter] = useState(null)
   const [expandedFeedIndex, setExpandedFeedIndex] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -8053,6 +8169,10 @@ export default function App() {
 
   useEffect(() => {
     activeConversationIdRef.current = activeConversationId
+  }, [activeConversationId])
+
+  useEffect(() => {
+    setNotesColorFilter(null)
   }, [activeConversationId])
 
   useEffect(() => {
@@ -8517,15 +8637,43 @@ export default function App() {
   )
 
   const displayedNotes = useMemo(() => {
-    if (!conversationSearchResult || !conversationShowRelevantNotesOnly) return notesWithIndex
+    let next = notesWithIndex
 
-    const relevantIds = new Set(
-      conversationSearchResult.relevantNotes.map(note => String(note.id))
-    )
-    return notesWithIndex.filter(({ note, index }) =>
-      relevantIds.has(String(note.id ?? `session-${index}`))
-    )
-  }, [notesWithIndex, conversationSearchResult, conversationShowRelevantNotesOnly])
+    if (conversationSearchResult && conversationShowRelevantNotesOnly) {
+      const relevantIds = new Set(
+        conversationSearchResult.relevantNotes.map(note => String(note.id))
+      )
+      next = next.filter(({ note, index }) =>
+        relevantIds.has(String(note.id ?? `session-${index}`))
+      )
+    }
+
+    if (notesColorFilter != null) {
+      const matching = []
+      const rest = []
+      for (const entry of next) {
+        const key = getNoteColorKey(entry.note, entry.index)
+        const colorIndex = noteColors[key]
+        if (colorIndex != null && colorIndex % TOPIC_COLORS.length === notesColorFilter) {
+          matching.push(entry)
+        } else {
+          rest.push(entry)
+        }
+      }
+      // No matches → leave order unchanged
+      if (matching.length > 0) {
+        next = [...matching, ...rest]
+      }
+    }
+
+    return next
+  }, [
+    notesWithIndex,
+    conversationSearchResult,
+    conversationShowRelevantNotesOnly,
+    notesColorFilter,
+    noteColors,
+  ])
 
   const getNoteSizeContext = useMemo(
     () => buildNoteSizeContext({
@@ -10473,6 +10621,32 @@ export default function App() {
   const notesCountLabel = conversationSearchResult && conversationShowRelevantNotesOnly
     ? `${displayedNotes.length} relevant · ${visibleNotes.length} notes`
     : `${visibleNotes.length} notes`
+  const renderNotesBatchStart = (note) => (
+    <>
+      <NoteBatchMeta
+        note={note}
+        compact={isMobileViewport}
+        countLabel={notesCountLabel}
+        showBatchDetails={cardDensity !== "compact"}
+      />
+      <div className="note-batch-start-rule" aria-hidden="true" />
+      {isMobileViewport && (
+        <NotesFeedViewMenu
+          value={notesFeedView}
+          onChange={(nextView) => {
+            setNotesFeedView(nextView)
+            if (typeof localStorage !== "undefined") {
+              localStorage.setItem(NOTES_FEED_VIEW_STORAGE_KEY, nextView)
+            }
+          }}
+        />
+      )}
+      <NotesBatchColorFilter
+        value={notesColorFilter}
+        onChange={setNotesColorFilter}
+      />
+    </>
+  )
   const notesPanelConversation = activeConversation || {
     id: null,
     title: "Prism notes",
@@ -10651,30 +10825,7 @@ export default function App() {
         displayedNotes={curatedDisplayedNotes}
         rowCapacity={noteFeedRowCapacity}
         includeBatchDividers={cardDensity !== "compact"}
-        renderBatchStart={(note) => (
-          <>
-            <NoteBatchMeta
-              note={note}
-              compact={isMobileViewport}
-              countLabel={notesCountLabel}
-              showBatchDetails={cardDensity !== "compact"}
-            />
-            {isMobileViewport && (
-              <>
-                <div className="note-batch-start-rule" aria-hidden="true" />
-                <NotesFeedViewMenu
-                  value={notesFeedView}
-                  onChange={(nextView) => {
-                    setNotesFeedView(nextView)
-                    if (typeof localStorage !== "undefined") {
-                      localStorage.setItem(NOTES_FEED_VIEW_STORAGE_KEY, nextView)
-                    }
-                  }}
-                />
-              </>
-            )}
-          </>
-        )}
+        renderBatchStart={renderNotesBatchStart}
         renderBatchDivider={(note) => (
           <NoteBatchMeta
             note={note}

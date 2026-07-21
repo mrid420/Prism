@@ -1110,7 +1110,8 @@ body.modal-open {
   transform: rotateX(180deg);
   -webkit-transform: rotateX(180deg);
   justify-content: center;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.03));
+  align-items: center;
+  background: #09090C;
 }
 
 /*
@@ -1141,13 +1142,32 @@ body.modal-open {
   position: relative;
   z-index: 1;
   margin: 0;
-  max-width: 36ch;
+  width: 100%;
+  max-width: none;
   font-family: var(--font-ui);
-  font-size: clamp(14px, 1.35vw, 17px);
+  font-size: clamp(15px, 1.8vw, 20px);
   font-weight: 400;
   line-height: 1.5;
   letter-spacing: -0.015em;
+  text-align: left;
   color: rgba(255, 255, 255, 0.88);
+}
+
+.guest-features-card__back-text-emphasis {
+  font-weight: 600;
+  font-variation-settings: "wght" 600;
+  color: rgba(255, 255, 255, 0.96);
+}
+
+.guest-features-card__back-text-muted {
+  font-weight: 400;
+  font-variation-settings: "wght" 400;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.guest-features-card--wide .guest-features-card__back-text {
+  font-size: clamp(18px, 2.4vw, 26px);
+  line-height: 1.45;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -6509,8 +6529,85 @@ html[data-theme="light"] .note-card-modal-overlay .note-card-footer-menu .nav-sh
   gap: 8px;
 }
 
+.note-batch-start:has(.note-batch-start-rule)::after {
+  display: none;
+}
+
 .note-batch-start:has(.note-batch-start-rule) .notes-feed-view-menu {
   margin-left: 0;
+}
+
+.notes-batch-color-filter {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+.notes-batch-color-filter-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+  font: inherit;
+  color: inherit;
+  transition: transform var(--transition-control), background var(--transition-hover);
+}
+
+.notes-batch-color-filter-button:hover,
+.notes-batch-color-filter-button-open {
+  background: rgba(255, 255, 255, 0.06);
+  transform: scale(1.06);
+}
+
+.notes-batch-color-filter-button:active {
+  transform: scale(0.97);
+}
+
+.notes-batch-color-filter-button .sort-icon-image {
+  width: 12px;
+  height: 12px;
+  opacity: 0.72;
+}
+
+.notes-batch-color-filter-button:hover .sort-icon-image,
+.notes-batch-color-filter-button-open .sort-icon-image {
+  opacity: 1;
+}
+
+.notes-batch-color-filter-icon {
+  display: block;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .note-batch-start-rule {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .notes-batch-color-filter-button:hover,
+html[data-theme="light"] .app:not(.app-guest) .notes-batch-color-filter-button-open {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+html[data-theme="light"] .app:not(.app-guest) .notes-batch-color-filter-button .sort-icon-image {
+  filter: brightness(0);
+  opacity: 0.55;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .notes-batch-color-filter-button:hover .sort-icon-image,
+html[data-theme="light"] .app:not(.app-guest) .notes-batch-color-filter-button-open .sort-icon-image {
+  opacity: 0.85;
 }
 
 .notes-feed-view-menu {
@@ -14901,12 +14998,17 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
     width: 100%;
     max-width: 100%;
     justify-self: stretch;
-    justify-content: space-between;
+    justify-content: flex-start;
     align-items: center;
   }
 
   .note-batch-start::after {
     display: none;
+  }
+
+  .notes-batch-color-filter-button {
+    width: 26px;
+    height: 26px;
   }
 
   .note-batch-divider {

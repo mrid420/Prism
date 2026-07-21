@@ -45,16 +45,33 @@ const GUEST_FEATURE_ROWS = [
         "Split AI Chats",
         "To Notes",
       ],
-      // Replace with final copy when ready
-      backText: FEATURE_CARD_BACK_PLACEHOLDER,
+      backText: (
+        <>
+          <strong className="guest-features-card__back-text-emphasis">
+            Paste any AI conversation or share chat link from any AI tool - Claude, ChatGPT, Gemini and more. Prism automatically splits it into clean, organised notes.
+          </strong>{" "}
+          <span className="guest-features-card__back-text-muted">
+            No more infinite scrolling old chats. Prism works with any piece of text.
+          </span>
+        </>
+      ),
     },
     {
       id: "semantic-search",
       lead: true,
       animation: aynAni,
       text: "Ask Your Notes",
-      // Replace with final copy when ready
-      backText: FEATURE_CARD_BACK_PLACEHOLDER,
+      backText: (
+        <>
+          <strong className="guest-features-card__back-text-emphasis">
+            Prism's semantic search understands what you mean, not just what you type.
+          </strong>{" "}
+          <span className="guest-features-card__back-text-muted">
+            Ask a question and Prism searches across every note in your database and pulls the answer for
+            you.
+          </span>
+        </>
+      ),
     },
   ],
   [
