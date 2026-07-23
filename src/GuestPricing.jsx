@@ -143,7 +143,7 @@ export default function GuestPricing() {
         ))}
       </div>
       <p className="guest-pricing-tagline">
-        No more <span className="guest-pricing-tagline-accent">infinite scrolling!</span>
+        No more <span className="guest-pricing-tagline-accent">infinite scrolling</span>
       </p>
     </section>
   )
