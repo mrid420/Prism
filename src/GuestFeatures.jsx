@@ -30,9 +30,6 @@ function useIsMobileLayout() {
   return isMobile
 }
 
-const FEATURE_CARD_BACK_PLACEHOLDER =
-  "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris."
-
 const GUEST_FEATURE_ROWS = [
   [
     {
@@ -64,7 +61,7 @@ const GUEST_FEATURE_ROWS = [
       backText: (
         <>
           <strong className="guest-features-card__back-text-emphasis">
-            Prism's semantic search understands what you mean, not just what you type.
+            Semantic search understands what you mean, not just what you type.
           </strong>{" "}
           <span className="guest-features-card__back-text-muted">
             Ask a question and Prism searches across every note in your database and pulls the answer for
@@ -80,8 +77,17 @@ const GUEST_FEATURE_ROWS = [
       lead: true,
       animation: clusterAni,
       text: "Auto Clusters",
-      // Replace with final copy when ready
-      backText: FEATURE_CARD_BACK_PLACEHOLDER,
+      backText: (
+        <>
+          <strong className="guest-features-card__back-text-emphasis">
+            Prism's robust cluster function automatically groups related notes across every chat you've
+            imported,
+          </strong>{" "}
+          <span className="guest-features-card__back-text-muted">
+            so your thinking on any topic builds over time instead of scattering across separate threads.
+          </span>
+        </>
+      ),
     },
     {
       id: "split-controls",
@@ -89,8 +95,17 @@ const GUEST_FEATURE_ROWS = [
       animation: controlsAni,
       idleFrame: CONTROLS_ANI_IDLE_FRAME,
       text: "Intuitive Controls",
-      // Replace with final copy when ready
-      backText: FEATURE_CARD_BACK_PLACEHOLDER,
+      backText: (
+        <>
+          <strong className="guest-features-card__back-text-emphasis">
+            Control exactly how Prism reads your chat.
+          </strong>{" "}
+          <span className="guest-features-card__back-text-muted">
+            Broader creates fewer, bigger notes and Granular creates more, smaller notes. Then pick how
+            it splits with different split modes.
+          </span>
+        </>
+      ),
     },
     {
       id: "export",
@@ -98,8 +113,18 @@ const GUEST_FEATURE_ROWS = [
       animation: shareAni,
       idleFrame: SHARE_ANI_IDLE_FRAME,
       text: "Share",
-      // Replace with final copy when ready
-      backText: FEATURE_CARD_BACK_PLACEHOLDER,
+      backText: (
+        <>
+          <strong className="guest-features-card__back-text-emphasis">Share your notes</strong>
+          <span className="guest-features-card__back-text-muted">
+            {" "}
+            across a multitude of platforms, namely{" "}
+          </span>
+          <strong className="guest-features-card__back-text-emphasis">
+            Notion, Obsidian, Docs, Logseq or download as text, markdown or png files.
+          </strong>
+        </>
+      ),
     },
   ],
 ]
@@ -209,6 +234,17 @@ function FeatureCard({ feature }) {
     setHovered(false)
   }
 
+  const handleMouseEnter = () => {
+    if (isMobile || !hasAnimation || flipped) return
+    setHovered(true)
+  }
+
+  const handleMouseLeave = () => {
+    if (isMobile) return
+    setHovered(false)
+    if (canFlip) setFlipped(false)
+  }
+
   const handleKeyDown = (event) => {
     if (!canFlip) return
     if (event.key === "Enter" || event.key === " ") {
@@ -228,8 +264,8 @@ function FeatureCard({ feature }) {
       ]
         .filter(Boolean)
         .join(" ")}
-      onMouseEnter={hasAnimation && !flipped && !isMobile ? () => setHovered(true) : undefined}
-      onMouseLeave={hasAnimation && !isMobile ? () => setHovered(false) : undefined}
+      onMouseEnter={!isMobile && (hasAnimation || canFlip) ? handleMouseEnter : undefined}
+      onMouseLeave={!isMobile && (hasAnimation || canFlip) ? handleMouseLeave : undefined}
       onClick={canFlip ? handleToggleFlip : undefined}
       onKeyDown={canFlip ? handleKeyDown : undefined}
       role={canFlip ? "button" : undefined}

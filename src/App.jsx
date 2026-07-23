@@ -11353,9 +11353,11 @@ export default function App() {
               </p>
               <p className="guest-what-is-prism-text guest-what-is-prism-text--secondary">
                 <span className="guest-what-is-prism-lead">
-                  Prism turns every scattered conversations into structured, searchable notes.
+                  Prism turns every scattered conversations into structured,
                   <br />
-                  All AI chats in one place. Designed for the multi AI life we live today.
+                  searchable notes. All AI chats in one place.
+                  <br />
+                  Designed for the multi AI life we live today.
                 </span>
               </p>
             </section>

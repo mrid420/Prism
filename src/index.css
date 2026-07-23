@@ -391,7 +391,8 @@ body.modal-open {
   .chat-link-view,
   .chat-link-card-close,
   .uploaded-file-close,
-  .guest-privacy-policy-link
+  .guest-privacy-policy-link,
+  .guest-pricing-card__cta
 ):focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
@@ -1025,7 +1026,7 @@ body.modal-open {
   align-self: flex-start;
   margin-top: 0;
   max-width: min(48ch, 72%);
-  font-size: clamp(20px, 2.4vw, 32px);
+  font-size: clamp(15px, 1.5vw, 20px);
   font-weight: 600;
   line-height: 1.2;
   text-align: left;
@@ -1058,7 +1059,7 @@ body.modal-open {
   height: 100%;
   transform-style: preserve-3d;
   -webkit-transform-style: preserve-3d;
-  transition: transform 0.55s cubic-bezier(0.23, 1, 0.32, 1);
+  transition: transform 0.9s cubic-bezier(0.4, 0.0, 0.2, 1);
 }
 
 .guest-features-card--flipped .guest-features-card__flipper {
@@ -1087,6 +1088,16 @@ body.modal-open {
   -webkit-backface-visibility: hidden;
   /* Promote a stable compositing layer on iOS */
   -webkit-font-smoothing: antialiased;
+}
+
+.guest-features-card__face--front {
+  /* Lead titles sit slightly below the top inset (10% up, then 3% down) */
+  padding-top: calc(
+    max(
+      var(--space-2),
+      clamp(var(--space-4), 2.5vw, var(--space-6)) - (var(--guest-features-card-height) * 0.1)
+    ) + (var(--guest-features-card-height) * 0.03)
+  );
 }
 
 /* Safari often paints face children through the backface; hide them too */
@@ -1119,7 +1130,7 @@ body.modal-open {
  * show at once. Hide the outgoing face at the midpoint of the flip.
  */
 .guest-features-card__face--front {
-  transition: opacity 0s linear 0.27s;
+  transition: opacity 0s linear 0.45s;
 }
 
 .guest-features-card--flipped .guest-features-card__face--front {
@@ -1130,7 +1141,7 @@ body.modal-open {
 .guest-features-card__face--back {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0s linear 0.27s;
+  transition: opacity 0s linear 0.45s;
 }
 
 .guest-features-card--flipped .guest-features-card__face--back {
@@ -1210,7 +1221,7 @@ body.modal-open {
 }
 
 .guest-privacy .guest-what-is-prism-text {
-  max-width: 95ch;
+  max-width: 48ch;
 }
 
 .guest-privacy .guest-what-is-prism-body {
@@ -1255,102 +1266,221 @@ body.modal-open {
   align-items: stretch;
   margin: 0;
   margin-top: var(--guest-pricing-gap-top);
-  width: 100vw;
-  max-width: 100vw;
-  margin-left: calc(50% - 50vw);
-  padding-inline: 0;
+  width: 100%;
+  max-width: 100%;
+  padding-inline: 28px;
   box-sizing: border-box;
   scroll-margin-top: var(--guest-nav-scroll-offset);
 }
 
 .guest-pricing-panel {
-  --guest-pricing-inset: max(var(--guest-frame-inset), var(--layout-gutter));
-  --guest-pricing-inner-width: calc(100% - 2 * var(--guest-pricing-inset));
-  --guest-pricing-side-width: calc(
-    (var(--guest-pricing-inner-width) - 2px) / 3 + var(--guest-pricing-divider-gap-adjust, 0%)
-  );
-  --guest-pricing-middle-width: calc(var(--guest-pricing-inner-width) - 2 * var(--guest-pricing-side-width));
   position: relative;
   display: grid;
-  grid-template-columns:
-    var(--guest-pricing-inset)
-    minmax(0, var(--guest-pricing-side-width))
-    minmax(0, var(--guest-pricing-middle-width))
-    minmax(0, var(--guest-pricing-side-width))
-    var(--guest-pricing-inset);
   width: 100%;
   min-height: var(--guest-pricing-panel-height);
   border: none;
   border-radius: var(--guest-pricing-panel-radius);
-  background: rgba(0, 0, 0, 0.38);
-  overflow: hidden;
+  background: transparent;
+  overflow: visible;
 }
 
-.guest-pricing-panel__inset {
-  min-width: 0;
+.guest-pricing-panel--cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(16px, 2vw, 28px);
+  width: 100%;
+  min-height: 0;
 }
 
-.guest-pricing-panel::before,
-.guest-pricing-panel::after {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  background: var(--guest-frame-line);
-  pointer-events: none;
-}
-
-.guest-pricing-panel::before {
-  top: 0;
-  bottom: 0;
-  left: calc(var(--guest-pricing-inset) + var(--guest-pricing-side-width));
-  width: 1px;
-  transform: translateX(-0.5px);
-}
-
-.guest-pricing-panel::after {
-  top: 0;
-  bottom: 0;
-  left: calc(100% - var(--guest-pricing-inset) - var(--guest-pricing-side-width));
-  width: 1px;
-  transform: translateX(-0.5px);
-}
-
-.guest-pricing-panel--launch {
-  grid-template-columns:
-    var(--guest-pricing-inset)
-    minmax(0, 1fr)
-    var(--guest-pricing-inset);
-}
-
-.guest-pricing-panel--launch::before,
-.guest-pricing-panel--launch::after {
-  display: none;
-}
-
-.guest-pricing-section {
-  position: relative;
+.guest-pricing-card {
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(20px, 2.4vw, 32px);
   min-width: 0;
-  min-height: var(--guest-pricing-panel-height);
+  min-height: clamp(480px, 65vw, 580px);
+  padding: clamp(var(--space-4), 2.5vw, var(--space-6));
+  border: 1px solid var(--guest-frame-line);
+  border-radius: var(--guest-features-card-radius);
+  background: #05050a;
+  box-shadow: var(--shadow-elevation-1);
+  overflow: hidden;
   scroll-margin-top: var(--guest-nav-scroll-offset);
+  transition: border-color 0.2s ease, transform 0.2s ease;
 }
 
-.guest-pricing-section__label {
-  position: absolute;
-  top: clamp(16px, 2.5vw, 28px);
-  left: clamp(16px, 2.5vw, 28px);
+@media (hover: hover) and (pointer: fine) {
+  .guest-pricing-card:hover {
+    border-color: rgba(255, 255, 255, 0.14);
+    transform: translateY(-2px);
+  }
+}
+
+.guest-pricing-card__intro {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.guest-pricing-card__title {
   margin: 0;
   font-family: var(--font-ui);
-  font-size: clamp(15px, 1.5vw, 20px);
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  font-size: var(--hero-guest-line2-font-size);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
   color: #fff;
+}
+
+.guest-pricing-card__blurb {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: clamp(14px, 1.2vw, 16px);
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.guest-pricing-card__features {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: 1 1 auto;
+}
+
+.guest-pricing-card__feature {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: clamp(14px, 1.25vw, 16px);
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.guest-pricing-card__feature-icon {
+  flex: 0 0 auto;
+  width: 1em;
+  height: 1em;
+  margin-top: 0.2em;
+}
+
+.guest-pricing-card__feature-icon--check {
+  color: #3ecf8e;
+}
+
+.guest-pricing-card__feature-icon--cross {
+  color: #ef5350;
+}
+
+.guest-pricing-card__feature-text {
+  min-width: 0;
+}
+
+.guest-pricing-card__feature--muted {
+  color: rgba(255, 255, 255, 0.34);
+}
+
+.guest-pricing-card__feature-emphasis {
+  font-weight: 600;
+  color: #fff;
+}
+
+.guest-pricing-card__cta {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: auto;
+  padding: 14px 20px;
+  border: none;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition:
+    transform 0.16s ease,
+    background-color 0.16s ease,
+    opacity 0.16s ease;
+}
+
+.guest-pricing-card__cta:active {
+  transform: scale(0.98);
+}
+
+.guest-pricing-card__cta--primary {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(135deg, rgba(139, 106, 212, 0.24), rgba(74, 127, 212, 0.12));
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition:
+    color var(--transition-hover),
+    background var(--transition-hover),
+    border-color var(--transition-hover),
+    transform var(--transition-control),
+    box-shadow var(--transition-hover);
+}
+
+.guest-pricing-card__cta--primary:hover {
+  color: #ffffff;
+  border-color: rgba(200, 184, 154, 0.22);
+  background: linear-gradient(135deg, rgba(139, 106, 212, 0.32), rgba(74, 127, 212, 0.16));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 8px 24px rgba(139, 106, 212, 0.12);
+}
+
+.guest-pricing-card__cta--primary:active {
+  transform: scale(0.97);
+}
+
+.guest-pricing-card__cta--primary:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    var(--focus-ring);
+}
+
+.guest-pricing-card__cta--secondary {
+  background: linear-gradient(
+    90deg,
+    #8b6ad4,
+    #6b6fd8,
+    #4a7fd4,
+    #4a9c5a,
+    #c4a840,
+    #d08048,
+    #d45a5a,
+    #8b6ad4
+  );
+  background-size: 300% 100%;
+  background-position: 0% center;
+  animation: btn-refract-gradient 8s linear infinite;
+  border: none;
+  color: #0d0d0d;
+}
+
+.guest-pricing-card__cta--secondary:hover {
+  filter: brightness(1.08);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 4px 12px rgba(0, 0, 0, 0.14),
+    0 2px 6px rgba(139, 106, 212, 0.18);
 }
 
 .guest-pricing-tagline {
   margin: var(--guest-pricing-tagline-gap-top) 0 0;
-  padding-inline: max(var(--guest-frame-inset), var(--layout-gutter));
+  padding-inline: 0;
   text-align: center;
   font-family: var(--font-ui);
   font-size: clamp(48px, 5.8vw, 69px);
@@ -1445,49 +1575,12 @@ body.modal-open {
     grid-column: auto;
   }
 
-  .guest-pricing-panel--launch {
-    grid-template-rows: minmax(0, var(--guest-pricing-panel-height));
-    min-height: var(--guest-pricing-panel-height);
-  }
-
-  .guest-pricing-panel {
-    --guest-pricing-inner-width: 100%;
-    --guest-pricing-side-width: calc((100% - 2px) / 3 + var(--guest-pricing-divider-gap-adjust, 0%));
-    --guest-pricing-middle-width: calc(100% - 2 * var(--guest-pricing-side-width));
+  .guest-pricing-panel--cards {
     grid-template-columns: 1fr;
-    grid-template-rows:
-      minmax(0, var(--guest-pricing-side-width))
-      minmax(0, var(--guest-pricing-middle-width))
-      minmax(0, var(--guest-pricing-side-width));
-    min-height: calc(3 * var(--guest-pricing-panel-height));
   }
 
-  .guest-pricing-panel__inset {
-    display: none;
-  }
-
-  .guest-pricing-section {
+  .guest-pricing-card {
     min-height: 0;
-  }
-
-  .guest-pricing-panel::before,
-  .guest-pricing-panel::after {
-    top: auto;
-    bottom: auto;
-    left: 0;
-    right: 0;
-    width: auto;
-    height: 1px;
-  }
-
-  .guest-pricing-panel::before {
-    top: var(--guest-pricing-side-width);
-    transform: translateY(-0.5px);
-  }
-
-  .guest-pricing-panel::after {
-    top: calc(100% - var(--guest-pricing-side-width));
-    transform: translateY(-0.5px);
   }
 }
 
