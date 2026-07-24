@@ -1,4 +1,4 @@
-import { Fragment, forwardRef, useId, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, createContext, useContext } from "react"
+import { Fragment, forwardRef, memo, startTransition, useId, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, createContext, useContext } from "react"
 import { createPortal } from "react-dom"
 import prismLogo from "../assets/prism copy.png"
 import shareIcon from "../assets/share_icon.svg"
@@ -179,6 +179,15 @@ const NOTE_CARD_DEFAULT_COLOR = {
 function getNoteCardColor(colorIndex) {
   if (colorIndex == null) return NOTE_CARD_DEFAULT_COLOR
   return TOPIC_COLORS[colorIndex % TOPIC_COLORS.length]
+}
+
+/** Newest-first feeds keep chronological badges: oldest = #1, newest = #N. */
+function getNoteFeedDisplayNumber(index, totalCount, { newestFirst = false } = {}) {
+  const safeIndex = Number.isFinite(index) ? index : 0
+  if (!newestFirst || !Number.isFinite(totalCount) || totalCount <= 0) {
+    return safeIndex + 1
+  }
+  return totalCount - safeIndex
 }
 
 const CHAT_LABEL_COLORS = [
@@ -2073,6 +2082,7 @@ function NoteCardModal({
 function NoteCardExpandedModal({
   entry,
   feedIndex,
+  number,
   canNavigatePrev,
   canNavigateNext,
   onClose,
@@ -2086,6 +2096,7 @@ function NoteCardExpandedModal({
   onDelete,
 }) {
   const { note, index } = entry
+  const displayNumber = number ?? index + 1
   const color = getNoteCardColor(colorIndex)
   const [copied, setCopied] = useState(false)
   const [footerMenu, setFooterMenu] = useState(null)
@@ -2153,7 +2164,7 @@ function NoteCardExpandedModal({
     if (destination === "png") {
       try {
         const { exportNoteCardAsPng } = await import("./lib/exportNoteCardPng.js")
-        await exportNoteCardAsPng(modalCardRef.current, { title: note.title, number: index + 1 })
+        await exportNoteCardAsPng(modalCardRef.current, { title: note.title, number: displayNumber })
       } catch (error) {
         console.error("Failed to export note card as PNG:", error)
       }
@@ -2232,7 +2243,7 @@ function NoteCardExpandedModal({
     >
       <NoteCardSurface
         ref={modalCardRef}
-        number={index + 1}
+        number={displayNumber}
         title={note.title}
         content={note.content}
         source={note.source}
@@ -2269,7 +2280,7 @@ function NoteCardExpandedModal({
   )
 }
 
-function NoteCard({
+const NoteCard = memo(function NoteCard({
   number,
   title,
   content,
@@ -2601,7 +2612,54 @@ function NoteCard({
       )}
     </>
   )
-}
+})
+
+/** Stable feed row: skips re-render when progressive chunks append sibling notes. */
+const NotesFeedNoteCard = memo(function NotesFeedNoteCard({
+  note,
+  index,
+  size,
+  feedIndex,
+  noteColorKey,
+  animationKey,
+  number,
+  colorIndex,
+  highlighted,
+  selectionMode,
+  editRequested,
+  enterDelay,
+  awaitingReveal,
+  enableFocusNote,
+  handlers,
+}) {
+  return (
+    <NoteCard
+      noteId={noteColorKey}
+      feedIndex={feedIndex}
+      onExpandInFeed={handlers.onExpandInFeed}
+      onFocusNote={enableFocusNote ? () => handlers.onFocusNote(note, index) : undefined}
+      onToggleSelect={() => handlers.onToggleSelect(note, index)}
+      selectionMode={selectionMode}
+      highlighted={highlighted}
+      editRequested={editRequested}
+      onEditRequestConsumed={handlers.onEditRequestConsumed}
+      number={number}
+      title={note.title}
+      content={note.content}
+      source={note.source}
+      colorIndex={colorIndex}
+      size={size}
+      enterDelay={enterDelay}
+      awaitingReveal={awaitingReveal}
+      onEnterAnimationEnd={() => handlers.onEnterAnimationEnd(animationKey)}
+      onColorChange={(nextColorIndex) => handlers.onColorChange(noteColorKey, nextColorIndex)}
+      onViewConversation={() => handlers.onViewConversation(note)}
+      onExportDestination={(destination) => handlers.onExportDestination(note, destination)}
+      onRename={(nextValues) => handlers.onRename(note, index, nextValues)}
+      onDelete={() => handlers.onDelete(note, index)}
+    />
+  )
+})
 
 const NOTION_RETURN_STORAGE_KEY = "prism-notion-return"
 const GOOGLE_DOCS_RETURN_STORAGE_KEY = "prism-google-docs-return"
@@ -8074,6 +8132,19 @@ export default function App() {
   const awaitingRevealNoteKeysRef = useRef(new Set())
   const pendingRevealNotesRef = useRef([])
   const revealScrollInFlightRef = useRef(false)
+  const notesFeedHandlersRef = useRef({})
+  const notesFeedHandlers = useMemo(() => ({
+    onExpandInFeed: (...args) => notesFeedHandlersRef.current.onExpandInFeed?.(...args),
+    onFocusNote: (...args) => notesFeedHandlersRef.current.onFocusNote?.(...args),
+    onToggleSelect: (...args) => notesFeedHandlersRef.current.onToggleSelect?.(...args),
+    onEditRequestConsumed: () => notesFeedHandlersRef.current.onEditRequestConsumed?.(),
+    onEnterAnimationEnd: (...args) => notesFeedHandlersRef.current.onEnterAnimationEnd?.(...args),
+    onColorChange: (...args) => notesFeedHandlersRef.current.onColorChange?.(...args),
+    onViewConversation: (...args) => notesFeedHandlersRef.current.onViewConversation?.(...args),
+    onExportDestination: (...args) => notesFeedHandlersRef.current.onExportDestination?.(...args),
+    onRename: (...args) => notesFeedHandlersRef.current.onRename?.(...args),
+    onDelete: (...args) => notesFeedHandlersRef.current.onDelete?.(...args),
+  }), [])
   const [, setEnterAnimationTick] = useState(0)
 
   const markNotesAsSeen = useCallback((noteList) => {
@@ -8638,16 +8709,21 @@ export default function App() {
     if (notesColorFilter != null) {
       const matching = []
       const rest = []
+      const selectedColor = Number(notesColorFilter)
       for (const entry of next) {
         const key = getNoteColorKey(entry.note, entry.index)
-        const colorIndex = noteColors[key]
-        if (colorIndex != null && colorIndex % TOPIC_COLORS.length === notesColorFilter) {
+        const rawColor = noteColors[key] ?? entry.note?.colorIndex ?? entry.note?.color_index
+        const colorIndex = rawColor == null ? null : Number(rawColor)
+        if (
+          colorIndex != null &&
+          Number.isFinite(colorIndex) &&
+          colorIndex % TOPIC_COLORS.length === selectedColor
+        ) {
           matching.push(entry)
         } else {
           rest.push(entry)
         }
       }
-      // No matches → leave order unchanged
       if (matching.length > 0) {
         next = [...matching, ...rest]
       }
@@ -10619,7 +10695,11 @@ export default function App() {
       <div className="note-batch-start-rule" aria-hidden="true" />
       <NotesBatchColorFilter
         value={notesColorFilter}
-        onChange={setNotesColorFilter}
+        onChange={(nextFilter) => {
+          startTransition(() => {
+            setNotesColorFilter(nextFilter)
+          })
+        }}
         showViewMenu={isMobileViewport}
         viewValue={notesFeedView}
         onViewChange={(nextView) => {
@@ -10640,6 +10720,36 @@ export default function App() {
     getConversationSegmentsForView(transcript, activeSourceAttachments, notes).length,
   )
   const isMobileNotesSelectionActive = isMobileViewport && selectedNoteEntries.length > 0
+  const notesFeedRevealKey = [
+    activeCluster?.id ?? activeConversationId ?? "session",
+    notesColorFilter ?? "all",
+    conversationShowRelevantNotesOnly ? "relevant" : "all",
+  ].join(":")
+  notesFeedHandlersRef.current = {
+    onExpandInFeed: handleExpandInFeed,
+    onFocusNote: handleFocusNote,
+    onToggleSelect: handleToggleNoteSelection,
+    onEditRequestConsumed: () => setEditRequestNoteKey(null),
+    onEnterAnimationEnd: clearNoteEnterAnimation,
+    onColorChange: (noteColorKey, nextColorIndex) => {
+      setNoteColors(prev => {
+        const next = { ...prev }
+        if (nextColorIndex == null) {
+          delete next[noteColorKey]
+        } else {
+          next[noteColorKey] = nextColorIndex
+        }
+        return next
+      })
+      if (activeConversationId) {
+        writeStoredNoteColor(activeConversationId, noteColorKey, nextColorIndex)
+      }
+    },
+    onViewConversation: handleViewNoteConversation,
+    onExportDestination: handleExportSingleNote,
+    onRename: handleRenameNote,
+    onDelete: requestDeleteNote,
+  }
   const selectedNotesHeaderToolbar = (
     <SelectedNotesHeaderToolbar
       selectedEntries={selectedNoteEntries}
@@ -10807,6 +10917,7 @@ export default function App() {
         ].filter(Boolean).join(" ")}
         masonry={isMobileViewport && notesFeedView === "grid"}
         displayedNotes={curatedDisplayedNotes}
+        progressiveRevealKey={notesFeedRevealKey}
         rowCapacity={noteFeedRowCapacity}
         includeBatchDividers={cardDensity !== "compact"}
         renderBatchStart={renderNotesBatchStart}
@@ -10820,53 +10931,31 @@ export default function App() {
         renderNote={({ note, index, size, feedIndex }) => {
           const noteColorKey = getNoteColorKey(note, index)
           const animationKey = getNoteAnimationKey(note)
-          const enterDelay = noteEnterDelaysRef.current[animationKey]
-          const awaitingReveal = awaitingRevealNoteKeysRef.current.has(animationKey)
-
           return (
-          <NoteCard
-            key={note.id ?? index}
-            noteId={getNoteColorKey(note, index)}
-            feedIndex={feedIndex}
-            onExpandInFeed={handleExpandInFeed}
-            onFocusNote={!isMobileViewport ? () => handleFocusNote(note, index) : undefined}
-            onToggleSelect={() => handleToggleNoteSelection(note, index)}
-            selectionMode={isMobileViewport && selectedNoteKeys.length > 0}
-            highlighted={
-              isMobileViewport
-                ? selectedNoteKeys.includes(noteColorKey)
-                : getNoteColorKey(note, index) === focusedNoteKey
-            }
-            editRequested={editRequestNoteKey === noteColorKey}
-            onEditRequestConsumed={() => setEditRequestNoteKey(null)}
-            number={index + 1}
-            title={note.title}
-            content={note.content}
-            source={note.source}
-            colorIndex={noteColors[noteColorKey]}
-            size={size}
-            enterDelay={enterDelay}
-            awaitingReveal={awaitingReveal}
-            onEnterAnimationEnd={() => clearNoteEnterAnimation(animationKey)}
-            onColorChange={(nextColorIndex) => {
-              setNoteColors(prev => {
-                const next = { ...prev }
-                if (nextColorIndex == null) {
-                  delete next[noteColorKey]
-                } else {
-                  next[noteColorKey] = nextColorIndex
-                }
-                return next
-              })
-              if (activeConversationId) {
-                writeStoredNoteColor(activeConversationId, noteColorKey, nextColorIndex)
+            <NotesFeedNoteCard
+              key={note.id ?? index}
+              note={note}
+              index={index}
+              size={size}
+              feedIndex={feedIndex}
+              noteColorKey={noteColorKey}
+              animationKey={animationKey}
+              number={getNoteFeedDisplayNumber(index, visibleNotes.length, {
+                newestFirst: Boolean(activeCluster),
+              })}
+              colorIndex={noteColors[noteColorKey]}
+              selectionMode={isMobileViewport && selectedNoteKeys.length > 0}
+              highlighted={
+                isMobileViewport
+                  ? selectedNoteKeys.includes(noteColorKey)
+                  : noteColorKey === focusedNoteKey
               }
-            }}
-            onViewConversation={() => handleViewNoteConversation(note)}
-            onExportDestination={(destination) => handleExportSingleNote(note, destination)}
-            onRename={(nextValues) => handleRenameNote(note, index, nextValues)}
-            onDelete={() => requestDeleteNote(note, index)}
-          />
+              editRequested={editRequestNoteKey === noteColorKey}
+              enterDelay={noteEnterDelaysRef.current[animationKey]}
+              awaitingReveal={awaitingRevealNoteKeysRef.current.has(animationKey)}
+              enableFocusNote={!isMobileViewport}
+              handlers={notesFeedHandlers}
+            />
           )
         }}
       />
@@ -10875,6 +10964,9 @@ export default function App() {
         <NoteCardExpandedModal
           entry={expandedFeedEntry}
           feedIndex={expandedFeedIndex}
+          number={getNoteFeedDisplayNumber(expandedFeedEntry.index, visibleNotes.length, {
+            newestFirst: Boolean(activeCluster),
+          })}
           canNavigatePrev={expandedFeedIndex > 0}
           canNavigateNext={expandedFeedIndex < curatedDisplayedNotes.length - 1}
           onClose={() => setExpandedFeedIndex(null)}

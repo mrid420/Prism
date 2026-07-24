@@ -10,6 +10,54 @@ import {
 
 const NOTES_FEED_MASONRY_COLUMN_COUNT = 2
 
+const PROGRESSIVE_FEED_INITIAL_COUNT = 40
+const PROGRESSIVE_FEED_CHUNK_SIZE = 24
+const PROGRESSIVE_FEED_THRESHOLD = 48
+
+/**
+ * Mount large note lists in chunks so color-sort / cluster opens stay responsive.
+ * Remount (via parent `key={revealKey}`) to restart from the initial window.
+ */
+function useProgressiveFeedNotes(
+  items,
+  {
+    initialCount = PROGRESSIVE_FEED_INITIAL_COUNT,
+    chunkSize = PROGRESSIVE_FEED_CHUNK_SIZE,
+    threshold = PROGRESSIVE_FEED_THRESHOLD,
+  } = {}
+) {
+  const length = Array.isArray(items) ? items.length : 0
+  const startCount = length <= threshold ? length : Math.min(initialCount, length)
+  const [visibleCount, setVisibleCount] = useState(startCount)
+  const cappedCount = Math.min(visibleCount, length)
+
+  useEffect(() => {
+    if (length <= threshold || cappedCount >= length) return undefined
+
+    let cancelled = false
+    let raf1 = 0
+    let raf2 = 0
+
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        if (cancelled) return
+        setVisibleCount(current => Math.min(Math.max(current, cappedCount) + chunkSize, length))
+      })
+    })
+
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(raf1)
+      cancelAnimationFrame(raf2)
+    }
+  }, [cappedCount, length, chunkSize, threshold])
+
+  return useMemo(
+    () => (Array.isArray(items) ? items.slice(0, cappedCount) : []),
+    [items, cappedCount]
+  )
+}
+
 export function useNoteFeedRowCapacity(density = "compact") {
   const [rowCapacity, setRowCapacity] = useState(() => {
     const width = typeof window !== "undefined" ? window.innerWidth : 1024
@@ -61,32 +109,11 @@ export function NotesFeedGrid({ className = "", children }) {
   )
 }
 
-function getNoteDisplayNumber(item) {
-  return (item.index ?? 0) + 1
-}
-
-function packByNoteNumber(items, columnCount = NOTES_FEED_MASONRY_COLUMN_COUNT) {
+function packByFeedOrder(items, columnCount = NOTES_FEED_MASONRY_COLUMN_COUNT) {
   const columns = Array.from({ length: columnCount }, () => [])
 
-  for (let i = 0; i < items.length; i += columnCount) {
-    const rowItems = items.slice(i, i + columnCount)
-
-    if (rowItems.length === 1) {
-      columns[0].push(rowItems[0])
-      continue
-    }
-
-    const [first, second] = rowItems
-    const firstNumber = getNoteDisplayNumber(first)
-    const secondNumber = getNoteDisplayNumber(second)
-
-    if (firstNumber <= secondNumber) {
-      columns[0].push(first)
-      columns[1].push(second)
-    } else {
-      columns[0].push(second)
-      columns[1].push(first)
-    }
+  for (let i = 0; i < items.length; i += 1) {
+    columns[i % columnCount].push(items[i])
   }
 
   return columns
@@ -124,7 +151,7 @@ function groupFeedItemsForMasonry(items) {
 
 function MasonryNotesBlock({ items, renderNote, columnCount = NOTES_FEED_MASONRY_COLUMN_COUNT }) {
   const columns = useMemo(
-    () => packByNoteNumber(items, columnCount),
+    () => packByFeedOrder(items, columnCount),
     [items, columnCount]
   )
 
@@ -224,10 +251,40 @@ export function NotesFeedFromDisplayed({
   includeBatchMarkers = true,
   includeBatchDividers = true,
   masonry = false,
+  progressiveRevealKey = "default",
 }) {
+  return (
+    <NotesFeedFromDisplayedInner
+      key={progressiveRevealKey}
+      className={className}
+      displayedNotes={displayedNotes}
+      rowCapacity={rowCapacity}
+      renderNote={renderNote}
+      renderBatchStart={renderBatchStart}
+      renderBatchDivider={renderBatchDivider}
+      includeBatchMarkers={includeBatchMarkers}
+      includeBatchDividers={includeBatchDividers}
+      masonry={masonry}
+    />
+  )
+}
+
+function NotesFeedFromDisplayedInner({
+  className = "",
+  displayedNotes,
+  rowCapacity,
+  renderNote,
+  renderBatchStart,
+  renderBatchDivider,
+  includeBatchMarkers = true,
+  includeBatchDividers = true,
+  masonry = false,
+}) {
+  const progressiveNotes = useProgressiveFeedNotes(displayedNotes)
+
   const flatItems = useMemo(
-    () => buildFlatNoteFeedItems(displayedNotes, { includeBatchMarkers, includeBatchDividers }),
-    [displayedNotes, includeBatchMarkers, includeBatchDividers]
+    () => buildFlatNoteFeedItems(progressiveNotes, { includeBatchMarkers, includeBatchDividers }),
+    [progressiveNotes, includeBatchMarkers, includeBatchDividers]
   )
 
   return (
