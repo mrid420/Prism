@@ -1141,13 +1141,38 @@ function NoteCardColorDropdownMenu({ anchorRef, open, children }) {
   )
 }
 
-function NotesBatchColorFilter({ value, onChange }) {
-  const [open, setOpen] = useState(false)
+const NOTES_FEED_VIEW_STORAGE_KEY = "prism-notes-feed-view"
+const DEFAULT_NOTES_FEED_VIEW = "list"
+
+const NOTES_FEED_VIEW_OPTIONS = [
+  { id: "grid", label: "Grid", icon: gridIcon },
+  { id: "list", label: "List", icon: listIcon },
+  { id: "labels", label: "Labels", icon: menuLabelIcon },
+]
+
+function readStoredNotesFeedView() {
+  if (typeof localStorage === "undefined") return DEFAULT_NOTES_FEED_VIEW
+
+  const saved = localStorage.getItem(NOTES_FEED_VIEW_STORAGE_KEY)
+  return saved === "grid" || saved === "list" ? saved : DEFAULT_NOTES_FEED_VIEW
+}
+
+function NotesBatchColorFilter({
+  value,
+  onChange,
+  viewValue,
+  onViewChange,
+  showViewMenu = false,
+}) {
+  const [menuMode, setMenuMode] = useState(null) // null | "view" | "labels"
   const buttonRef = useRef(null)
   const menuRef = useRef(null)
+  const viewOpen = menuMode === "view"
+  const labelsOpen = menuMode === "labels"
+  const anyOpen = menuMode != null
 
   useEffect(() => {
-    if (!open) return undefined
+    if (!anyOpen) return undefined
 
     function handlePointerDown(event) {
       const target = event.target
@@ -1155,11 +1180,11 @@ function NotesBatchColorFilter({ value, onChange }) {
       if (buttonRef.current?.contains(target)) return
       if (target.closest(".note-card-color-dropdown-portal")) return
       if (menuRef.current?.contains(target)) return
-      setOpen(false)
+      setMenuMode(null)
     }
 
     function handleKeyDown(event) {
-      if (event.key === "Escape") setOpen(false)
+      if (event.key === "Escape") setMenuMode(null)
     }
 
     document.addEventListener("pointerdown", handlePointerDown, true)
@@ -1168,34 +1193,55 @@ function NotesBatchColorFilter({ value, onChange }) {
       document.removeEventListener("pointerdown", handlePointerDown, true)
       document.removeEventListener("keydown", handleKeyDown)
     }
-  }, [open])
+  }, [anyOpen])
 
-  function handleSelect(nextColorIndex) {
+  function handleColorSelect(nextColorIndex) {
     onChange(nextColorIndex)
-    setOpen(false)
+    setMenuMode(null)
+  }
+
+  function handleViewSelect(nextView) {
+    if (nextView === "labels") {
+      setMenuMode("labels")
+      return
+    }
+    setMenuMode(null)
+    if (nextView !== viewValue) {
+      onViewChange?.(nextView)
+    }
   }
 
   const activeColor = value != null ? TOPIC_COLORS[value % TOPIC_COLORS.length] : null
-  const sortLabel = activeColor
-    ? `Sort notes by color: ${activeColor.name}`
-    : "Sort notes by color"
+  const activeViewLabel = NOTES_FEED_VIEW_OPTIONS.find(option => option.id === viewValue)?.label
+    ?? (viewValue === "list" ? "List" : "Grid")
+  const buttonLabel = showViewMenu
+    ? (activeColor
+      ? `Notes view: ${activeViewLabel}. Sort by color: ${activeColor.name}`
+      : `Notes view: ${activeViewLabel}`)
+    : (activeColor
+      ? `Sort notes by color: ${activeColor.name}`
+      : "Sort notes by color")
 
   return (
     <div className="notes-batch-color-filter" ref={menuRef}>
       <button
         ref={buttonRef}
         type="button"
-        className={`notes-batch-color-filter-button${open ? " notes-batch-color-filter-button-open" : ""}${
+        className={`notes-batch-color-filter-button${anyOpen ? " notes-batch-color-filter-button-open" : ""}${
           activeColor ? " notes-batch-color-filter-button-active" : ""
         }`}
         onClick={(event) => {
           event.stopPropagation()
-          setOpen(prev => !prev)
+          if (showViewMenu) {
+            setMenuMode(prev => (prev === "view" ? null : "view"))
+          } else {
+            setMenuMode(prev => (prev === "labels" ? null : "labels"))
+          }
         }}
-        aria-expanded={open}
+        aria-expanded={anyOpen}
         aria-haspopup="menu"
-        aria-label={sortLabel}
-        title={sortLabel}
+        aria-label={buttonLabel}
+        title={buttonLabel}
       >
         {activeColor ? (
           <svg
@@ -1214,7 +1260,39 @@ function NotesBatchColorFilter({ value, onChange }) {
         )}
       </button>
 
-      <NoteCardColorDropdownMenu anchorRef={buttonRef} open={open}>
+      {showViewMenu && viewOpen && (
+        <div className="notes-feed-view-dropdown" role="menu" aria-label="Notes view">
+          {NOTES_FEED_VIEW_OPTIONS.map(option => {
+            const isActive = option.id === "labels"
+              ? labelsOpen || value != null
+              : option.id === viewValue
+
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role={option.id === "labels" ? "menuitem" : "menuitemradio"}
+                aria-checked={option.id === "labels" ? undefined : isActive}
+                className={`notes-feed-view-option${isActive ? " notes-feed-view-option-active" : ""}`}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  handleViewSelect(option.id)
+                }}
+              >
+                <img
+                  className="notes-feed-view-option-icon"
+                  src={option.icon}
+                  alt=""
+                  aria-hidden="true"
+                />
+                <span>{option.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      <NoteCardColorDropdownMenu anchorRef={buttonRef} open={labelsOpen}>
         {TOPIC_COLORS.map((topicColor, index) => (
           <button
             key={topicColor.name}
@@ -1230,7 +1308,7 @@ function NotesBatchColorFilter({ value, onChange }) {
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
-              handleSelect(index)
+              handleColorSelect(index)
             }}
             aria-label={topicColor.name}
             title={topicColor.name}
@@ -1246,7 +1324,7 @@ function NotesBatchColorFilter({ value, onChange }) {
           onClick={(event) => {
             event.preventDefault()
             event.stopPropagation()
-            handleSelect(null)
+            handleColorSelect(null)
           }}
           aria-label="None"
           title="None"
@@ -3546,97 +3624,6 @@ function NoteBatchMeta({ note, compact = false, countLabel = null, showBatchDeta
         <div className="note-batch-split-settings">
           {hasDetailLevel && <DetailSlider value={note.detailLevel} readOnly compact={compact} />}
           {splitModeLabel && <span className="note-batch-split-mode">{splitModeLabel}</span>}
-        </div>
-      )}
-    </div>
-  )
-}
-
-const NOTES_FEED_VIEW_STORAGE_KEY = "prism-notes-feed-view"
-const DEFAULT_NOTES_FEED_VIEW = "list"
-
-const NOTES_FEED_VIEW_OPTIONS = [
-  { id: "grid", label: "Grid", icon: gridIcon },
-  { id: "list", label: "List", icon: listIcon },
-]
-
-function readStoredNotesFeedView() {
-  if (typeof localStorage === "undefined") return DEFAULT_NOTES_FEED_VIEW
-
-  const saved = localStorage.getItem(NOTES_FEED_VIEW_STORAGE_KEY)
-  return saved === "grid" || saved === "list" ? saved : DEFAULT_NOTES_FEED_VIEW
-}
-
-function NotesFeedViewMenu({ value, onChange }) {
-  const [open, setOpen] = useState(false)
-  const containerRef = useRef(null)
-
-  useEffect(() => {
-    if (!open) return undefined
-
-    function handleClick(event) {
-      if (containerRef.current && !containerRef.current.contains(event.target)) {
-        setOpen(false)
-      }
-    }
-
-    document.addEventListener("mousedown", handleClick)
-    return () => document.removeEventListener("mousedown", handleClick)
-  }, [open])
-
-  function handleSelect(nextView) {
-    setOpen(false)
-    if (nextView !== value) {
-      onChange(nextView)
-    }
-  }
-
-  const activeLabel = NOTES_FEED_VIEW_OPTIONS.find(option => option.id === value)?.label ?? "List"
-
-  return (
-    <div className="notes-feed-view-menu" ref={containerRef}>
-      <button
-        type="button"
-        className={`notes-feed-view-button${open ? " notes-feed-view-button-open" : ""}`}
-        onClick={(event) => {
-          event.stopPropagation()
-          setOpen(prev => !prev)
-        }}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        aria-label={`Notes view: ${activeLabel}`}
-        title={`View: ${activeLabel}`}
-      >
-        <SortIcon />
-      </button>
-
-      {open && (
-        <div className="notes-feed-view-dropdown" role="menu" aria-label="Notes view">
-          {NOTES_FEED_VIEW_OPTIONS.map(option => {
-            const isActive = option.id === value
-
-            return (
-              <button
-                key={option.id}
-                type="button"
-                role="menuitemradio"
-                aria-checked={isActive}
-                className={`notes-feed-view-option${isActive ? " notes-feed-view-option-active" : ""}`}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  handleSelect(option.id)
-                }}
-              >
-                <img
-                  className="notes-feed-view-option-icon"
-                  src={option.icon}
-                  alt=""
-                  aria-hidden="true"
-                />
-                <span>{option.label}</span>
-              </button>
-            )
-          })}
         </div>
       )}
     </div>
@@ -10630,20 +10617,17 @@ export default function App() {
         showBatchDetails={cardDensity !== "compact"}
       />
       <div className="note-batch-start-rule" aria-hidden="true" />
-      {isMobileViewport && (
-        <NotesFeedViewMenu
-          value={notesFeedView}
-          onChange={(nextView) => {
-            setNotesFeedView(nextView)
-            if (typeof localStorage !== "undefined") {
-              localStorage.setItem(NOTES_FEED_VIEW_STORAGE_KEY, nextView)
-            }
-          }}
-        />
-      )}
       <NotesBatchColorFilter
         value={notesColorFilter}
         onChange={setNotesColorFilter}
+        showViewMenu={isMobileViewport}
+        viewValue={notesFeedView}
+        onViewChange={(nextView) => {
+          setNotesFeedView(nextView)
+          if (typeof localStorage !== "undefined") {
+            localStorage.setItem(NOTES_FEED_VIEW_STORAGE_KEY, nextView)
+          }
+        }}
       />
     </>
   )
@@ -11353,11 +11337,15 @@ export default function App() {
               </p>
               <p className="guest-what-is-prism-text guest-what-is-prism-text--secondary">
                 <span className="guest-what-is-prism-lead">
-                  Prism turns every scattered conversations into structured,
+                  <span className="guest-what-is-prism-emphasis">Prism turns</span> every scattered conversations
+                  <br className="guest-what-is-br guest-what-is-br--mobile" />
+                  {" "}into <span className="guest-what-is-prism-emphasis">structured</span>,
+                  <br className="guest-what-is-br guest-what-is-br--desktop" />
+                  {" "}<span className="guest-what-is-prism-emphasis">searchable notes.</span>
+                  <br className="guest-what-is-br guest-what-is-br--mobile" />
+                  {" "}<span className="guest-what-is-prism-emphasis">All AI chats in one place.</span>
                   <br />
-                  searchable notes. All AI chats in one place.
-                  <br />
-                  Designed for the multi AI life we live today.
+                  Designed for the <span className="guest-what-is-prism-emphasis">multi AI life we live today.</span>
                 </span>
               </p>
             </section>

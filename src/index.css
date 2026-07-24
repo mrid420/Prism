@@ -892,9 +892,19 @@ body.modal-open {
 }
 
 .guest-what-is-prism-text--secondary .guest-what-is-prism-lead {
-  opacity: 0.75;
+  opacity: 1;
+  color: rgba(255, 255, 255, 0.75);
   font-weight: 400;
   font-size: clamp(22px, 2.2vw, 29px);
+}
+
+.guest-what-is-prism-emphasis {
+  font-weight: 600;
+  color: #fff;
+}
+
+.guest-what-is-br--mobile {
+  display: none;
 }
 
 .guest-what-is-prism-body {
@@ -1227,6 +1237,7 @@ body.modal-open {
 .guest-privacy .guest-what-is-prism-body {
   opacity: 1;
   color: rgba(255, 255, 255, 0.7);
+  font-size: clamp(22px, 2.2vw, 29px);
 }
 
 .guest-privacy-emphasis {
@@ -6626,7 +6637,7 @@ html[data-theme="light"] .note-card-modal-overlay .note-card-footer-menu .nav-sh
   display: none;
 }
 
-.note-batch-start:has(.note-batch-start-rule) .notes-feed-view-menu {
+.note-batch-start:has(.note-batch-start-rule) .notes-batch-color-filter {
   margin-left: 0;
 }
 
@@ -6635,6 +6646,7 @@ html[data-theme="light"] .note-card-modal-overlay .note-card-footer-menu .nav-sh
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
+  margin-left: auto;
 }
 
 .notes-batch-color-filter-button {
@@ -6701,47 +6713,6 @@ html[data-theme="light"] .app:not(.app-guest) .notes-batch-color-filter-button .
 html[data-theme="light"] .app:not(.app-guest) .notes-batch-color-filter-button:hover .sort-icon-image,
 html[data-theme="light"] .app:not(.app-guest) .notes-batch-color-filter-button-open .sort-icon-image {
   opacity: 0.85;
-}
-
-.notes-feed-view-menu {
-  position: relative;
-  flex: 0 0 auto;
-  margin-left: auto;
-}
-
-.notes-feed-view-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  margin: 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  cursor: pointer;
-  line-height: 0;
-  font: inherit;
-  color: inherit;
-  transition: background 0.15s;
-}
-
-.notes-feed-view-button:hover,
-.notes-feed-view-button-open {
-  background: transparent;
-}
-
-.notes-feed-view-button .sort-icon-image {
-  width: 10px;
-  height: 10px;
-  opacity: 0.45;
-  transition: opacity 0.15s;
-}
-
-.notes-feed-view-button:hover .sort-icon-image,
-.notes-feed-view-button-open .sort-icon-image {
-  opacity: 0.72;
 }
 
 .notes-feed-view-dropdown {
@@ -14438,6 +14409,19 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
     font-size: clamp(20px, 5.8vw, 26px);
   }
 
+  .guest-what-is-prism-text--secondary .guest-what-is-prism-lead,
+  .guest-privacy .guest-what-is-prism-body {
+    font-size: clamp(18px, 4.8vw, 24px);
+  }
+
+  .guest-what-is-br--mobile {
+    display: unset;
+  }
+
+  .guest-what-is-br--desktop {
+    display: none;
+  }
+
   .guest-pricing-tagline {
     font-size: clamp(32px, 10vw, 52px);
   }
@@ -15679,6 +15663,11 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
 
   .guest-what-is-prism-text {
     font-size: clamp(18px, 5.2vw, 24px);
+  }
+
+  .guest-what-is-prism-text--secondary .guest-what-is-prism-lead,
+  .guest-privacy .guest-what-is-prism-body {
+    font-size: clamp(16px, 4.6vw, 22px);
   }
 
   .guest-pricing-tagline {
