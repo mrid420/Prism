@@ -6501,11 +6501,21 @@ html[data-theme="light"] .note-card-modal-overlay .note-card-footer-menu .nav-sh
 .input-textarea-extraction-lottie {
   display: block;
   width: var(--extraction-anim-width);
-  height: auto;
+  height: var(--extraction-anim-max-height);
   max-width: 100%;
-  max-height: var(--extraction-anim-max-height);
   object-fit: contain;
   mix-blend-mode: screen;
+  /* Own compositor layer — stops mobile flicker while animated WebP + screen-blend update */
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  contain: layout paint;
+}
+
+@media (max-width: 767px) {
+  .input-textarea-extraction-loader {
+    isolation: isolate;
+  }
 }
 
 .input-textarea-extraction-status {
@@ -13295,6 +13305,18 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
 .btn-danger:hover:not(:disabled) {
   background: rgba(220, 80, 80, 0.16);
   color: #f0aaaa;
+}
+
+html[data-theme="light"] .history-delete-modal .btn-danger {
+  background: rgb(220, 80, 80);
+  border-color: rgb(220, 80, 80);
+  color: #fff;
+}
+
+html[data-theme="light"] .history-delete-modal .btn-danger:hover:not(:disabled) {
+  background: rgb(200, 65, 65);
+  border-color: rgb(200, 65, 65);
+  color: #fff;
 }
 
 .btn-danger:focus-visible,

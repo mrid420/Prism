@@ -3695,7 +3695,7 @@ function HistoryDeleteConfirmModal({
         </div>
         <div className="modal-footer notion-export-footer">
           <button
-            className={isPermanent ? "btn-danger" : "btn-accent"}
+            className="btn-danger"
             type="button"
             onClick={onConfirm}
             disabled={confirming}

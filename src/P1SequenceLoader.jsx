@@ -14,6 +14,19 @@ const LOADING_WORDS = [
   "Sorting...",
 ]
 
+/** Warm the animated WebP into cache so the first extract paint is instant. */
+function warmExtractionAnim() {
+  if (typeof window === "undefined") return
+  const img = new Image()
+  img.decoding = "async"
+  img.src = anim2
+  if (typeof img.decode === "function") {
+    void img.decode().catch(() => {})
+  }
+}
+
+warmExtractionAnim()
+
 function pickNextWord(current) {
   const options = LOADING_WORDS.filter((word) => word !== current)
   return options[Math.floor(Math.random() * options.length)] ?? LOADING_WORDS[0]
@@ -49,6 +62,8 @@ export default function P1SequenceLoader({ className }) {
         alt=""
         className={className}
         draggable={false}
+        decoding="async"
+        fetchPriority="high"
       />
       <p className="input-textarea-extraction-status">
         <span className="input-textarea-extraction-status__base">{word}</span>

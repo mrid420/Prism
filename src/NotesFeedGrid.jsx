@@ -89,7 +89,7 @@ function useProgressiveFeedNotes(items, overrides = {}) {
   )
 }
 
-export function useNoteFeedRowCapacity(density = "compact") {
+export function useNoteFeedRowCapacity(density = "comfortable") {
   const [rowCapacity, setRowCapacity] = useState(() => {
     const width = typeof window !== "undefined" ? window.innerWidth : 1024
     return density === "compact"

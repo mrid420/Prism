@@ -6,17 +6,17 @@ export const CARD_DENSITY_OPTIONS = Object.freeze({
 })
 
 export function normalizeCardDensity(value) {
-  return value === CARD_DENSITY_OPTIONS.comfortable
-    ? CARD_DENSITY_OPTIONS.comfortable
-    : CARD_DENSITY_OPTIONS.compact
+  if (value === CARD_DENSITY_OPTIONS.compact) return CARD_DENSITY_OPTIONS.compact
+  if (value === CARD_DENSITY_OPTIONS.comfortable) return CARD_DENSITY_OPTIONS.comfortable
+  return CARD_DENSITY_OPTIONS.comfortable
 }
 
 export function readCardDensity() {
-  if (typeof localStorage === "undefined") return CARD_DENSITY_OPTIONS.compact
+  if (typeof localStorage === "undefined") return CARD_DENSITY_OPTIONS.comfortable
   try {
     return normalizeCardDensity(localStorage.getItem(CARD_DENSITY_STORAGE_KEY))
   } catch {
-    return CARD_DENSITY_OPTIONS.compact
+    return CARD_DENSITY_OPTIONS.comfortable
   }
 }
 

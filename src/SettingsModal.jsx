@@ -726,7 +726,7 @@ function AppearanceSettingsPanel({
 
         <SettingsField label="Card density" className="settings-field-align-center">
           <SettingsSegmentedControl
-            name="Card density"
+            name="Card style"
             value={density}
             options={DENSITY_OPTIONS}
             onChange={onDensityChange}
