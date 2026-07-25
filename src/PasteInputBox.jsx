@@ -530,7 +530,7 @@ export default function PasteInputBox({
   return (
     <div className={`input-box input-box-has-paste${guestPasteTutorialActive ? " input-box--tutorial" : ""}${mobileComposer ? " input-box-mobile-composer" : ""}${!showExtractionAnimation && hasAttachments ? " input-box-has-attachments" : ""}${isCollapsed ? " input-box-collapsed" : ""}${showExtractionAnimation ? " input-box-extracting" : ""}`}>
       {showExtractionAnimation ? (
-        <div className="input-box-extracting-body" aria-hidden="true">
+        <div className="input-box-extracting-body" role="status" aria-live="polite">
           <Suspense fallback={null}>
             <P1SequenceLoader className="input-textarea-extraction-lottie" />
           </Suspense>

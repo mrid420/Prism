@@ -1336,7 +1336,9 @@ body.modal-open {
 .guest-pricing-card__intro {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 8px;
+  text-align: center;
 }
 
 .guest-pricing-card__title {
@@ -1362,16 +1364,19 @@ body.modal-open {
 .guest-pricing-card__features {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
   flex: 1 1 auto;
+  text-align: center;
 }
 
 .guest-pricing-card__feature {
   display: flex;
   align-items: flex-start;
+  justify-content: center;
   gap: 10px;
   margin: 0;
   font-family: var(--font-ui);
@@ -1380,6 +1385,7 @@ body.modal-open {
   line-height: 1.45;
   letter-spacing: -0.01em;
   color: rgba(255, 255, 255, 0.62);
+  text-align: center;
 }
 
 .guest-pricing-card__feature-icon {
@@ -1642,11 +1648,12 @@ body.modal-open {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   min-width: 0;
   padding: var(--guest-connect-social-pad-y) var(--guest-connect-social-pad-x);
   border-right: 1px solid var(--guest-frame-line);
+  text-align: center;
 }
 
 .guest-connect-social__item:last-child {
@@ -1689,6 +1696,7 @@ body.modal-open {
   line-height: 1.45;
   letter-spacing: -0.01em;
   color: rgba(255, 255, 255, 0.5);
+  text-align: center;
 }
 
 .guest-connect-social__button {
@@ -1728,9 +1736,11 @@ body.modal-open {
 
 .guest-contact-modal-heading {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin: 0 0 4px;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: -12px 0 4px;
+  text-align: center;
 }
 
 .guest-contact-modal-title {
@@ -1746,7 +1756,7 @@ body.modal-open {
 .guest-contact-modal-email {
   flex-shrink: 0;
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 500;
   line-height: 1.2;
   letter-spacing: -0.01em;
@@ -1805,7 +1815,7 @@ body.modal-open {
   background: rgba(255, 255, 255, 0.04);
   color: #fff;
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: 16px; /* ≥16px prevents iOS Safari focus zoom */
   line-height: 1.35;
   transition:
     background 0.16s ease,
@@ -6423,24 +6433,137 @@ html[data-theme="light"] .note-card-modal-overlay .note-card-footer-menu .nav-sh
 
 .input-box-extracting {
   min-height: calc(var(--input-textarea-min-height) + 128px);
+  overflow: visible;
 }
 
+/*
+  Extraction loader knobs — tweak these to move the anim + status group.
+  Positive Y = down, positive X = right.
+  Avoid transform on the loader/status: it breaks background-clip:text sheen in WebKit.
+*/
 .input-box-extracting-body {
+  --extraction-loader-offset-x: 0px;
+  --extraction-loader-offset-y: -25px;
+  --extraction-status-offset-x: 0px;
+  --extraction-status-offset-y: 0px;
+  --extraction-loader-gap: 20px;
+  --extraction-status-pull: -52px;
+  --extraction-anim-width: 199.5px;
+  --extraction-anim-max-height: 171px;
+  --extraction-status-font-size: 24px;
+
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   flex: 1 1 auto;
   width: 100%;
   min-height: calc(var(--input-textarea-min-height) + 128px);
+  overflow: visible;
+}
+
+.input-textarea-extraction-loader {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--extraction-loader-gap);
+  width: max-content;
+  max-width: 100%;
+  margin-top: var(--extraction-loader-offset-y);
+  margin-left: var(--extraction-loader-offset-x);
+}
+
+@media (max-width: 767px) {
+  .input-box-extracting-body {
+    --extraction-anim-width: 129.675px; /* 199.5 * 0.65 */
+    --extraction-anim-max-height: 111.15px; /* 171 * 0.65 */
+    --extraction-status-font-size: 15.6px; /* 24 * 0.65 */
+    --extraction-status-pull: -33.8px; /* -52 * 0.65 */
+    --extraction-loader-gap: 13px; /* 20 * 0.65 */
+  }
 }
 
 .input-textarea-extraction-lottie {
-  width: min(420px, 88%);
+  display: block;
+  width: var(--extraction-anim-width);
   height: auto;
-  max-height: min(360px, 72%);
+  max-width: 100%;
+  max-height: var(--extraction-anim-max-height);
   object-fit: contain;
   mix-blend-mode: screen;
-  transform: scale(0.5);
+}
+
+.input-textarea-extraction-status {
+  /* Dark mode (default): original light text + white sheen — do not alter */
+  --extraction-status-base: rgba(255, 255, 255, 0.55);
+  --extraction-status-sheen: #ffffff;
+
+  margin: var(--extraction-status-pull) 0 0;
+  position: relative;
+  top: var(--extraction-status-offset-y);
+  left: var(--extraction-status-offset-x);
+  z-index: 1;
+  display: inline-block;
+  font-family: var(--font-ui);
+  font-size: var(--extraction-status-font-size);
+  font-weight: 400;
+  line-height: 1.45;
+  padding: 0.12em 0.08em 0.22em;
+  letter-spacing: -0.02em;
+  text-align: center;
+  user-select: none;
+  overflow: hidden;
+  color: var(--extraction-status-base);
+}
+
+.input-textarea-extraction-status__base {
+  color: var(--extraction-status-base);
+  -webkit-text-fill-color: var(--extraction-status-base);
+}
+
+.input-textarea-extraction-status__sheen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: inherit;
+  white-space: nowrap;
+  pointer-events: none;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 36%,
+    var(--extraction-status-sheen) 46%,
+    var(--extraction-status-sheen) 54%,
+    transparent 64%,
+    transparent 100%
+  );
+  background-size: 220% 100%;
+  background-position: 100% center;
+  background-repeat: no-repeat;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation: extraction-status-sheen 1s linear infinite;
+}
+
+/* Dark mode: sheen text lives in the gradient-clipped parent; hide nested duplicate */
+.input-textarea-extraction-status__sheen-text {
+  display: contents;
+}
+
+@keyframes extraction-status-sheen {
+  from {
+    background-position: 100% center;
+  }
+
+  to {
+    background-position: -100% center;
+  }
 }
 
 .input-textarea-extraction-spinner {
@@ -16567,6 +16690,71 @@ html[data-theme="light"] .app:not(.app-guest) .input-textarea-extraction-lottie 
   mix-blend-mode: normal;
   filter: brightness(0);
   opacity: 1;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .input-textarea-extraction-status {
+  --extraction-status-base: rgba(0, 0, 0, 0.4);
+  --extraction-status-sheen: #000000;
+}
+
+/*
+  Light mode only: sliding overflow window + counter-moving text.
+  Leaves dark-mode gradient sheen alone.
+*/
+html[data-theme="light"] .app:not(.app-guest) .input-textarea-extraction-status__sheen {
+  display: block;
+  top: 0;
+  right: auto;
+  bottom: 0;
+  left: -40%;
+  width: 40%;
+  overflow: hidden;
+  padding: 0;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background: none !important;
+  background-image: none !important;
+  background-clip: border-box !important;
+  -webkit-background-clip: border-box !important;
+  clip-path: none;
+  animation: extraction-status-sheen-light-band 1s linear infinite !important;
+}
+
+html[data-theme="light"] .app:not(.app-guest) .input-textarea-extraction-status__sheen-text {
+  display: flex;
+  position: absolute;
+  top: 0;
+  left: 100%;
+  align-items: center;
+  height: 100%;
+  padding: 0.12em 0.08em 0.22em;
+  white-space: nowrap;
+  color: #000000;
+  -webkit-text-fill-color: #000000;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  animation: extraction-status-sheen-light-text 1s linear infinite;
+}
+
+@keyframes extraction-status-sheen-light-band {
+  from {
+    left: -40%;
+  }
+
+  to {
+    left: 100%;
+  }
+}
+
+@keyframes extraction-status-sheen-light-text {
+  from {
+    left: 100%;
+  }
+
+  to {
+    left: -250%;
+  }
 }
 
 html[data-theme="light"] .app:not(.app-guest) :is(

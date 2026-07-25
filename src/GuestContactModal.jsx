@@ -203,7 +203,7 @@ export default function GuestContactModal({ open, onClose }) {
                 type="submit"
                 className="guest-pricing-card__cta guest-pricing-card__cta--primary guest-contact-submit"
               >
-                Submit
+                Send
               </button>
 
               <p className="guest-contact-legal">

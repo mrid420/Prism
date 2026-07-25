@@ -70,6 +70,10 @@ function getGuestScrollTarget(id) {
     return section.querySelector(".guest-pricing-panel") ?? section
   }
 
+  if (id === "connect") {
+    return section.querySelector(".guest-connect-cta") ?? section
+  }
+
   return section
 }
 
@@ -157,7 +161,11 @@ export function scrollGuestSectionIntoView(pathOrHash) {
   const target = getGuestScrollTarget(section.sectionId)
   if (!target) return false
 
-  if (section.sectionId === "features" || section.sectionId === "pricing") {
+  if (
+    section.sectionId === "features" ||
+    section.sectionId === "pricing" ||
+    section.sectionId === "connect"
+  ) {
     const navHeight = getNavHeight()
     const top = target.getBoundingClientRect().top + window.scrollY - navHeight
     window.scrollTo({ top: Math.max(0, top), behavior: "smooth" })
