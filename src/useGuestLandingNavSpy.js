@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react"
 import {
+  GUEST_HOME_PATH,
   GUEST_LANDING_NAV_CLICK_EVENT,
+  GUEST_SIGN_IN_PATH,
+  isGuestLandingPath,
   resolveActiveGuestNavHref,
+  setGuestLandingPath,
 } from "./guestLandingNav.js"
 
-export function useGuestLandingNavSpy(enabled) {
+export function useGuestLandingNavSpy(enabled, { syncUrl = true } = {}) {
   const [activeHref, setActiveHref] = useState("")
   const pendingHrefRef = useRef("")
   const scrollIdleTimerRef = useRef(0)
@@ -18,7 +22,15 @@ export function useGuestLandingNavSpy(enabled) {
     let frameId = 0
 
     const applyActiveHref = () => {
-      setActiveHref(pendingHrefRef.current || resolveActiveGuestNavHref())
+      const nextHref = pendingHrefRef.current || resolveActiveGuestNavHref()
+      setActiveHref(nextHref)
+
+      if (!syncUrl) return
+      if (window.location.pathname === GUEST_SIGN_IN_PATH) return
+
+      if (isGuestLandingPath(window.location.pathname) || window.location.hash) {
+        setGuestLandingPath(nextHref || GUEST_HOME_PATH, { replace: true })
+      }
     }
 
     const updateActiveHref = () => {
@@ -49,7 +61,7 @@ export function useGuestLandingNavSpy(enabled) {
       window.removeEventListener("resize", updateActiveHref)
       window.removeEventListener(GUEST_LANDING_NAV_CLICK_EVENT, handleNavClick)
     }
-  }, [enabled])
+  }, [enabled, syncUrl])
 
   return activeHref
 }

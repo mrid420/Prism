@@ -91,7 +91,7 @@ function FeatureText({ feature }) {
   return feature.text
 }
 
-export default function GuestPricing() {
+export default function GuestPricing({ onSignIn }) {
   return (
     <section id="pricing" className="guest-pricing" aria-label="Pricing">
       <div className="guest-pricing-panel guest-pricing-panel--cards">
@@ -136,6 +136,7 @@ export default function GuestPricing() {
                   ? " guest-pricing-card__cta--primary"
                   : " guest-pricing-card__cta--secondary"
               }`}
+              onClick={() => onSignIn?.()}
             >
               {tier.cta}
             </button>

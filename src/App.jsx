@@ -52,11 +52,23 @@ import GuestPrivacy from "./GuestPrivacy.jsx"
 import GuestPricing from "./GuestPricing.jsx"
 import GuestConnect from "./GuestConnect.jsx"
 import {
+  GUEST_HOME_PATH,
   GUEST_NAV_SECTIONS,
+  GUEST_SIGN_IN_PATH,
+  closeGuestSignInPath,
+  getGuestLandingPathFromLocation,
+  handleGuestHomeClick,
   handleGuestNavSectionClick,
+  isGuestLandingPath,
+  openGuestSignInPath,
   scrollGuestSectionIntoView,
+  setGuestLandingPath,
 } from "./guestLandingNav.js"
 import { useGuestLandingNavSpy } from "./useGuestLandingNavSpy.js"
+import {
+  getHistoryTabFromPath,
+  setHistoryTabPath,
+} from "./historyTabPaths.js"
 import { DetailSlider, getSplitModeLabel, CopyIcon, EyeIcon } from "./pasteInputUi.jsx"
 import { NOTE_CARD_TOUCH_LAYOUT_MQ } from "./noteCardUi.js"
 import { createNoteCardPressHandlers } from "./lib/noteCardTouch.js"
@@ -213,18 +225,22 @@ function getChatLabelColor(labelColorId) {
   return CHAT_LABEL_COLORS.find(color => color.id === labelColorId) ?? null
 }
 
-function PrismLogo({ onClick, ariaLabel = "Back to top" }) {
+function PrismLogo({ onClick, ariaLabel = "Back to top", homeHref = "#" }) {
   function handleClick(event) {
     event.preventDefault()
     if (onClick) {
       onClick(event)
       return
     }
+    if (homeHref === GUEST_HOME_PATH) {
+      handleGuestHomeClick(event)
+      return
+    }
     window.scrollTo({ top: 0, left: 0, behavior: "smooth" })
   }
 
   return (
-    <a className="nav-logo-link" href="#" onClick={handleClick} aria-label={ariaLabel}>
+    <a className="nav-logo-link" href={homeHref} onClick={handleClick} aria-label={ariaLabel}>
       <img className="nav-logo-image" src={prismLogo} alt="" />
     </a>
   )
@@ -6074,10 +6090,11 @@ function HistoryPanel({
   onOpenSettings,
   onActiveTabChange,
   historyTabResetKey = 0,
+  syncedActiveTab = null,
   theme = "dark",
   onThemeChange,
 }) {
-  const [activeTab, setActiveTab] = useState("chats")
+  const [activeTab, setActiveTab] = useState(syncedActiveTab || "chats")
 
   useEffect(() => {
     onActiveTabChange?.(activeTab)
@@ -6086,6 +6103,11 @@ function HistoryPanel({
   useEffect(() => {
     setActiveTab("chats")
   }, [historyTabResetKey])
+
+  useEffect(() => {
+    if (!syncedActiveTab || syncedActiveTab === activeTab) return
+    setActiveTab(syncedActiveTab)
+  }, [syncedActiveTab, activeTab])
   const [sortMode, setSortMode] = useState(DEFAULT_HISTORY_SORT)
   const [clusterSortMode, setClusterSortMode] = useState(readStoredClusterSort)
   const [clusterViewCounts, setClusterViewCounts] = useState(readStoredClusterViews)
@@ -7903,7 +7925,17 @@ export default function App() {
   const [user, setUser] = useState(null)
   const [authReady, setAuthReady] = useState(false)
   const [profile, setProfile] = useState(null)
-  const [authOpen, setAuthOpen] = useState(false)
+  const [authOpen, setAuthOpen] = useState(
+    () => typeof window !== "undefined" && window.location.pathname === GUEST_SIGN_IN_PATH,
+  )
+  const openAuthModal = useCallback(() => {
+    setAuthOpen(true)
+    openGuestSignInPath()
+  }, [])
+  const closeAuthModal = useCallback(() => {
+    setAuthOpen(false)
+    closeGuestSignInPath()
+  }, [])
   const [guestLimitModalOpen, setGuestLimitModalOpen] = useState(false)
   const [planLimitModal, setPlanLimitModal] = useState(null)
   const [planUsage, setPlanUsage] = useState(null)
@@ -7940,7 +7972,9 @@ export default function App() {
   const [notesFeedView, setNotesFeedView] = useState(readStoredNotesFeedView)
   const [selectionToolbarPin, setSelectionToolbarPin] = useState(null)
   const [guestNavOpen, setGuestNavOpen] = useState(false)
-  const [historyActiveTab, setHistoryActiveTab] = useState("chats")
+  const [historyActiveTab, setHistoryActiveTab] = useState(
+    () => getHistoryTabFromPath() || "chats",
+  )
   const [historyTabResetKey, setHistoryTabResetKey] = useState(0)
 
   const closeMobileSidebar = useCallback(() => {
@@ -8068,11 +8102,24 @@ export default function App() {
     const onKey = (event) => {
       if (event.key === "Escape") setGuestNavOpen(false)
     }
+    const onPointerDown = (event) => {
+      const menu = event.target.closest?.(".nav-guest-menu")
+      if (!menu) setGuestNavOpen(false)
+    }
     document.addEventListener("keydown", onKey)
-    return () => document.removeEventListener("keydown", onKey)
+    document.addEventListener("pointerdown", onPointerDown)
+    return () => {
+      document.removeEventListener("keydown", onKey)
+      document.removeEventListener("pointerdown", onPointerDown)
+    }
   }, [guestNavOpen])
   const handleHistoryActiveTabChange = useCallback((tab) => {
-    setHistoryActiveTab(tab)
+    setHistoryActiveTab((prev) => {
+      if (prev !== tab) {
+        setHistoryTabPath(tab)
+      }
+      return tab
+    })
   }, [])
   const [canvasShareStatus, setCanvasShareStatus] = useState(null)
   const [notionExportContext, setNotionExportContext] = useState(null)
@@ -8342,7 +8389,7 @@ export default function App() {
 
       if (session?.user) {
         lastUserIdRef.current = session.user.id
-        setAuthOpen(false)
+        closeAuthModal()
         if (event === "SIGNED_IN" || event === "INITIAL_SESSION") {
           const cached = readCachedConversations(session.user.id)
           if (cached) {
@@ -8526,7 +8573,7 @@ export default function App() {
 
   function openNotionConnectFromSettings() {
     if (!user) {
-      setAuthOpen(true)
+      openAuthModal()
       return
     }
 
@@ -8557,7 +8604,7 @@ export default function App() {
 
   function openGoogleDocsConnectFromSettings() {
     if (!user) {
-      setAuthOpen(true)
+      openAuthModal()
       return
     }
 
@@ -9618,6 +9665,7 @@ export default function App() {
   function handleNewChat() {
     closeMobileSidebar()
     setHistoryActiveTab("chats")
+    setHistoryTabPath("chats", { replace: true })
     setHistoryTabResetKey(key => key + 1)
     resetPasteInput("")
     setTranscript("")
@@ -10193,7 +10241,7 @@ export default function App() {
 
   async function openNotionExport(conversation, { autoExportAfterConnect = false } = {}) {
     if (!user) {
-      setAuthOpen(true)
+      openAuthModal()
       return
     }
 
@@ -10231,7 +10279,7 @@ export default function App() {
 
   async function openGoogleDocsExport(conversation, { autoExportAfterConnect = false } = {}) {
     if (!user) {
-      setAuthOpen(true)
+      openAuthModal()
       return
     }
 
@@ -10322,7 +10370,7 @@ export default function App() {
 
   async function handleNotesPanelNotionExport(conversation) {
     if (!user) {
-      setAuthOpen(true)
+      openAuthModal()
       return
     }
 
@@ -10350,7 +10398,7 @@ export default function App() {
 
   async function handleNotesPanelGoogleDocsExport(conversation) {
     if (!user) {
-      setAuthOpen(true)
+      openAuthModal()
       return
     }
 
@@ -10452,7 +10500,7 @@ export default function App() {
 
     if (destination === "notion") {
       if (!user) {
-        setAuthOpen(true)
+        openAuthModal()
         return
       }
 
@@ -10466,7 +10514,7 @@ export default function App() {
 
     if (destination === "google-docs") {
       if (!user) {
-        setAuthOpen(true)
+        openAuthModal()
         return
       }
 
@@ -10635,7 +10683,7 @@ export default function App() {
   const isGuestLanding = !user && !activeConversationId
   const showPasteInputBox = historyActiveTab !== "clusters"
   const pasteTutorialAvailable = showPasteInputBox && (isGuestLanding || Boolean(user))
-  const activeGuestNavHref = useGuestLandingNavSpy(isGuestLanding)
+  const activeGuestNavHref = useGuestLandingNavSpy(isGuestLanding, { syncUrl: !authOpen })
 
   useEffect(() => {
     if (!pasteTutorialAvailable) setGuestPasteTutorialStep(0)
@@ -10656,13 +10704,62 @@ export default function App() {
 
   useEffect(() => {
     if (!isGuestLanding) return undefined
-    const hash = window.location.hash
-    if (!hash) return undefined
-    const frameId = requestAnimationFrame(() => {
-      scrollGuestSectionIntoView(hash)
-    })
-    return () => cancelAnimationFrame(frameId)
+
+    const openGuestPath = (options = {}) => {
+      const { scroll = true, replace = false } = options
+      const path = getGuestLandingPathFromLocation()
+      if (!path) return
+
+      if (!isGuestLandingPath(window.location.pathname) && !window.location.hash) {
+        return
+      }
+
+      if (path === GUEST_SIGN_IN_PATH) {
+        setAuthOpen(true)
+        setGuestLandingPath(GUEST_SIGN_IN_PATH, { replace })
+        return
+      }
+
+      setAuthOpen(false)
+      setGuestLandingPath(path, { replace })
+      if (scroll) {
+        scrollGuestSectionIntoView(path)
+      }
+    }
+
+    openGuestPath({ scroll: true, replace: true })
+
+    const onPopState = () => {
+      openGuestPath({ scroll: true, replace: false })
+    }
+    window.addEventListener("popstate", onPopState)
+    return () => window.removeEventListener("popstate", onPopState)
   }, [isGuestLanding])
+
+  useEffect(() => {
+    if (!user) {
+      if (getHistoryTabFromPath()) {
+        setGuestLandingPath(GUEST_HOME_PATH, { replace: true })
+      }
+      return undefined
+    }
+
+    const tabFromPath = getHistoryTabFromPath()
+    if (tabFromPath) {
+      setHistoryActiveTab(tabFromPath)
+    } else {
+      setHistoryTabPath(historyActiveTab, { replace: true })
+    }
+
+    const onPopState = () => {
+      const tab = getHistoryTabFromPath()
+      if (tab) setHistoryActiveTab(tab)
+    }
+    window.addEventListener("popstate", onPopState)
+    return () => window.removeEventListener("popstate", onPopState)
+    // Only re-bind when auth identity changes; avoid rewriting URL on every tab change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id])
 
   const handleViewActiveAttachment = useCallback((attachmentIndex) => {
     openAttachmentConversationModal(attachmentIndex, activeSourceAttachments)
@@ -11035,7 +11132,7 @@ export default function App() {
         segments={modalSegments}
         onClose={() => setModalOpen(false)}
       />
-      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
+      <AuthModal open={authOpen} onClose={closeAuthModal} />
       <GuestLimitModal
         open={guestLimitModalOpen}
         onClose={() => setGuestLimitModalOpen(false)}
@@ -11124,7 +11221,7 @@ export default function App() {
         error={aiSearchError}
         signedIn={Boolean(user)}
         onSignIn={() => {
-          setAuthOpen(true)
+          openAuthModal()
         }}
         onViewConversation={handleViewNoteConversation}
         onExportDestination={handleExportSingleNote}
@@ -11180,6 +11277,7 @@ export default function App() {
             onOpenSettings={openSettingsModal}
             onActiveTabChange={handleHistoryActiveTabChange}
             historyTabResetKey={historyTabResetKey}
+            syncedActiveTab={historyActiveTab}
             theme={appTheme}
             onThemeChange={setAppTheme}
           />
@@ -11204,42 +11302,47 @@ export default function App() {
           {!user && (
             <div className="nav-start">
               <div className="nav-logo">
-                <PrismLogo />
+                <PrismLogo homeHref={GUEST_HOME_PATH} />
               </div>
             </div>
           )}
           {!user && (
-            <button
-              type="button"
-              className="nav-guest-menu-toggle"
-              aria-label={guestNavOpen ? "Close menu" : "Open menu"}
-              aria-expanded={guestNavOpen}
-              onClick={() => setGuestNavOpen(prev => !prev)}
-            >
-              <NavMenuIcon />
-            </button>
-          )}
-          {!user && (
-            <div className="nav-sections" aria-label="Page sections">
-              {GUEST_NAV_SECTIONS.map(({ label, href }) => (
-                <a
-                  key={href}
-                  className={`nav-section-link${activeGuestNavHref === href ? " nav-section-link--active" : ""}`}
-                  href={href}
-                  aria-current={activeGuestNavHref === href ? "true" : undefined}
-                  onClick={(event) => {
-                    handleGuestNavSectionClick(event, href)
-                    setGuestNavOpen(false)
-                  }}
-                >
-                  {label}
-                </a>
-              ))}
+            <div className="nav-guest-menu">
+              <button
+                type="button"
+                className="nav-guest-menu-toggle"
+                aria-label={guestNavOpen ? "Close menu" : "Open menu"}
+                aria-expanded={guestNavOpen}
+                aria-controls="guest-nav-sections"
+                onClick={() => setGuestNavOpen(prev => !prev)}
+              >
+                <NavMenuIcon />
+              </button>
+              <div id="guest-nav-sections" className="nav-sections" aria-label="Page sections">
+                {GUEST_NAV_SECTIONS.map(({ label, href }) => (
+                  <a
+                    key={href}
+                    className={`nav-section-link${activeGuestNavHref === href ? " nav-section-link--active" : ""}`}
+                    href={href}
+                    aria-current={activeGuestNavHref === href ? "true" : undefined}
+                    onClick={(event) => {
+                      handleGuestNavSectionClick(event, href)
+                      setGuestNavOpen(false)
+                    }}
+                  >
+                    {label}
+                  </a>
+                ))}
+              </div>
             </div>
           )}
           <div className="nav-actions">
             {!user && (
-              <button className="nav-sign-in-btn" onClick={() => setAuthOpen(true)}>
+              <button
+                type="button"
+                className="btn-refract btn-refract-idle nav-sign-in-btn"
+                onClick={() => openAuthModal()}
+              >
                 Sign in
               </button>
             )}
@@ -11445,7 +11548,7 @@ export default function App() {
               <GuestFeatures />
             </section>
             <GuestPrivacy />
-            <GuestPricing />
+            <GuestPricing onSignIn={() => openAuthModal()} />
             <GuestConnect />
           </>
         )}
