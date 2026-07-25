@@ -10,22 +10,36 @@ import {
 
 const NOTES_FEED_MASONRY_COLUMN_COUNT = 2
 
-const PROGRESSIVE_FEED_INITIAL_COUNT = 40
-const PROGRESSIVE_FEED_CHUNK_SIZE = 24
-const PROGRESSIVE_FEED_THRESHOLD = 48
+const PROGRESSIVE_FEED_DESKTOP = {
+  initialCount: 36,
+  chunkSize: 20,
+  threshold: 40,
+}
+
+const PROGRESSIVE_FEED_MOBILE = {
+  initialCount: 10,
+  chunkSize: 8,
+  threshold: 12,
+}
+
+function readProgressiveFeedConfig() {
+  if (typeof window === "undefined") return PROGRESSIVE_FEED_DESKTOP
+  return window.matchMedia("(max-width: 767px)").matches
+    ? PROGRESSIVE_FEED_MOBILE
+    : PROGRESSIVE_FEED_DESKTOP
+}
 
 /**
  * Mount large note lists in chunks so color-sort / cluster opens stay responsive.
  * Remount (via parent `key={revealKey}`) to restart from the initial window.
+ * Mobile uses a smaller first window so older chats feel interactive sooner.
  */
-function useProgressiveFeedNotes(
-  items,
-  {
-    initialCount = PROGRESSIVE_FEED_INITIAL_COUNT,
-    chunkSize = PROGRESSIVE_FEED_CHUNK_SIZE,
-    threshold = PROGRESSIVE_FEED_THRESHOLD,
-  } = {}
-) {
+function useProgressiveFeedNotes(items, overrides = {}) {
+  const [config] = useState(readProgressiveFeedConfig)
+  const initialCount = overrides.initialCount ?? config.initialCount
+  const chunkSize = overrides.chunkSize ?? config.chunkSize
+  const threshold = overrides.threshold ?? config.threshold
+
   const length = Array.isArray(items) ? items.length : 0
   const startCount = length <= threshold ? length : Math.min(initialCount, length)
   const [visibleCount, setVisibleCount] = useState(startCount)

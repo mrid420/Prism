@@ -111,6 +111,9 @@ import {
   loadConversations,
   loadDeletedConversations,
   loadConversation,
+  loadConversationMeta,
+  countConversationCards,
+  loadConversationCardsPage,
   loadAllConversationsForExport,
   loadSavedCards,
   loadSavedCardsWithConversations,
@@ -193,13 +196,30 @@ function getNoteCardColor(colorIndex) {
   return TOPIC_COLORS[colorIndex % TOPIC_COLORS.length]
 }
 
-/** Newest-first feeds keep chronological badges: oldest = #1, newest = #N. */
-function getNoteFeedDisplayNumber(index, totalCount, { newestFirst = false } = {}) {
+/**
+ * Map a source index to the badge shown on a note card.
+ * When `invert` is true, index 0 → #N and the last index → #1.
+ * Chats store oldest→newest (after display reverse, newest = #1).
+ * Clusters store newest→oldest and invert so oldest stays #1.
+ * `sourceOffset` supports progressive loads where only a trailing slice is present.
+ */
+function getNoteFeedDisplayNumber(index, totalCount, { invert = false, sourceOffset = 0 } = {}) {
   const safeIndex = Number.isFinite(index) ? index : 0
-  if (!newestFirst || !Number.isFinite(totalCount) || totalCount <= 0) {
-    return safeIndex + 1
+  const absoluteIndex = (Number.isFinite(sourceOffset) ? sourceOffset : 0) + safeIndex
+  if (!invert || !Number.isFinite(totalCount) || totalCount <= 0) {
+    return absoluteIndex + 1
   }
-  return totalCount - safeIndex
+  return totalCount - absoluteIndex
+}
+
+const NOTES_FEED_PAGE_DESKTOP = 28
+const NOTES_FEED_PAGE_MOBILE = 14
+
+function getNotesFeedPageSize() {
+  if (typeof window === "undefined") return NOTES_FEED_PAGE_DESKTOP
+  return window.matchMedia("(max-width: 767px)").matches
+    ? NOTES_FEED_PAGE_MOBILE
+    : NOTES_FEED_PAGE_DESKTOP
 }
 
 const CHAT_LABEL_COLORS = [
@@ -5810,8 +5830,10 @@ function HistoryClusterRow({
           className="history-cluster-header"
           onClick={(event) => {
             event.stopPropagation()
+            const willExpand = !expanded
             onToggleExpanded(cluster.id)
-            onSelectCluster?.(cluster)
+            // Only select (and re-render the notes canvas) when opening a cluster.
+            if (willExpand) onSelectCluster?.(cluster)
           }}
           aria-expanded={expanded}
         >
@@ -6089,25 +6111,14 @@ function HistoryPanel({
   onOpenAccount,
   onOpenSettings,
   onActiveTabChange,
-  historyTabResetKey = 0,
   syncedActiveTab = null,
   theme = "dark",
   onThemeChange,
 }) {
-  const [activeTab, setActiveTab] = useState(syncedActiveTab || "chats")
-
-  useEffect(() => {
-    onActiveTabChange?.(activeTab)
-  }, [activeTab, onActiveTabChange])
-
-  useEffect(() => {
-    setActiveTab("chats")
-  }, [historyTabResetKey])
-
-  useEffect(() => {
-    if (!syncedActiveTab || syncedActiveTab === activeTab) return
-    setActiveTab(syncedActiveTab)
-  }, [syncedActiveTab, activeTab])
+  // Fully controlled by parent — local tab state was syncing back and forth and
+  // thrashing layout when switching Chats ↔ Clusters.
+  const activeTab = syncedActiveTab === "clusters" ? "clusters" : "chats"
+  const setActiveTab = onActiveTabChange || (() => {})
   const [sortMode, setSortMode] = useState(DEFAULT_HISTORY_SORT)
   const [clusterSortMode, setClusterSortMode] = useState(readStoredClusterSort)
   const [clusterViewCounts, setClusterViewCounts] = useState(readStoredClusterViews)
@@ -6321,7 +6332,8 @@ function HistoryPanel({
 
     const width = collapsed ? HISTORY_PANEL_COLLAPSED_WIDTH : panelWidth
     shell.style.setProperty("--history-panel-width", `${width}px`)
-    return () => shell.style.removeProperty("--history-panel-width")
+    // Do not clear on cleanup — removing the var mid-transition makes the
+    // grid columns animate back to the CSS default and looks like a glitch.
   }, [panelWidth, collapsed, isMobileDrawer])
 
   useEffect(() => {
@@ -6377,7 +6389,6 @@ function HistoryPanel({
 
   async function loadStoredClusters() {
     if (!user) return
-    if (clustersLoading) return
 
     const requestId = clustersRequestRef.current + 1
     clustersRequestRef.current = requestId
@@ -6406,7 +6417,11 @@ function HistoryPanel({
         return
       }
 
-      setClusters(hydrateStoredClusterSummaries(purgedStored))
+      // Only flash summary placeholders when the list is empty; avoid
+      // thrashing an already-visible clusters list on background refresh.
+      if (!hadCachedClusters) {
+        setClusters(hydrateStoredClusterSummaries(purgedStored))
+      }
       setClustersLoaded(true)
 
       const snapshotNoteIds = collectNoteIdsFromStoredClusters(purgedStored)
@@ -6422,7 +6437,6 @@ function HistoryPanel({
 
       const notes = mapSavedCardsToNotes(cards)
       setClusters(hydrateStoredClusters(purgedStored, notes))
-      setExpandedClusterIds(new Set())
       clusterKnownTotalNotesRef.current = totalNotes
       writeCachedClusterSnapshot(user.id, purgedStored)
 
@@ -6519,17 +6533,20 @@ function HistoryPanel({
   useEffect(() => {
     if (!user) {
       clustersBootstrappedRef.current = false
+      clustersRequestRef.current += 1
       return
     }
     const needsInitialLoad = !clustersLoaded
     const needsRefresh = clustersLoaded && totalNotes > clusterKnownTotalNotesRef.current
     const needsBootstrapRefresh = !clustersBootstrappedRef.current
     if (!needsInitialLoad && !needsRefresh && !needsBootstrapRefresh) return
-    if (clustersLoading) return
     if (needsRefresh) clusterCardsCacheRef.current = null
     clustersBootstrappedRef.current = true
-    loadStoredClusters()
-  }, [user, totalNotes, clustersLoaded, clustersLoading])
+    void loadStoredClusters()
+    // Intentionally omit clustersLoading — guarding on it re-fired this effect
+    // when loads finished and could overlap/refresh the clusters list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, totalNotes, clustersLoaded])
 
   function beginResize(event) {
     if (collapsed) return
@@ -6825,22 +6842,16 @@ function HistoryPanel({
           </div>
         </div>
 
-        {user && activeTab === "chats" && !isMobileDrawer && (
-          <button className="history-new-button" type="button" onClick={onNewChat}>
-            New +
-          </button>
-        )}
-
-        {user && activeTab === "clusters" && !isMobileDrawer && (
+        {user && !isMobileDrawer && (
           <button
             className="history-new-button"
             type="button"
-            onClick={refreshClusters}
-            disabled={clustersRefreshing}
-            aria-label="Add clusters"
-            title="Refresh clusters"
+            onClick={activeTab === "clusters" ? refreshClusters : onNewChat}
+            disabled={activeTab === "clusters" && clustersRefreshing}
+            aria-label={activeTab === "clusters" ? "Add clusters" : "New chat"}
+            title={activeTab === "clusters" ? "Refresh clusters" : "New chat"}
           >
-            Add +
+            {activeTab === "clusters" ? "Add +" : "New +"}
           </button>
         )}
 
@@ -6874,8 +6885,12 @@ function HistoryPanel({
         )}
       </div>
 
-      {user && activeTab === "chats" && (
-        <div className="history-starred-section history-starred-section-pinned">
+      {user && (
+        <div
+          className="history-starred-section history-starred-section-pinned"
+          hidden={activeTab !== "chats"}
+          aria-hidden={activeTab !== "chats"}
+        >
           <div className="history-toolbar history-toolbar-label-only">
             <HistorySectionToggle
               label="Starred"
@@ -6904,10 +6919,14 @@ function HistoryPanel({
         </div>
       )}
 
-      {user && activeTab === "clusters" && (
-        <div className={`history-starred-section history-starred-section-pinned${
-          hasExpandedStarredCluster ? " history-starred-section-cluster-expanded" : ""
-        }`}>
+      {user && (
+        <div
+          className={`history-starred-section history-starred-section-pinned${
+            hasExpandedStarredCluster ? " history-starred-section-cluster-expanded" : ""
+          }`}
+          hidden={activeTab !== "clusters"}
+          aria-hidden={activeTab !== "clusters"}
+        >
           <div className="history-toolbar history-toolbar-label-only">
             <HistorySectionToggle
               label="Starred"
@@ -6951,7 +6970,6 @@ function HistoryPanel({
               onToggle={toggleListExpanded}
             />
             <HistorySortMenu
-              key={activeTab}
               options={activeTab === "chats" ? HISTORY_SORT_OPTIONS : CLUSTER_SORT_OPTIONS}
               value={activeTab === "chats" ? sortMode : clusterSortMode}
               onChange={activeTab === "chats" ? setSortMode : setClusterSortMode}
@@ -6962,24 +6980,27 @@ function HistoryPanel({
         </div>
       )}
 
-      {user && activeTab === "chats" && !chatsListExpanded && !isHistorySidebarSearchActive && (
-        <HistoryDeletedSection pinned={false} {...deletedSectionProps} isMobileDrawer={isMobileDrawer} />
+      {user && !chatsListExpanded && !isHistorySidebarSearchActive && (
+        <div hidden={activeTab !== "chats"} aria-hidden={activeTab !== "chats"}>
+          <HistoryDeletedSection pinned={false} {...deletedSectionProps} isMobileDrawer={isMobileDrawer} />
+        </div>
       )}
 
-      {user && activeTab === "clusters" && !clustersListExpanded && !isHistorySidebarSearchActive && (
-        <HistoryDeletedClusterSection pinned={false} {...deletedClusterSectionProps} isMobileDrawer={isMobileDrawer} />
+      {user && !clustersListExpanded && !isHistorySidebarSearchActive && (
+        <div hidden={activeTab !== "clusters"} aria-hidden={activeTab !== "clusters"}>
+          <HistoryDeletedClusterSection pinned={false} {...deletedClusterSectionProps} isMobileDrawer={isMobileDrawer} />
+        </div>
       )}
 
       <div className={`history-panel-main${
-        (activeTab === "chats" && showMainListSection) || (activeTab === "clusters" && showMainListSection)
-          ? " history-panel-main-above-deleted"
-          : ""
+        showMainListSection ? " history-panel-main-above-deleted" : ""
       }`}>
       {user ? (
         <>
-          {activeTab === "chats" ? (
-            showMainListSection && (
-            <>
+          <div
+            hidden={activeTab !== "chats" || !showMainListSection}
+            aria-hidden={activeTab !== "chats" || !showMainListSection}
+          >
               {error && <p className="history-error">{error}</p>}
               {!loading && conversations.length === 0 && !isHistorySidebarSearchActive && (
                 <p className="history-empty">Split a chat and it will appear here automatically.</p>
@@ -7019,11 +7040,12 @@ function HistoryPanel({
                 })
                 )}
               </div>
-            </>
-            )
-          ) : (
-            showMainListSection && (
-            <>
+          </div>
+
+          <div
+            hidden={activeTab !== "clusters" || !showMainListSection}
+            aria-hidden={activeTab !== "clusters" || !showMainListSection}
+          >
               {clustersError && <p className="history-error">{clustersError}</p>}
               {!clustersLoading && clustersLoaded && clusters && clusters.length === 0 && totalNotes > 0 && !isHistorySidebarSearchActive && (
                 <p className="history-empty">Click refresh to group your notes by topic.</p>
@@ -7057,21 +7079,23 @@ function HistoryPanel({
                 ))
                 )}
               </div>
-            </>
-            )
-          )}
+          </div>
         </>
       ) : (
         <p className="history-empty">Sign in to save chats and see your personal history.</p>
       )}
       </div>
 
-      {user && activeTab === "chats" && chatsListExpanded && !isHistorySidebarSearchActive && (
-        <HistoryDeletedSection pinned {...deletedSectionProps} isMobileDrawer={isMobileDrawer} />
+      {user && chatsListExpanded && !isHistorySidebarSearchActive && (
+        <div hidden={activeTab !== "chats"} aria-hidden={activeTab !== "chats"}>
+          <HistoryDeletedSection pinned {...deletedSectionProps} isMobileDrawer={isMobileDrawer} />
+        </div>
       )}
 
-      {user && activeTab === "clusters" && clustersListExpanded && !isHistorySidebarSearchActive && (
-        <HistoryDeletedClusterSection pinned {...deletedClusterSectionProps} isMobileDrawer={isMobileDrawer} />
+      {user && clustersListExpanded && !isHistorySidebarSearchActive && (
+        <div hidden={activeTab !== "clusters"} aria-hidden={activeTab !== "clusters"}>
+          <HistoryDeletedClusterSection pinned {...deletedClusterSectionProps} isMobileDrawer={isMobileDrawer} />
+        </div>
       )}
       </div>
 
@@ -7115,40 +7139,22 @@ function HistoryPanel({
         />
       )}
 
-      {isMobileDrawer ? (
+      {isMobileDrawer || !collapsed ? (
         expandedPanelMarkup
       ) : (
-        <div className="history-panel-body">
-          <div className="history-panel-expanded-view" aria-hidden={collapsed ? true : undefined}>
-            {expandedPanelMarkup}
-          </div>
-          <div className="history-panel-collapsed-view" aria-hidden={!collapsed ? true : undefined}>
-            {collapsedPanelMarkup}
-          </div>
-        </div>
+        collapsedPanelMarkup
       )}
 
-      {user && isMobileDrawer && activeTab === "chats" && (
+      {user && isMobileDrawer && (
         <button
           type="button"
           className="history-new-chat-fab"
-          onClick={onNewChat}
-          aria-label="New chat"
+          onClick={activeTab === "clusters" ? refreshClusters : onNewChat}
+          disabled={activeTab === "clusters" && clustersRefreshing}
+          aria-label={activeTab === "clusters" ? "Add clusters" : "New chat"}
+          title={activeTab === "clusters" ? "Refresh clusters" : "New chat"}
         >
-          New +
-        </button>
-      )}
-
-      {user && isMobileDrawer && activeTab === "clusters" && (
-        <button
-          type="button"
-          className="history-new-chat-fab"
-          onClick={refreshClusters}
-          disabled={clustersRefreshing}
-          aria-label="Add clusters"
-          title="Refresh clusters"
-        >
-          Add +
+          {activeTab === "clusters" ? "Add +" : "New +"}
         </button>
       )}
 
@@ -7885,6 +7891,9 @@ export default function App() {
   const [pasteInputRevision, setPasteInputRevision] = useState(0)
   const [pasteInputSeed, setPasteInputSeed] = useState("")
   const [notes, setNotes] = useState([])
+  const [conversationNotesTotal, setConversationNotesTotal] = useState(null)
+  const [conversationNotesOffset, setConversationNotesOffset] = useState(0)
+  const [conversationNotesLoadingMore, setConversationNotesLoadingMore] = useState(false)
   const [noteColors, setNoteColors] = useState({})
   const [notesColorFilter, setNotesColorFilter] = useState(null)
   const [expandedFeedIndex, setExpandedFeedIndex] = useState(null)
@@ -7975,7 +7984,6 @@ export default function App() {
   const [historyActiveTab, setHistoryActiveTab] = useState(
     () => getHistoryTabFromPath() || "chats",
   )
-  const [historyTabResetKey, setHistoryTabResetKey] = useState(0)
 
   const closeMobileSidebar = useCallback(() => {
     dismissActiveHistoryMobileMenu()
@@ -8171,9 +8179,12 @@ export default function App() {
 
   const conversationCacheRef = useRef(new Map())
   const conversationLoadSeqRef = useRef(0)
+  const clusterLoadSeqRef = useRef(0)
   const fetchAccountInFlightRef = useRef(null)
   const lastUserIdRef = useRef(null)
   const activeConversationIdRef = useRef(null)
+  const activeClusterIdRef = useRef(null)
+  const activeClusterNotesCountRef = useRef(0)
   const animatedNoteKeysRef = useRef(new Set())
   const noteEnterDelaysRef = useRef({})
   const awaitingRevealNoteKeysRef = useRef(new Set())
@@ -8277,6 +8288,10 @@ export default function App() {
   }, [activeConversationId])
 
   useEffect(() => {
+    activeClusterIdRef.current = activeCluster?.id ?? null
+  }, [activeCluster?.id])
+
+  useEffect(() => {
     setNotesColorFilter(null)
   }, [activeConversationId])
 
@@ -8294,6 +8309,9 @@ export default function App() {
       setPasteInputRevision(revision => revision + 1)
     }
     setNotes(viewState.notes)
+    setConversationNotesTotal(viewState.notesTotal ?? viewState.notes.length)
+    setConversationNotesOffset(viewState.notesOffset ?? 0)
+    setConversationNotesLoadingMore(Boolean(viewState.notesLoadingMore))
     markNotesAsSeen(viewState.notes)
     setNoteColors(viewState.noteColors)
     setConversationQuery("")
@@ -8316,21 +8334,112 @@ export default function App() {
       .catch(() => {})
   }, [])
 
-  const loadAndApplyConversation = useCallback(async (id, seq, { silent = false } = {}) => {
-    const conversation = await loadConversation(id)
+  const loadAndApplyConversation = useCallback(async (id, seq, { silent = false, onFirstPaint } = {}) => {
+    // Background refresh: replace atomically so the open chat does not reshuffle.
+    if (silent) {
+      const conversation = await loadConversation(id)
+      if (seq !== conversationLoadSeqRef.current) return
+
+      const viewState = buildConversationViewState(conversation)
+      conversationCacheRef.current.set(id, viewState)
+
+      if (activeConversationIdRef.current === id) {
+        applyConversationViewState(viewState, { bumpPasteRevision: false })
+      }
+      return
+    }
+
+    const pageSize = getNotesFeedPageSize()
+    const [conversation, totalCount] = await Promise.all([
+      loadConversationMeta(id),
+      countConversationCards(id),
+    ])
     if (seq !== conversationLoadSeqRef.current) return
 
-    const viewState = buildConversationViewState(conversation)
-    conversationCacheRef.current.set(id, viewState)
+    // Small chats: one round-trip for all cards.
+    if (totalCount <= pageSize) {
+      const cards = totalCount === 0
+        ? []
+        : await loadConversationCardsPage(id, { from: 0, to: totalCount - 1, newestFirst: false })
+      if (seq !== conversationLoadSeqRef.current) return
+
+      const viewState = buildConversationViewState({ ...conversation, cards })
+      conversationCacheRef.current.set(id, viewState)
+
+      if (activeConversationIdRef.current === id) {
+        applyConversationViewState(viewState)
+      }
+      onFirstPaint?.()
+      deferMarkConversationViewed(id)
+      return
+    }
+
+    // Large chats: paint newest page first, then prepend older pages.
+    const newestPage = await loadConversationCardsPage(id, {
+      from: 0,
+      to: pageSize - 1,
+      newestFirst: true,
+    })
+    if (seq !== conversationLoadSeqRef.current) return
+
+    let loadedCards = [...newestPage].reverse()
+    let loadedCount = loadedCards.length
+    const firstViewState = {
+      ...buildConversationViewState({ ...conversation, cards: loadedCards }),
+      notesTotal: totalCount,
+      notesOffset: Math.max(0, totalCount - loadedCount),
+      notesLoadingMore: loadedCount < totalCount,
+    }
 
     if (activeConversationIdRef.current === id) {
-      applyConversationViewState(viewState, { bumpPasteRevision: !silent })
+      applyConversationViewState(firstViewState)
+    }
+    onFirstPaint?.()
+    deferMarkConversationViewed(id)
+
+    while (loadedCount < totalCount) {
+      const nextPage = await loadConversationCardsPage(id, {
+        from: loadedCount,
+        to: loadedCount + pageSize - 1,
+        newestFirst: true,
+      })
+      if (seq !== conversationLoadSeqRef.current) return
+      if (nextPage.length === 0) break
+
+      const olderCards = [...nextPage].reverse()
+      loadedCards = [...olderCards, ...loadedCards]
+      loadedCount = loadedCards.length
+      const notesOffset = Math.max(0, totalCount - loadedCount)
+      const loadingMore = loadedCount < totalCount
+
+      if (activeConversationIdRef.current === id) {
+        const partialView = buildConversationViewState({ ...conversation, cards: loadedCards })
+        setNotes(partialView.notes)
+        setConversationNotesTotal(totalCount)
+        setConversationNotesOffset(notesOffset)
+        setConversationNotesLoadingMore(loadingMore)
+        markNotesAsSeen(partialView.notes.slice(0, olderCards.length))
+      }
+
+      // Yield so the newest notes can paint before the next page fetch.
+      await new Promise(resolve => {
+        requestAnimationFrame(() => {
+          setTimeout(resolve, 0)
+        })
+      })
     }
 
-    if (!silent) {
-      deferMarkConversationViewed(id)
+    if (seq !== conversationLoadSeqRef.current) return
+
+    const completeViewState = buildConversationViewState({ ...conversation, cards: loadedCards })
+    conversationCacheRef.current.set(id, completeViewState)
+
+    if (activeConversationIdRef.current === id) {
+      setConversationNotesTotal(completeViewState.notes.length)
+      setConversationNotesOffset(0)
+      setConversationNotesLoadingMore(false)
     }
-  }, [applyConversationViewState, deferMarkConversationViewed])
+  }, [applyConversationViewState, deferMarkConversationViewed, markNotesAsSeen])
 
   async function fetchAccount() {
     if (fetchAccountInFlightRef.current) {
@@ -8411,6 +8520,9 @@ export default function App() {
         setPasteInputRevision(revision => revision + 1)
         setTranscript("")
         setNotes([])
+        setConversationNotesTotal(null)
+        setConversationNotesOffset(0)
+        setConversationNotesLoadingMore(false)
         setNoteColors({})
         setConversationQuery("")
         setConversationSearchError("")
@@ -8736,10 +8848,12 @@ export default function App() {
     }
   }
 
-  const notesWithIndex = useMemo(
-    () => visibleNotes.map((note, index) => ({ note, index })),
-    [visibleNotes]
-  )
+  const notesWithIndex = useMemo(() => {
+    const indexed = visibleNotes.map((note, index) => ({ note, index }))
+    // Chats store oldest→newest; show newest→oldest. Clusters already newest-first — leave alone.
+    if (!activeCluster) indexed.reverse()
+    return indexed
+  }, [visibleNotes, activeCluster])
 
   const displayedNotes = useMemo(() => {
     let next = notesWithIndex
@@ -9666,15 +9780,20 @@ export default function App() {
     closeMobileSidebar()
     setHistoryActiveTab("chats")
     setHistoryTabPath("chats", { replace: true })
-    setHistoryTabResetKey(key => key + 1)
     resetPasteInput("")
     setTranscript("")
     setNotes([])
+    setConversationNotesTotal(null)
+    setConversationNotesOffset(0)
+    setConversationNotesLoadingMore(false)
     setNoteColors({})
     clearConversationSearch()
     setError(null)
     setActiveConversationId(null)
     setSessionHeroTitle("")
+    clusterLoadSeqRef.current += 1
+    activeClusterIdRef.current = null
+    activeClusterNotesCountRef.current = 0
     setActiveCluster(null)
     setFocusedNoteKey(null)
     setSelectedNoteKeys([])
@@ -9688,21 +9807,118 @@ export default function App() {
     setSessionSourceAttachments([])
   }
 
+  const openClusterProgressively = useCallback((cluster, { ensureIndex = null, animate = true } = {}) => {
+    clusterLoadSeqRef.current += 1
+    const seq = clusterLoadSeqRef.current
+
+    if (!cluster) {
+      activeClusterIdRef.current = null
+      activeClusterNotesCountRef.current = 0
+      setActiveCluster(null)
+      setConversationNotesTotal(null)
+      setConversationNotesOffset(0)
+      setConversationNotesLoadingMore(false)
+      return
+    }
+
+    activeClusterIdRef.current = cluster.id
+    const allNotes = Array.isArray(cluster.notes) ? cluster.notes : []
+    const total = Math.max(cluster.noteCount ?? 0, allNotes.length)
+    const pageSize = getNotesFeedPageSize()
+    const minInitial = ensureIndex != null && Number.isFinite(ensureIndex) && ensureIndex >= 0
+      ? Math.min(allNotes.length, Math.max(pageSize, ensureIndex + 1))
+      : Math.min(pageSize, allNotes.length)
+
+    if (allNotes.length <= minInitial) {
+      activeClusterNotesCountRef.current = allNotes.length
+      setActiveCluster(cluster)
+      setConversationNotesTotal(total || allNotes.length)
+      setConversationNotesOffset(0)
+      setConversationNotesLoadingMore(false)
+      if (animate && allNotes.length > 0) {
+        scheduleNotesEnterAnimation(allNotes)
+      } else if (allNotes.length > 0) {
+        markNotesAsSeen(allNotes)
+      }
+      return
+    }
+
+    let loaded = minInitial
+    const firstNotes = allNotes.slice(0, loaded)
+    activeClusterNotesCountRef.current = loaded
+    setActiveCluster({
+      ...cluster,
+      notes: firstNotes,
+      noteCount: total,
+    })
+    setConversationNotesTotal(total)
+    setConversationNotesOffset(0)
+    setConversationNotesLoadingMore(true)
+
+    if (animate) {
+      scheduleNotesEnterAnimation(firstNotes)
+      markNotesAsSeen(allNotes.slice(loaded))
+    } else {
+      markNotesAsSeen(allNotes)
+    }
+
+    const appendMore = () => {
+      if (seq !== clusterLoadSeqRef.current) return
+      if (activeClusterIdRef.current !== cluster.id) return
+
+      loaded = Math.min(loaded + pageSize, allNotes.length)
+      activeClusterNotesCountRef.current = loaded
+      const nextNotes = allNotes.slice(0, loaded)
+      const loadingMore = loaded < allNotes.length
+
+      setActiveCluster(
+        loadingMore
+          ? { ...cluster, notes: nextNotes, noteCount: total }
+          : cluster
+      )
+      setConversationNotesLoadingMore(loadingMore)
+
+      if (loadingMore) {
+        requestAnimationFrame(() => {
+          setTimeout(appendMore, 0)
+        })
+      }
+    }
+
+    requestAnimationFrame(() => {
+      setTimeout(appendMore, 0)
+    })
+  }, [scheduleNotesEnterAnimation, markNotesAsSeen])
+
   const handleSelectCluster = useCallback((cluster) => {
     closeMobileSidebar()
-    scheduleNotesEnterAnimation(cluster?.notes ?? [])
-    setActiveCluster(cluster)
+    if (activeClusterIdRef.current !== cluster?.id) {
+      openClusterProgressively(cluster, { animate: true })
+    }
     setFocusedNoteKey(null)
     setSelectedNoteKeys([])
     setConversationQuery("")
     setConversationSearchError("")
     setConversationSearchResult(null)
-  }, [closeMobileSidebar, scheduleNotesEnterAnimation])
+  }, [closeMobileSidebar, openClusterProgressively])
 
   const handleSelectClusterNote = useCallback((cluster, note, noteIndex) => {
     closeMobileSidebar()
-    scheduleNotesEnterAnimation(cluster?.notes ?? [])
-    setActiveCluster(cluster)
+    if (activeClusterIdRef.current !== cluster?.id) {
+      openClusterProgressively(cluster, {
+        ensureIndex: noteIndex,
+        animate: true,
+      })
+    } else if (
+      noteIndex != null
+      && noteIndex >= 0
+      && noteIndex >= activeClusterNotesCountRef.current
+    ) {
+      openClusterProgressively(cluster, {
+        ensureIndex: noteIndex,
+        animate: false,
+      })
+    }
     setFocusedNoteKey(
       noteIndex != null && noteIndex >= 0 ? getNoteColorKey(note, noteIndex) : null
     )
@@ -9714,7 +9930,7 @@ export default function App() {
     setConversationQuery("")
     setConversationSearchError("")
     setConversationSearchResult(null)
-  }, [closeMobileSidebar, scheduleNotesEnterAnimation, isMobileViewport])
+  }, [closeMobileSidebar, openClusterProgressively, isMobileViewport])
 
   useEffect(() => {
     if (!isMobileViewport || selectedNoteKeys.length !== 1) return undefined
@@ -9743,7 +9959,11 @@ export default function App() {
 
   async function handleSelectConversation(id) {
     closeMobileSidebar()
+    clusterLoadSeqRef.current += 1
+    activeClusterIdRef.current = null
+    activeClusterNotesCountRef.current = 0
     setActiveCluster(null)
+    setConversationNotesLoadingMore(false)
     setFocusedNoteKey(null)
     setSelectedNoteKeys([])
     if (id === activeConversationId) return
@@ -9769,6 +9989,9 @@ export default function App() {
     }
 
     setNotes([])
+    setConversationNotesTotal(null)
+    setConversationNotesOffset(0)
+    setConversationNotesLoadingMore(false)
     setNoteColors({})
     setConversationLoadingId(id)
 
@@ -9776,7 +9999,13 @@ export default function App() {
     const seq = conversationLoadSeqRef.current
 
     try {
-      await loadAndApplyConversation(id, seq)
+      await loadAndApplyConversation(id, seq, {
+        onFirstPaint: () => {
+          if (seq === conversationLoadSeqRef.current) {
+            setConversationLoadingId(null)
+          }
+        },
+      })
     } catch (error) {
       if (seq !== conversationLoadSeqRef.current) return
       setHistoryError(error.message)
@@ -10681,8 +10910,10 @@ export default function App() {
   const activeImportedLinkUrl = activeImportedLinkUrls[0] || ""
   const pasteBoxCollapsed = inputCollapseEnabled && inputCollapsed
   const isGuestLanding = !user && !activeConversationId
-  const showPasteInputBox = historyActiveTab !== "clusters"
-  const pasteTutorialAvailable = showPasteInputBox && (isGuestLanding || Boolean(user))
+  // Keep the paste box mounted on desktop clusters to avoid remount thrash;
+  // hide it visually instead. Mobile always shows it.
+  const hidePasteInputForClusters = historyActiveTab === "clusters" && !isMobileViewport
+  const pasteTutorialAvailable = !hidePasteInputForClusters && (isGuestLanding || Boolean(user))
   const activeGuestNavHref = useGuestLandingNavSpy(isGuestLanding, { syncUrl: !authOpen })
 
   useEffect(() => {
@@ -10778,9 +11009,11 @@ export default function App() {
   const handleExpandPasteBox = useCallback(() => {
     setInputCollapsed(false)
   }, [])
+  const noteFeedTotalCount = Math.max(conversationNotesTotal ?? 0, visibleNotes.length)
+  const noteFeedSourceOffset = activeCluster ? 0 : conversationNotesOffset
   const notesCountLabel = conversationSearchResult && conversationShowRelevantNotesOnly
-    ? `${displayedNotes.length} relevant · ${visibleNotes.length} notes`
-    : `${visibleNotes.length} notes`
+    ? `${displayedNotes.length} relevant · ${noteFeedTotalCount} notes`
+    : `${noteFeedTotalCount} notes`
   const renderNotesBatchStart = (note) => (
     <>
       <NoteBatchMeta
@@ -11037,8 +11270,11 @@ export default function App() {
               feedIndex={feedIndex}
               noteColorKey={noteColorKey}
               animationKey={animationKey}
-              number={getNoteFeedDisplayNumber(index, visibleNotes.length, {
-                newestFirst: Boolean(activeCluster),
+              number={getNoteFeedDisplayNumber(index, noteFeedTotalCount, {
+                // Chats: oldest→newest source → invert so newest = #1.
+                // Clusters: newest→oldest source → invert so oldest = #1 (unchanged).
+                invert: true,
+                sourceOffset: noteFeedSourceOffset,
               })}
               colorIndex={noteColors[noteColorKey]}
               selectionMode={isMobileViewport && selectedNoteKeys.length > 0}
@@ -11057,12 +11293,22 @@ export default function App() {
         }}
       />
 
+      {conversationNotesLoadingMore && (
+        <div className="conversation-notes-loading-more" aria-live="polite">
+          <span className="spinner conversation-loading-spinner" aria-hidden="true" />
+          <span>
+            Loading notes… {visibleNotes.length}/{noteFeedTotalCount}
+          </span>
+        </div>
+      )}
+
       {expandedFeedEntry && expandedFeedIndex != null && createPortal(
         <NoteCardExpandedModal
           entry={expandedFeedEntry}
           feedIndex={expandedFeedIndex}
-          number={getNoteFeedDisplayNumber(expandedFeedEntry.index, visibleNotes.length, {
-            newestFirst: Boolean(activeCluster),
+          number={getNoteFeedDisplayNumber(expandedFeedEntry.index, noteFeedTotalCount, {
+            invert: true,
+            sourceOffset: noteFeedSourceOffset,
           })}
           canNavigatePrev={expandedFeedIndex > 0}
           canNavigateNext={expandedFeedIndex < curatedDisplayedNotes.length - 1}
@@ -11276,7 +11522,6 @@ export default function App() {
             onOpenAccount={openAccountModal}
             onOpenSettings={openSettingsModal}
             onActiveTabChange={handleHistoryActiveTabChange}
-            historyTabResetKey={historyTabResetKey}
             syncedActiveTab={historyActiveTab}
             theme={appTheme}
             onThemeChange={setAppTheme}
@@ -11463,9 +11708,11 @@ export default function App() {
           ref={pasteTutorialAvailable ? guestPasteBlockRef : undefined}
           className={isGuestLanding
             ? `guest-paste-block${guestPasteTutorialStep > 0 ? " guest-paste-block--tutorial" : ""}`
-            : `input-box-host${guestPasteTutorialStep > 0 ? " guest-paste-block--tutorial" : ""}`}
+            : `input-box-host${guestPasteTutorialStep > 0 ? " guest-paste-block--tutorial" : ""}${
+              hidePasteInputForClusters ? " input-box-host--clusters-hidden" : ""
+            }`}
+          aria-hidden={hidePasteInputForClusters ? true : undefined}
         >
-          {showPasteInputBox && (
           <PasteInputBox
             revision={pasteInputRevision}
             initialInput={pasteInputSeed}
@@ -11514,7 +11761,6 @@ export default function App() {
               onGuestPasteTutorialComplete: handleGuestPasteTutorialComplete,
             } : {})}
           />
-          )}
 
         {isGuestLanding && notesPanel}
         {isGuestLanding && (

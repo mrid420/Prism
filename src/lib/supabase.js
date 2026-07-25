@@ -762,11 +762,73 @@ export async function loadConversation(id) {
   return normalizeConversationWithCards(data)
 }
 
-function normalizeConversationWithCards(row) {
-  const cards = [...(row.topic_cards ?? [])].sort((a, b) => {
+/** Conversation row only — use with paginated card fetches for faster first paint. */
+export async function loadConversationMeta(id) {
+  const { data, error } = await supabase
+    .from("conversations")
+    .select("*")
+    .eq("id", id)
+    .single()
+
+  if (error) throw error
+  return data
+}
+
+export async function countConversationCards(conversationId) {
+  const { count, error } = await supabase
+    .from("topic_cards")
+    .select("id", { count: "exact", head: true })
+    .eq("conversation_id", conversationId)
+
+  if (error) throw error
+  return count ?? 0
+}
+
+/**
+ * Page of topic cards for a conversation.
+ * `newestFirst: true` returns newest→oldest (for progressive chat open).
+ * `newestFirst: false` returns oldest→newest (canonical storage order).
+ */
+export async function loadConversationCardsPage(
+  conversationId,
+  { from = 0, to = 19, newestFirst = false } = {}
+) {
+  const safeFrom = Math.max(0, from)
+  const safeTo = Math.max(safeFrom, to)
+
+  let query = supabase
+    .from("topic_cards")
+    .select("*")
+    .eq("conversation_id", conversationId)
+
+  if (newestFirst) {
+    query = query
+      .order("position", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+  } else {
+    query = query
+      .order("position", { ascending: true })
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+  }
+
+  const { data, error } = await query.range(safeFrom, safeTo)
+  if (error) throw error
+  return data ?? []
+}
+
+function sortConversationCards(cards) {
+  return [...(cards ?? [])].sort((a, b) => {
     if (a.position !== b.position) return a.position - b.position
-    return new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    const timeDiff = new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    if (timeDiff !== 0) return timeDiff
+    return String(a.id).localeCompare(String(b.id))
   })
+}
+
+function normalizeConversationWithCards(row) {
+  const cards = sortConversationCards(row.topic_cards)
   const { topic_cards: _topicCards, ...conversation } = row
   return { ...conversation, cards }
 }
