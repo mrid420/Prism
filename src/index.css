@@ -5070,11 +5070,20 @@ html[data-theme="light"] .note-card-modal-overlay .note-card-footer-menu .nav-sh
 }
 
 .nav-actions > .nav-sign-in-btn {
+  /* Lock desktop pill metrics; mobile only scales the whole control */
+  --btn-refract-font-size: 13px;
+  --btn-refract-padding-y: 10px;
+  --btn-refract-padding-x: 24px;
   flex-shrink: 0;
   width: auto;
   height: auto;
   white-space: nowrap;
+  transform: scale(var(--nav-sign-in-scale, 1));
   transform-origin: right center;
+}
+
+.nav-actions > .nav-sign-in-btn:active:not(:disabled) {
+  transform: scale(calc(var(--nav-sign-in-scale, 1) * 0.97));
 }
 
 .btn-accent {
@@ -15451,9 +15460,14 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
     height: max(var(--btn-upload-height), 44px);
   }
 
-  .btn-refract {
+  .btn-refract:not(.nav-sign-in-btn) {
     min-height: 44px;
     padding-block: max(var(--btn-refract-padding-y), 10px);
+  }
+
+  .nav-actions > .nav-sign-in-btn {
+    min-height: 0;
+    padding: var(--btn-refract-padding-y) var(--btn-refract-padding-x);
   }
 
   .notes-feed {
@@ -16160,16 +16174,7 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
   }
 
   .nav-actions > .nav-sign-in-btn {
-    padding: 8px 16px;
-    font-size: 12px;
-    line-height: 1.2;
-    border-radius: 999px;
-    transform: scale(0.92);
-    transform-origin: right center;
-  }
-
-  .nav-actions > .nav-sign-in-btn:active:not(:disabled) {
-    transform: scale(0.89);
+    --nav-sign-in-scale: 0.88;
   }
 }
 
