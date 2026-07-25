@@ -10384,7 +10384,7 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
 }
 
 .modal-auth .auth-modal-legal__privacy-line {
-  display: block;
+  white-space: nowrap;
 }
 
 .modal-auth .auth-modal-google {
@@ -14208,11 +14208,17 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
     border: none;
     border-radius: 0;
     background: transparent;
+    /* Optical vertical align with scaled Sign in pill (shorter visual height) */
+    transform: translateY(-5px);
   }
 
   .nav-guest-menu-toggle:hover {
     border: none;
     background: transparent;
+  }
+
+  .nav-guest-menu-toggle:active {
+    transform: translateY(-5px) scale(0.97);
   }
 
   .nav-guest .nav-sections {

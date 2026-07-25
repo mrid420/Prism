@@ -129,7 +129,8 @@ export default function AuthForm({ active = true }) {
           >
             Terms of Service
           </a>{" "}
-          and{" "}
+          and
+          <br />
           <span className="auth-modal-legal__privacy-line">
             <a
               href="#privacy-notice"
