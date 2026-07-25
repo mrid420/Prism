@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 
 const EXIT_FALLBACK_MS = 450
 
@@ -118,7 +119,7 @@ export default function SlideModalShell({
     finishExit()
   }
 
-  if (!mounted) return null
+  if (!mounted || typeof document === "undefined") return null
 
   const overlayClass = [
     "modal-overlay",
@@ -134,12 +135,15 @@ export default function SlideModalShell({
     panelClassName,
   ].filter(Boolean).join(" ")
 
-  return (
+  function handleDismissFromBackdrop(event) {
+    if (event.target === event.currentTarget) beginClose()
+  }
+
+  return createPortal(
     <div
       className={overlayClass}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) beginClose()
-      }}
+      onMouseDown={handleDismissFromBackdrop}
+      onTouchStart={handleDismissFromBackdrop}
     >
       <div
         ref={panelRef}
@@ -150,9 +154,12 @@ export default function SlideModalShell({
         aria-describedby={dialogDescribedBy}
         tabIndex={-1}
         onAnimationEnd={handlePanelAnimationEnd}
+        onMouseDown={handleDismissFromBackdrop}
+        onTouchStart={handleDismissFromBackdrop}
       >
         {typeof children === "function" ? children({ requestClose: beginClose }) : children}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

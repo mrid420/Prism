@@ -129,16 +129,17 @@ export default function AuthForm({ active = true }) {
           >
             Terms of Service
           </a>{" "}
-          and
-          <br />
-          <a
-            href="#privacy-notice"
-            className="auth-modal-legal__link"
-            onClick={(event) => event.preventDefault()}
-          >
-            Privacy Notice
-          </a>
-          .
+          and{" "}
+          <span className="auth-modal-legal__privacy-line">
+            <a
+              href="#privacy-notice"
+              className="auth-modal-legal__link"
+              onClick={(event) => event.preventDefault()}
+            >
+              Privacy Notice
+            </a>
+            .
+          </span>
         </p>
       </div>
 

@@ -244,6 +244,9 @@ body.modal-open {
   --app-padding-bottom: 0;
   --guest-frame-inset: 250px;
   --guest-frame-line: rgba(255, 255, 255, 0.08);
+  --guest-frame-line-width: 1px;
+  /* Keep horizontal strokes just inside the guides (avoids subpixel / 100vw bleed) */
+  --guest-frame-inner-clearance: 2px;
   --guest-paste-side-gap: var(--space-5); /* horizontal gap between paste box and frame / divider lines */
   --guest-framed-column-width: min(900px, calc(100vw - 2 * var(--guest-frame-inset)));
   --input-box-radius: var(--radius-2xl);
@@ -1542,6 +1545,26 @@ body.modal-open {
   scroll-margin-top: var(--guest-nav-scroll-offset);
 }
 
+/* Sit just inside the vertical guides so strokes meet them without covering them */
+@media (min-width: 768px) {
+  .guest-connect {
+    --guest-frame-span-inset: calc(
+      var(--guest-frame-inset) + var(--guest-frame-line-width) + var(--guest-frame-inner-clearance)
+    );
+    width: calc(100dvw - 2 * var(--guest-frame-span-inset));
+    max-width: calc(100dvw - 2 * var(--guest-frame-span-inset));
+    margin-inline: calc(50% - 50dvw + var(--guest-frame-span-inset));
+  }
+
+  @supports not (width: 100dvw) {
+    .guest-connect {
+      width: calc(100vw - 2 * var(--guest-frame-span-inset));
+      max-width: calc(100vw - 2 * var(--guest-frame-span-inset));
+      margin-inline: calc(50% - 50vw + var(--guest-frame-span-inset));
+    }
+  }
+}
+
 .guest-connect-panel {
   box-sizing: border-box;
   display: flex;
@@ -1553,7 +1576,7 @@ body.modal-open {
   border: none;
   border-radius: 0;
   background: transparent;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .guest-connect-cta {
@@ -2161,10 +2184,11 @@ body.modal-open {
   position: fixed;
   top: 0;
   bottom: 0;
-  width: 1px;
+  width: var(--guest-frame-line-width);
   background: var(--guest-frame-line);
   pointer-events: none;
-  z-index: 1;
+  /* Above section strokes/backgrounds so horizontals never paint over the guides */
+  z-index: 4;
 }
 
 .app-guest::before {
@@ -5046,6 +5070,10 @@ html[data-theme="light"] .note-card-modal-overlay .note-card-footer-menu .nav-sh
 }
 
 .nav-actions > .nav-sign-in-btn {
+  flex-shrink: 0;
+  width: auto;
+  height: auto;
+  white-space: nowrap;
   transform-origin: right center;
 }
 
@@ -10346,6 +10374,10 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   color: #fff;
 }
 
+.modal-auth .auth-modal-legal__privacy-line {
+  display: block;
+}
+
 .modal-auth .auth-modal-google {
   display: flex;
   align-items: center;
@@ -13331,13 +13363,25 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
   }
 
   .app-guest .guest-frame-lines {
-    width: 100vw;
-    max-width: 100vw;
-    margin-left: calc(50% - 50vw);
-    margin-right: calc(50% - 50vw);
-    padding-left: var(--guest-frame-inset);
-    padding-right: var(--guest-frame-inset);
+    --guest-frame-span-inset: calc(
+      var(--guest-frame-inset) + var(--guest-frame-line-width) + var(--guest-frame-inner-clearance)
+    );
+    width: 100dvw;
+    max-width: 100dvw;
+    margin-left: calc(50% - 50dvw);
+    margin-right: calc(50% - 50dvw);
+    padding-left: var(--guest-frame-span-inset);
+    padding-right: var(--guest-frame-span-inset);
     box-sizing: border-box;
+  }
+
+  @supports not (width: 100dvw) {
+    .app-guest .guest-frame-lines {
+      width: 100vw;
+      max-width: 100vw;
+      margin-left: calc(50% - 50vw);
+      margin-right: calc(50% - 50vw);
+    }
   }
 
   .app-guest .guest-frame-lines .hero-line {
@@ -16074,17 +16118,58 @@ html:not([data-theme="light"]) .history-delete-modal .settings-password-form .se
   .modal-overlay--slide:has(.modal-auth) {
     align-items: center;
     justify-content: center;
+    padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px));
+    z-index: 700;
   }
 
   .modal.modal--slide.modal-auth {
     justify-content: center;
+    width: min(420px, calc(100vw - 32px));
+    max-width: min(420px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    height: auto;
+  }
+
+  .modal.modal--slide.modal-guest-contact {
+    width: min(520px, calc(100vw - 32px));
+    max-width: min(520px, calc(100vw - 32px));
   }
 
   .modal-auth .auth-modal-panel {
-    width: calc(100vw - 32px);
+    width: 100%;
     margin-inline: auto;
-    transform: scale(0.8);
-    transform-origin: center center;
+    transform: none;
+    padding: 56px 20px 24px;
+    box-sizing: border-box;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+
+  .guest-contact-modal-panel {
+    padding-top: 56px;
+  }
+
+  .modal.modal--slide.modal-auth .modal-close {
+    top: 8px;
+    right: 8px;
+    width: 44px;
+    height: 44px;
+    font-size: 30px;
+    opacity: 0.7;
+    z-index: 2;
+  }
+
+  .nav-actions > .nav-sign-in-btn {
+    padding: 8px 16px;
+    font-size: 12px;
+    line-height: 1.2;
+    border-radius: 999px;
+    transform: scale(0.92);
+    transform-origin: right center;
+  }
+
+  .nav-actions > .nav-sign-in-btn:active:not(:disabled) {
+    transform: scale(0.89);
   }
 }
 
