@@ -121,17 +121,20 @@ export default function AuthForm({ active = true }) {
           </span>
         </button>
         <p className="auth-modal-legal">
-          By continuing, you agree to the{" "}
-          <a
-            href="#terms-of-service"
-            className="auth-modal-legal__link"
-            onClick={(event) => event.preventDefault()}
-          >
-            Terms of Service
-          </a>{" "}
-          and
-          <br />
-          <span className="auth-modal-legal__privacy-line">
+          By continuing, you agree to the
+          <br className="auth-modal-legal__br auth-modal-legal__br--mobile" />
+          {" "}
+          <span className="auth-modal-legal__tail">
+            <a
+              href="#terms-of-service"
+              className="auth-modal-legal__link"
+              onClick={(event) => event.preventDefault()}
+            >
+              Terms of Service
+            </a>{" "}
+            and
+            <br className="auth-modal-legal__br auth-modal-legal__br--desktop" />
+            {" "}
             <a
               href="#privacy-notice"
               className="auth-modal-legal__link"

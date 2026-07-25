@@ -10362,6 +10362,7 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   display: flex;
   flex-direction: column;
   gap: 22px;
+  container-type: inline-size;
 }
 
 .modal-auth .auth-modal-legal {
@@ -10383,8 +10384,33 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   color: #fff;
 }
 
-.modal-auth .auth-modal-legal__privacy-line {
-  white-space: nowrap;
+/* Desktop: Privacy Notice on its own second line */
+.modal-auth .auth-modal-legal__br--mobile {
+  display: none;
+}
+
+.modal-auth .auth-modal-legal__br--desktop {
+  display: inline;
+}
+
+/* Mobile: two lines — "…to the" / "Terms of Service and Privacy Notice." */
+@media (max-width: 767px) {
+  .modal-auth .auth-modal-legal__br--mobile {
+    display: inline;
+  }
+
+  .modal-auth .auth-modal-legal__br--desktop {
+    display: none;
+  }
+
+  .modal-auth .auth-modal-legal__tail {
+    white-space: nowrap;
+  }
+
+  /* Fit ~37 monospace chars on line 2 inside the narrow panel */
+  .modal-auth .auth-modal-legal {
+    font-size: min(12px, calc(100cqw / 22));
+  }
 }
 
 .modal-auth .auth-modal-google {
