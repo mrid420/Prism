@@ -8243,21 +8243,30 @@ export default function App() {
   const revealNotesAfterScroll = useCallback((noteList) => {
     if (!noteList?.length) return
 
-    let queuedAny = false
+    const freshNotes = []
     for (const note of noteList) {
       const key = getNoteAnimationKey(note)
       if (animatedNoteKeysRef.current.has(key)) continue
       if (awaitingRevealNoteKeysRef.current.has(key)) continue
       if (pendingRevealNotesRef.current.some(item => getNoteAnimationKey(item) === key)) continue
-      pendingRevealNotesRef.current.push(note)
-      awaitingRevealNoteKeysRef.current.add(key)
-      queuedAny = true
+      freshNotes.push(note)
+    }
+    if (freshNotes.length === 0) return
+
+    // After the first card is on screen, stream each new note in immediately.
+    // Waiting on scroll-settle batches dozens of notes into one dump.
+    if (animatedNoteKeysRef.current.size > 0 || revealScrollInFlightRef.current) {
+      scheduleNotesEnterAnimation(freshNotes)
+      return
     }
 
-    if (!queuedAny) return
+    for (const note of freshNotes) {
+      const key = getNoteAnimationKey(note)
+      pendingRevealNotesRef.current.push(note)
+      awaitingRevealNoteKeysRef.current.add(key)
+    }
     setEnterAnimationTick(tick => tick + 1)
 
-    if (revealScrollInFlightRef.current) return
     revealScrollInFlightRef.current = true
 
     requestAnimationFrame(() => {
@@ -8850,7 +8859,8 @@ export default function App() {
 
   const notesWithIndex = useMemo(() => {
     const indexed = visibleNotes.map((note, index) => ({ note, index }))
-    // Chats store oldest→newest; show newest→oldest. Clusters already newest-first — leave alone.
+    // Chats store oldest→newest; show newest→oldest (#1 = newest).
+    // Clusters already store newest-first — leave alone.
     if (!activeCluster) indexed.reverse()
     return indexed
   }, [visibleNotes, activeCluster])
@@ -11271,8 +11281,8 @@ export default function App() {
               noteColorKey={noteColorKey}
               animationKey={animationKey}
               number={getNoteFeedDisplayNumber(index, noteFeedTotalCount, {
-                // Chats: oldest→newest source → invert so newest = #1.
-                // Clusters: newest→oldest source → invert so oldest = #1 (unchanged).
+                // Chats: oldest→newest source + reversed display → newest = #1.
+                // Clusters: newest→oldest source → invert so oldest = #1.
                 invert: true,
                 sourceOffset: noteFeedSourceOffset,
               })}

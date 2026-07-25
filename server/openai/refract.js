@@ -54,6 +54,12 @@ const MAX_CHUNK_CHARS = 100_000
 const SOURCE_RULES =
   'The transcript is split into numbered turns, each prefixed with a marker like "[T1]", "[T2]". For each note, set "sourceTurns" to an array of the turn numbers (integers only, without the "T" prefix) for every conversation turn — user and assistant — that supports that note. Reference complete turns, not partial quotes, and do not omit relevant back-and-forth exchanges. Do not reference turns about unrelated content. Do not place the same turn number in more than one note unless that turn genuinely spans multiple notes. NEVER output the turn text itself — only the integer turn numbers. Return only the structured JSON that matches the schema.'
 
+// By Content often splits inside a single long assistant/document turn (bullets,
+// headings, sequential ideas). The default SOURCE_RULES discourage reuse of a
+// turn across notes, which collapses those splits into one note — override here.
+const CONTENT_SOURCE_RULES =
+  'The transcript is split into numbered turns, each prefixed with a marker like "[T1]", "[T2]". For each note, set "sourceTurns" to an array of the turn numbers (integers only, without the "T" prefix) that support that note. In By Content mode it is normal and expected for several notes to share the same turn number when one turn contains multiple list items, headings, sections, or sequential ideas — prefer that over merging them. NEVER output the turn text itself — only the integer turn numbers. Return only the structured JSON that matches the schema.'
+
 const SPEAKER_LABEL_PATTERN = 'Human|User|You|Claude|ChatGPT|Gemini|Meta AI|Perplexity|Grok|DeepSeek|Kimi AI|Kimi|Assistant|AI'
 const SPEAKER_LINE_RE = new RegExp(`^(${SPEAKER_LABEL_PATTERN})\\s*:`, 'i')
 
@@ -293,6 +299,26 @@ function getTopicSplitInstructions(detailLevel) {
   return 'Split the chat transcript into many granular notes. Create a separate note for every specific subtopic, detail, example, and tangent. Err on the side of more notes rather than fewer. Do not merge distinct subtopics.'
 }
 
+function getContentSplitInstructions(detailLevel) {
+  const level = Math.max(0, Math.min(100, Number(detailLevel) || 50))
+  const base =
+    'Split the transcript based on its existing structure — preserve the author\'s own organization rather than regrouping by topic or meaning. ' +
+    'Look inside each turn for bullets, numbered items, headings, markdown sections, and paragraph breaks; do not treat a whole long turn as one note just because it shares one speaker label. ' +
+    'Title each note from the structural unit itself (list item, section heading, or opening phrase of the idea), not from invented topic categories. ' +
+    'Never collapse a multi-idea transcript into a single note.'
+
+  if (level <= 25) {
+    return `${base} Prefer larger structural units: major headings or clear section breaks. Closely related consecutive bullets under one heading may stay together, but distinct sections must still become separate notes.`
+  }
+  if (level <= 50) {
+    return `${base} If the content has bullet points, numbered lists, headings, or clear sections, each meaningful unit becomes its own note. If the content is plain flowing text with no structure, split it into natural sequential chunks where one idea ends and the next begins.`
+  }
+  if (level <= 75) {
+    return `${base} Split aggressively by structure: each bullet, numbered item, heading block, or short sequential idea gets its own note. Keep notes focused; do not merge adjacent items just because they share a theme.`
+  }
+  return `${base} Maximum granularity: create a separate note for every bullet, numbered item, subheading, paragraph-level idea, and distinct sequential point. Err on the side of more notes rather than fewer.`
+}
+
 function getSplitInstructions(splitMode, { detailLevel = 50, customKeywords = '' } = {}) {
   const titleRules = getConversationTitleRules(splitMode)
 
@@ -316,7 +342,7 @@ function getSplitInstructions(splitMode, { detailLevel = 50, customKeywords = ''
     }
 
     case 'content':
-      return `Split the transcript based on its existing structure — preserve the user's own organization rather than reinterpreting or regrouping by topic or meaning. If the content has bullet points, numbered lists, headings, or clear sections, each one becomes its own note. If the content is plain flowing text with no structure, split it into natural sequential chunks based on where one idea ends and the next begins, without trying to categorize or group by subject matter. Title each note from the structural unit itself (list item, section heading, or opening phrase of the idea), not from invented topic categories. ${titleRules} ${SOURCE_RULES}`
+      return `${getContentSplitInstructions(detailLevel)} ${titleRules} ${CONTENT_SOURCE_RULES}`
 
     case 'topic':
     default:

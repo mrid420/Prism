@@ -30,9 +30,11 @@ function readProgressiveFeedConfig() {
 }
 
 /**
- * Mount large note lists in chunks so color-sort / cluster opens stay responsive.
+ * Mount large note lists in chunks so history/cluster opens stay responsive.
  * Remount (via parent `key={revealKey}`) to restart from the initial window.
- * Mobile uses a smaller first window so older chats feel interactive sooner.
+ *
+ * Streaming-safe: when notes arrive one-by-one, keep every new note visible
+ * immediately instead of freezing at the first mounted count and dumping later.
  */
 function useProgressiveFeedNotes(items, overrides = {}) {
   const [config] = useState(readProgressiveFeedConfig)
@@ -41,12 +43,25 @@ function useProgressiveFeedNotes(items, overrides = {}) {
   const threshold = overrides.threshold ?? config.threshold
 
   const length = Array.isArray(items) ? items.length : 0
-  const startCount = length <= threshold ? length : Math.min(initialCount, length)
-  const [visibleCount, setVisibleCount] = useState(startCount)
-  const cappedCount = Math.min(visibleCount, length)
+  const [visibleCount, setVisibleCount] = useState(() => (
+    length <= threshold ? length : Math.min(initialCount, length)
+  ))
 
   useEffect(() => {
-    if (length <= threshold || cappedCount >= length) return undefined
+    setVisibleCount(current => {
+      if (length <= 0) return 0
+      // Small lists — always show everything.
+      if (length <= threshold) return length
+      // Incremental growth (streaming): stay caught up so each new note mounts now.
+      if (current >= length - 1) return length
+      // Already showing a window — don't shrink when the list grows.
+      if (current > 0) return Math.min(Math.max(current, initialCount), length)
+      return Math.min(initialCount, length)
+    })
+  }, [length, threshold, initialCount])
+
+  useEffect(() => {
+    if (length <= threshold || visibleCount >= length) return undefined
 
     let cancelled = false
     let raf1 = 0
@@ -55,7 +70,7 @@ function useProgressiveFeedNotes(items, overrides = {}) {
     raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
         if (cancelled) return
-        setVisibleCount(current => Math.min(Math.max(current, cappedCount) + chunkSize, length))
+        setVisibleCount(current => Math.min(current + chunkSize, length))
       })
     })
 
@@ -64,7 +79,9 @@ function useProgressiveFeedNotes(items, overrides = {}) {
       cancelAnimationFrame(raf1)
       cancelAnimationFrame(raf2)
     }
-  }, [cappedCount, length, chunkSize, threshold])
+  }, [visibleCount, length, chunkSize, threshold])
+
+  const cappedCount = Math.min(visibleCount, length)
 
   return useMemo(
     () => (Array.isArray(items) ? items.slice(0, cappedCount) : []),
