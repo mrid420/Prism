@@ -15,9 +15,22 @@ function isPublicPath(pathname) {
   return PUBLIC_PATHS.has(pathname) || isPublicAsset(pathname)
 }
 
+/** Supabase PKCE / OAuth return — must reach the SPA or the session is never created. */
+function isAuthCallback(request) {
+  const url = new URL(request.url)
+  return (
+    url.searchParams.has('code') ||
+    url.searchParams.has('error') ||
+    url.searchParams.has('error_code') ||
+    url.searchParams.has('error_description')
+  )
+}
+
 function readGateCookie(request) {
   if (request.cookies?.get) {
-    return request.cookies.get(GATE_COOKIE_NAME)?.value || ''
+    const value = request.cookies.get(GATE_COOKIE_NAME)
+    if (typeof value === 'string') return value
+    if (value && typeof value.value === 'string') return value.value
   }
 
   const header = request.headers.get('cookie') || ''
@@ -31,10 +44,11 @@ function readGateCookie(request) {
   return ''
 }
 
-function gatePage(errorMessage = '') {
+function gatePage(errorMessage = '', returnPath = '/') {
   const errorHtml = errorMessage
     ? `<p class="error" role="alert">${errorMessage}</p>`
     : ''
+  const safeReturnPath = JSON.stringify(returnPath || '/')
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -124,6 +138,7 @@ function gatePage(errorMessage = '') {
       const form = document.getElementById('gate-form')
       const submit = document.getElementById('submit')
       const passwordInput = document.getElementById('password')
+      const returnPath = ${safeReturnPath}
 
       form.addEventListener('submit', async (event) => {
         event.preventDefault()
@@ -137,7 +152,7 @@ function gatePage(errorMessage = '') {
           })
 
           if (response.ok) {
-            window.location.replace('/')
+            window.location.replace(returnPath)
             return
           }
 
@@ -174,8 +189,8 @@ export default async function middleware(request) {
     return next()
   }
 
-  const { pathname } = new URL(request.url)
-  if (isPublicPath(pathname)) {
+  const url = new URL(request.url)
+  if (isPublicPath(url.pathname) || isAuthCallback(request)) {
     return next()
   }
 
@@ -186,7 +201,9 @@ export default async function middleware(request) {
     return next()
   }
 
-  return new Response(gatePage(), {
+  const returnPath = `${url.pathname}${url.search}` || '/'
+
+  return new Response(gatePage('', returnPath), {
     status: 401,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',

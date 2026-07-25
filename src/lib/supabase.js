@@ -7,7 +7,14 @@ if (!url || !key) {
   console.warn("Supabase env vars are missing. Saving/auth will not work.")
 }
 
-export const supabase = createClient(url ?? "", key ?? "")
+export const supabase = createClient(url ?? "", key ?? "", {
+  auth: {
+    flowType: "pkce",
+    detectSessionInUrl: true,
+    persistSession: true,
+    autoRefreshToken: true,
+  },
+})
 
 const SAVED_CARDS_CACHE_TTL_MS = 60_000
 let savedCardsCache = { data: null, fetchedAt: 0 }
