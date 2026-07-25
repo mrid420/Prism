@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react"
 import {
-  getGoogleOAuthRedirectUrl,
   signInWithGoogle,
   signInWithPassword,
 } from "./lib/supabase.js"
@@ -13,16 +12,6 @@ export default function AuthForm({ active = true }) {
   const [googleLoading, setGoogleLoading] = useState(false)
   const [err, setErr] = useState("")
   const passwordRef = useRef(null)
-  const googleOAuthUrlRef = useRef("")
-
-  function beginGoogleRedirect(url) {
-    try {
-      sessionStorage.setItem("prism-auth-return", "1")
-    } catch {
-      // Ignore storage failures; bootstrap still works without the message.
-    }
-    window.location.assign(url)
-  }
 
   useEffect(() => {
     if (!active) return
@@ -33,22 +22,6 @@ export default function AuthForm({ active = true }) {
     setErr("")
     setLoading(false)
     setGoogleLoading(false)
-    googleOAuthUrlRef.current = ""
-
-    let cancelled = false
-
-    getGoogleOAuthRedirectUrl()
-      .then((url) => {
-        if (cancelled) return
-        googleOAuthUrlRef.current = url
-      })
-      .catch(() => {
-        // Fall back to fetching on click if prefetch fails.
-      })
-
-    return () => {
-      cancelled = true
-    }
   }, [active])
 
   useEffect(() => {
@@ -58,12 +31,6 @@ export default function AuthForm({ active = true }) {
   async function handleGoogleSignIn() {
     setGoogleLoading(true)
     setErr("")
-
-    const cachedUrl = googleOAuthUrlRef.current
-    if (cachedUrl) {
-      beginGoogleRedirect(cachedUrl)
-      return
-    }
 
     try {
       await signInWithGoogle()

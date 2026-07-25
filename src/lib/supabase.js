@@ -257,11 +257,17 @@ export async function syncProfileFromAuth(user) {
   return data
 }
 
+function getAuthRedirectTo() {
+  // Trailing slash so this matches allow-list entries like https://goprism.io/**
+  // (bare origin https://goprism.io does not match /** and falls back to Site URL).
+  return `${window.location.origin}/`
+}
+
 export async function getGoogleOAuthRedirectUrl() {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
-      redirectTo: window.location.origin,
+      redirectTo: getAuthRedirectTo(),
       scopes: "email profile",
       queryParams: {
         prompt: "select_account",
