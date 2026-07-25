@@ -199,7 +199,6 @@ function getNoteCardColor(colorIndex) {
 /**
  * Map a source index to the badge shown on a note card.
  * When `invert` is true, index 0 → #N and the last index → #1.
- * Chats store oldest→newest (after display reverse, newest = #1).
  * Clusters store newest→oldest and invert so oldest stays #1.
  * `sourceOffset` supports progressive loads where only a trailing slice is present.
  */
@@ -210,6 +209,25 @@ function getNoteFeedDisplayNumber(index, totalCount, { invert = false, sourceOff
     return absoluteIndex + 1
   }
   return totalCount - absoluteIndex
+}
+
+/** Newest split first; within each split keep arrival order so note #1 stays first. */
+function orderNotesNewestBatchFirst(entries) {
+  if (!Array.isArray(entries) || entries.length <= 1) return entries
+
+  const batches = []
+  let current = null
+  for (const entry of entries) {
+    const key = entry?.note?.createdAt || ""
+    if (!current || current.key !== key) {
+      current = { key, items: [] }
+      batches.push(current)
+    }
+    current.items.push(entry)
+  }
+
+  if (batches.length <= 1) return entries
+  return batches.reverse().flatMap(batch => batch.items)
 }
 
 const NOTES_FEED_PAGE_DESKTOP = 28
@@ -8859,10 +8877,10 @@ export default function App() {
 
   const notesWithIndex = useMemo(() => {
     const indexed = visibleNotes.map((note, index) => ({ note, index }))
-    // Chats store oldest→newest; show newest→oldest (#1 = newest).
-    // Clusters already store newest-first — leave alone.
-    if (!activeCluster) indexed.reverse()
-    return indexed
+    // Clusters are already newest-first. Chats store oldest→newest: keep each
+    // split in arrival order, but show the newest split above older ones.
+    if (activeCluster) return indexed
+    return orderNotesNewestBatchFirst(indexed)
   }, [visibleNotes, activeCluster])
 
   const displayedNotes = useMemo(() => {
@@ -11280,12 +11298,15 @@ export default function App() {
               feedIndex={feedIndex}
               noteColorKey={noteColorKey}
               animationKey={animationKey}
-              number={getNoteFeedDisplayNumber(index, noteFeedTotalCount, {
-                // Chats: oldest→newest source + reversed display → newest = #1.
-                // Clusters: newest→oldest source → invert so oldest = #1.
-                invert: true,
-                sourceOffset: noteFeedSourceOffset,
-              })}
+              number={activeCluster
+                ? getNoteFeedDisplayNumber(index, noteFeedTotalCount, {
+                    // Clusters: newest→oldest source → invert so oldest = #1.
+                    invert: true,
+                    sourceOffset: noteFeedSourceOffset,
+                  })
+                // Chats: newest split first, chronological within — number by
+                // display order so the first note of the latest split is #1.
+                : getNoteFeedDisplayNumber(feedIndex, noteFeedTotalCount)}
               colorIndex={noteColors[noteColorKey]}
               selectionMode={isMobileViewport && selectedNoteKeys.length > 0}
               highlighted={
@@ -11316,10 +11337,12 @@ export default function App() {
         <NoteCardExpandedModal
           entry={expandedFeedEntry}
           feedIndex={expandedFeedIndex}
-          number={getNoteFeedDisplayNumber(expandedFeedEntry.index, noteFeedTotalCount, {
-            invert: true,
-            sourceOffset: noteFeedSourceOffset,
-          })}
+          number={activeCluster
+            ? getNoteFeedDisplayNumber(expandedFeedEntry.index, noteFeedTotalCount, {
+                invert: true,
+                sourceOffset: noteFeedSourceOffset,
+              })
+            : getNoteFeedDisplayNumber(expandedFeedIndex, noteFeedTotalCount)}
           canNavigatePrev={expandedFeedIndex > 0}
           canNavigateNext={expandedFeedIndex < curatedDisplayedNotes.length - 1}
           onClose={() => setExpandedFeedIndex(null)}

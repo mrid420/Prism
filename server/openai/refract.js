@@ -54,16 +54,59 @@ const MAX_CHUNK_CHARS = 100_000
 const SOURCE_RULES =
   'The transcript is split into numbered turns, each prefixed with a marker like "[T1]", "[T2]". For each note, set "sourceTurns" to an array of the turn numbers (integers only, without the "T" prefix) for every conversation turn — user and assistant — that supports that note. Reference complete turns, not partial quotes, and do not omit relevant back-and-forth exchanges. Do not reference turns about unrelated content. Do not place the same turn number in more than one note unless that turn genuinely spans multiple notes. NEVER output the turn text itself — only the integer turn numbers. Return only the structured JSON that matches the schema.'
 
-// By Content often splits inside a single long assistant/document turn (bullets,
-// headings, sequential ideas). The default SOURCE_RULES discourage reuse of a
-// turn across notes, which collapses those splits into one note — override here.
+// By Content splits inside long turns (bullets, headings, sequential ideas), so
+// the default "one turn belongs to one note" rule does not hold. It also must not
+// read turn boundaries as authored sections, or every chunk becomes its own note.
 const CONTENT_SOURCE_RULES =
-  'The transcript is split into numbered turns, each prefixed with a marker like "[T1]", "[T2]". For each note, set "sourceTurns" to an array of the turn numbers (integers only, without the "T" prefix) that support that note. In By Content mode it is normal and expected for several notes to share the same turn number when one turn contains multiple list items, headings, sections, or sequential ideas — prefer that over merging them. NEVER output the turn text itself — only the integer turn numbers. Return only the structured JSON that matches the schema.'
+  'The transcript is split into numbered turns, each prefixed with a marker like "[T1]", "[T2]". Those markers are mechanical chunk boundaries, not the author\'s own sections — never assume one turn equals one note. Merge consecutive turns that continue the same section or list into a single note, and split within a turn when that turn holds several sections. For each note, set "sourceTurns" to an array of the turn numbers (integers only, without the "T" prefix) that support that note; one note may reference several turns, and several notes may share a turn. NEVER output the turn text itself — only the integer turn numbers. Return only the structured JSON that matches the schema.'
 
 const SPEAKER_LABEL_PATTERN = 'Human|User|You|Claude|ChatGPT|Gemini|Meta AI|Perplexity|Grok|DeepSeek|Kimi AI|Kimi|Assistant|AI'
 const SPEAKER_LINE_RE = new RegExp(`^(${SPEAKER_LABEL_PATTERN})\\s*:`, 'i')
 
-function splitTranscriptIntoTurns(transcript) {
+const MARKDOWN_HEADING_RE = /^#{1,6}\s+\S/
+const BOLD_HEADING_RE = /^\*\*[^*\n]{1,80}\*\*:?$/
+const LABEL_HEADING_RE = /^[^\n.!?]{1,70}:$/
+const LIST_ITEM_RE = /^\s*(?:[-*+•‣▪]|\(?\d+[.)]|[a-z][.)])\s+\S/i
+
+// Paragraph blocks below this size are grouped into one turn. Splitting a pasted
+// document on every blank line hands the model a turn per bullet, which it then
+// mirrors back as a note per bullet.
+const SECTION_SOFT_MAX_CHARS = 1500
+
+function startsNewSection(block) {
+  const firstLine = block.split('\n', 1)[0].trim()
+  if (!firstLine || LIST_ITEM_RE.test(firstLine)) return false
+  return (
+    MARKDOWN_HEADING_RE.test(firstLine) ||
+    BOLD_HEADING_RE.test(firstLine) ||
+    LABEL_HEADING_RE.test(firstLine)
+  )
+}
+
+// Reassembles paragraph blocks into heading-led sections so a turn carries a
+// whole structural unit (heading + its bullets) rather than one line.
+function groupBlocksIntoSections(blocks, maxChars = SECTION_SOFT_MAX_CHARS) {
+  const sections = []
+  let current = ''
+
+  for (const block of blocks) {
+    if (!current) {
+      current = block
+      continue
+    }
+    if (startsNewSection(block) || current.length + block.length + 2 > maxChars) {
+      sections.push(current)
+      current = block
+      continue
+    }
+    current += `\n\n${block}`
+  }
+  if (current) sections.push(current)
+
+  return sections
+}
+
+function splitTranscriptIntoTurns(transcript, { groupSections = false } = {}) {
   const normalized = transcript.replace(/\r\n?/g, '\n').trim()
   if (!normalized) return []
 
@@ -72,10 +115,11 @@ function splitTranscriptIntoTurns(transcript) {
 
   // No speaker labels (e.g. pasted prose or a document) — fall back to paragraphs.
   if (!hasSpeakerLabels) {
-    return normalized
+    const blocks = normalized
       .split(/\n{2,}/)
       .map(part => part.trim())
       .filter(Boolean)
+    return groupSections ? groupBlocksIntoSections(blocks) : blocks
   }
 
   const turns = []
@@ -110,8 +154,8 @@ function splitOversizedTurn(turn, maxChars) {
   return pieces.filter(Boolean)
 }
 
-function prepareTurns(transcript, maxChars = MAX_CHUNK_CHARS) {
-  const rawTurns = splitTranscriptIntoTurns(transcript)
+function prepareTurns(transcript, { maxChars = MAX_CHUNK_CHARS, groupSections = false } = {}) {
+  const rawTurns = splitTranscriptIntoTurns(transcript, { groupSections })
   const turns = rawTurns.length > 0 ? rawTurns : [transcript.trim()].filter(Boolean)
   return turns.flatMap(turn => splitOversizedTurn(turn, maxChars))
 }
@@ -208,6 +252,235 @@ function mapNotes(rawNotes, allTurns) {
   }))
 }
 
+const FRAGMENT_MAX_CHARS = 140
+
+// A note has to stay readable on one card. Broad settings earn a longer note;
+// granular ones should already be short.
+function getMaxNoteChars(detailLevel) {
+  const level = normalizeDetailLevel(detailLevel)
+  if (level <= 25) return 1800
+  if (level <= 50) return 1200
+  return 900
+}
+
+function toTurnNumbers(sourceTurns) {
+  if (!Array.isArray(sourceTurns)) return []
+  return sourceTurns.map(Number).filter(Number.isInteger)
+}
+
+// Same turn, or the very next one — i.e. the two notes describe one continuous
+// stretch of the transcript rather than genuinely separate places in it.
+function turnsAreContinuous(left, right) {
+  const a = toTurnNumbers(left)
+  const b = toTurnNumbers(right)
+  if (a.length === 0 || b.length === 0) return false
+  const seen = new Set(a)
+  if (b.some(turn => seen.has(turn))) return true
+  return Math.min(...b) - Math.max(...a) === 1
+}
+
+// Safety net for the model ignoring the prompt and emitting a note per line:
+// absorbs very short notes into the preceding note from the same stretch of
+// transcript. Notes are pushed in order; each push returns the notes that are
+// now final. Call flush() once the source is exhausted.
+function createFragmentMerger({ emitFirstImmediately = false, maxNoteChars = 1200 } = {}) {
+  let pending = null
+  let emittedAny = false
+
+  const canAbsorb = (note) => {
+    if (!pending) return false
+    const content = String(note?.content ?? '').trim()
+    if (!content || content.length > FRAGMENT_MAX_CHARS) return false
+    if (String(pending.content ?? '').length + content.length > maxNoteChars) return false
+    return turnsAreContinuous(pending.sourceTurns, note?.sourceTurns)
+  }
+
+  const absorb = (note) => {
+    const title = String(note?.title ?? '').trim()
+    const content = String(note?.content ?? '').trim()
+    const keepsTitle = title && !content.toLowerCase().startsWith(title.toLowerCase())
+    pending.content = `${String(pending.content ?? '').trim()}\n\n${keepsTitle ? `${title}: ` : ''}${content}`.trim()
+    pending.sourceTurns = Array.from(
+      new Set([...toTurnNumbers(pending.sourceTurns), ...toTurnNumbers(note?.sourceTurns)]),
+    ).sort((a, b) => a - b)
+  }
+
+  return {
+    push(note) {
+      if (!note) return []
+      if (canAbsorb(note)) {
+        absorb(note)
+        return []
+      }
+      // Streaming keeps time-to-first-card unchanged by releasing the opening
+      // note straight away; merging starts from the second note onwards.
+      if (!pending && !emittedAny && emitFirstImmediately) {
+        emittedAny = true
+        return [note]
+      }
+      const ready = pending ? [pending] : []
+      if (ready.length > 0) emittedAny = true
+      pending = { ...note }
+      return ready
+    },
+    flush() {
+      const ready = pending ? [pending] : []
+      pending = null
+      return ready
+    },
+  }
+}
+
+// Fragment merging fights over-splitting; at the most granular setting the user
+// is explicitly asking for one-line notes, so leave them alone.
+function shouldMergeFragments(splitMode, detailLevel) {
+  return splitMode === 'content' && normalizeDetailLevel(detailLevel) <= 75
+}
+
+function collapseFragmentNotes(rawNotes, enabled, maxNoteChars) {
+  if (!enabled) return rawNotes
+  const merger = createFragmentMerger({ maxNoteChars })
+  const collapsed = []
+  for (const note of rawNotes) collapsed.push(...merger.push(note))
+  collapsed.push(...merger.flush())
+  return collapsed
+}
+
+// A tail this small reads as a leftover rather than a note of its own.
+const MIN_NOTE_TAIL_CHARS = 240
+const FENCE_RE = /^(`{3,}|~{3,})/
+
+// Paragraph-level blocks, with fenced code kept whole so a split can never
+// land inside a code block and break its rendering.
+function toContentBlocks(content) {
+  const blocks = []
+  let buffer = []
+  let fence = null
+
+  const flush = () => {
+    const text = buffer.join('\n').trim()
+    if (text) blocks.push(text)
+    buffer = []
+  }
+
+  for (const line of content.split('\n')) {
+    const fenceMatch = line.trim().match(FENCE_RE)
+    if (fence) {
+      buffer.push(line)
+      if (fenceMatch && line.trim().startsWith(fence)) {
+        fence = null
+        flush()
+      }
+      continue
+    }
+    if (fenceMatch) {
+      flush()
+      fence = fenceMatch[1]
+      buffer.push(line)
+      continue
+    }
+    if (!line.trim()) {
+      flush()
+      continue
+    }
+    buffer.push(line)
+  }
+  flush()
+
+  return blocks
+}
+
+// One unbroken wall of text (a long paragraph, or a tight list with no blank
+// lines) is still a single block, so break it down by line and then by sentence.
+function explodeOversizedBlock(block, maxChars) {
+  if (block.length <= maxChars || FENCE_RE.test(block.trim())) return [block]
+
+  const byLine = block.includes('\n')
+  const units = byLine ? block.split('\n') : block.split(/(?<=[.!?])\s+/)
+  const joiner = byLine ? '\n' : ' '
+
+  const parts = []
+  let current = ''
+  for (const unit of units) {
+    if (!current) {
+      current = unit
+      continue
+    }
+    if (current.length + unit.length + joiner.length > maxChars) {
+      parts.push(current)
+      current = unit
+      continue
+    }
+    current += `${joiner}${unit}`
+  }
+  if (current) parts.push(current)
+
+  return parts.flatMap(part => (
+    part.length > maxChars && part !== block ? explodeOversizedBlock(part, maxChars) : [part]
+  ))
+}
+
+function splitNoteContent(content, maxChars) {
+  const text = String(content ?? '').trim()
+  if (text.length <= maxChars) return [text]
+
+  const pieces = []
+  let current = ''
+
+  for (const block of toContentBlocks(text).flatMap(b => explodeOversizedBlock(b, maxChars))) {
+    if (!current) {
+      current = block
+      continue
+    }
+    const tooLong = current.length + block.length + 2 > maxChars
+    // Only honour a heading break once the piece already carries its weight,
+    // otherwise a heading-dense note shatters into scraps.
+    const atSection = startsNewSection(block) && current.length >= maxChars * 0.5
+    if (tooLong || atSection) {
+      pieces.push(current)
+      current = block
+      continue
+    }
+    current += `\n\n${block}`
+  }
+
+  if (current) {
+    const last = pieces[pieces.length - 1]
+    if (last && current.length < MIN_NOTE_TAIL_CHARS) pieces[pieces.length - 1] = `${last}\n\n${current}`
+    else pieces.push(current)
+  }
+
+  return pieces.length > 0 ? pieces : [text]
+}
+
+function derivePieceTitle(baseTitle, piece, index) {
+  const firstLine = piece.split('\n', 1)[0].trim()
+  if (startsNewSection(firstLine)) {
+    const heading = firstLine
+      .replace(/^#{1,6}\s+/, '')
+      .replace(/^\*\*/, '')
+      .replace(/\*\*$/, '')
+      .replace(/:$/, '')
+      .trim()
+    if (heading && heading.length <= 80) return heading
+  }
+  return baseTitle ? `${baseTitle} (${index + 1})` : `Part ${index + 1}`
+}
+
+// Last line of defence against a single note swallowing a whole section and
+// rendering as a card thousands of pixels tall.
+function splitOversizedNote(note, maxNoteChars) {
+  const pieces = splitNoteContent(note?.content, maxNoteChars)
+  if (pieces.length <= 1) return [note]
+
+  const baseTitle = String(note?.title ?? '').trim()
+  return pieces.map((content, index) => ({
+    ...note,
+    title: index === 0 ? note?.title ?? '' : derivePieceTitle(baseTitle, content, index),
+    content,
+  }))
+}
+
 // Incrementally extracts complete note objects from a streamed
 // `{"notes":[ {...}, {...} ]}` payload. Feed it text chunks via push();
 // it returns any note objects that became complete since the last call.
@@ -284,8 +557,14 @@ function reconstructSource(turns, sourceTurns) {
     .join('\n\n')
 }
 
+function normalizeDetailLevel(detailLevel) {
+  const parsed = Number(detailLevel)
+  if (!Number.isFinite(parsed)) return 50
+  return Math.max(0, Math.min(100, parsed))
+}
+
 function getTopicSplitInstructions(detailLevel) {
-  const level = Math.max(0, Math.min(100, Number(detailLevel) || 50))
+  const level = normalizeDetailLevel(detailLevel)
 
   if (level <= 25) {
     return 'Group the chat transcript into a small number of broad notes covering only the main themes and high-level topics. Merge related subtopics together. Aim for the fewest notes that still capture the conversation\'s key ideas. Each note should summarize a major theme, not individual details.'
@@ -300,23 +579,26 @@ function getTopicSplitInstructions(detailLevel) {
 }
 
 function getContentSplitInstructions(detailLevel) {
-  const level = Math.max(0, Math.min(100, Number(detailLevel) || 50))
+  const level = normalizeDetailLevel(detailLevel)
   const base =
-    'Split the transcript based on its existing structure — preserve the author\'s own organization rather than regrouping by topic or meaning. ' +
-    'Look inside each turn for bullets, numbered items, headings, markdown sections, and paragraph breaks; do not treat a whole long turn as one note just because it shares one speaker label. ' +
-    'Title each note from the structural unit itself (list item, section heading, or opening phrase of the idea), not from invented topic categories. ' +
-    'Never collapse a multi-idea transcript into a single note.'
+    'Split the transcript along the structure the author already used — preserve their organization rather than regrouping by topic or meaning. ' +
+    'A note is one complete structural unit: a heading together with the bullets and paragraphs beneath it, a whole list, or a run of consecutive sentences that finishes one idea. ' +
+    'Never emit a note whose content is a single short line or a sentence fragment unless it genuinely stands alone as its own section. ' +
+    `Every note must also stay readable on a single card: keep it under about ${Math.round(getMaxNoteChars(level) / 6)} words. ` +
+    'When a section runs longer than that, carry it across consecutive notes broken at its subheadings, paragraph groups, or list boundaries, and title each from its own content — never emit one giant note. ' +
+    'Title each note from the structural unit itself (its heading, list label, or opening phrase), not from invented topic categories. ' +
+    'Never collapse a transcript covering several sections into a single note.'
 
   if (level <= 25) {
-    return `${base} Prefer larger structural units: major headings or clear section breaks. Closely related consecutive bullets under one heading may stay together, but distinct sections must still become separate notes.`
+    return `${base} Prefer the largest units that still fit that limit: one note per major heading or top-level section, folding in its subsections and lists where they fit. Plain flowing text becomes a handful of long sequential chunks.`
   }
   if (level <= 50) {
-    return `${base} If the content has bullet points, numbered lists, headings, or clear sections, each meaningful unit becomes its own note. If the content is plain flowing text with no structure, split it into natural sequential chunks where one idea ends and the next begins.`
+    return `${base} One note per section: a heading keeps the bullets and paragraphs belonging to it together, splitting into consecutive notes only when the section is too long to read on one card. Start a new note where the author started a new heading, section, or a list about a different subject. If the content is plain flowing text with no structure, split it into sequential chunks of several sentences each, breaking where one idea ends and the next begins.`
   }
   if (level <= 75) {
-    return `${base} Split aggressively by structure: each bullet, numbered item, heading block, or short sequential idea gets its own note. Keep notes focused; do not merge adjacent items just because they share a theme.`
+    return `${base} Finer granularity: split each section at its subheadings, or into groups of two to four closely related bullets. A single bullet becomes its own note only when it carries a full self-contained idea.`
   }
-  return `${base} Maximum granularity: create a separate note for every bullet, numbered item, subheading, paragraph-level idea, and distinct sequential point. Err on the side of more notes rather than fewer.`
+  return `${base} Maximum granularity: each bullet, numbered item, subheading, and paragraph-level idea may become its own note. Still fold trivial one-line fragments into the item they belong to rather than emitting them alone.`
 }
 
 function getSplitInstructions(splitMode, { detailLevel = 50, customKeywords = '' } = {}) {
@@ -355,12 +637,15 @@ export async function refract(transcript, detailLevel = 50, splitOptions = {}) {
     throw new Error('Transcript must be a non-empty string.')
   }
 
-  const turns = prepareTurns(transcript)
+  const splitMode = splitOptions.mode ?? 'topic'
+  const turns = prepareTurns(transcript, { groupSections: splitMode === 'content' })
   const chunks = chunkTurns(turns)
-  const instructions = getSplitInstructions(splitOptions.mode ?? 'topic', {
+  const instructions = getSplitInstructions(splitMode, {
     detailLevel,
     customKeywords: splitOptions.customKeywords ?? '',
   })
+  const mergeFragments = shouldMergeFragments(splitMode, detailLevel)
+  const maxNoteChars = getMaxNoteChars(detailLevel)
 
   const notes = []
   let conversationTitle = ''
@@ -373,7 +658,9 @@ export async function refract(transcript, detailLevel = 50, splitOptions = {}) {
     })
     const { rawNotes, conversationTitle: chunkTitle } = parseNotesResponse(outputText)
     if (!conversationTitle && chunkTitle) conversationTitle = chunkTitle
-    notes.push(...mapNotes(rawNotes, turns))
+    const shaped = collapseFragmentNotes(rawNotes, mergeFragments, maxNoteChars)
+      .flatMap(note => splitOversizedNote(note, maxNoteChars))
+    notes.push(...mapNotes(shaped, turns))
   }
 
   return { notes, conversationTitle }
@@ -394,12 +681,15 @@ export async function streamRefract(
     throw new Error('Transcript must be a non-empty string.')
   }
 
-  const turns = prepareTurns(transcript)
+  const splitMode = splitOptions.mode ?? 'topic'
+  const turns = prepareTurns(transcript, { groupSections: splitMode === 'content' })
   const chunks = chunkTurns(turns)
-  const instructions = getSplitInstructions(splitOptions.mode ?? 'topic', {
+  const instructions = getSplitInstructions(splitMode, {
     detailLevel,
     customKeywords: splitOptions.customKeywords ?? '',
   })
+  const mergeFragments = shouldMergeFragments(splitMode, detailLevel)
+  const maxNoteChars = getMaxNoteChars(detailLevel)
 
   let count = 0
   let usage = null
@@ -416,6 +706,18 @@ export async function streamRefract(
 
   for (const chunk of chunks) {
     const pushChunk = createNotesStreamParser()
+    const merger = createFragmentMerger({ emitFirstImmediately: true, maxNoteChars })
+    const emitNote = (raw) => {
+      for (const piece of splitOversizedNote(raw, maxNoteChars)) {
+        count++
+        onNote?.({
+          title: piece?.title ?? '',
+          content: piece?.content ?? '',
+          source: reconstructSource(turns, piece?.sourceTurns),
+        })
+      }
+    }
+
     let outputText = ''
     const result = await streamOpenAI({
       instructions,
@@ -428,15 +730,17 @@ export async function streamRefract(
           emitConversationTitle(extractConversationTitleFromPartial(outputText))
         }
         for (const raw of pushChunk(delta)) {
-          count++
-          onNote?.({
-            title: raw?.title ?? '',
-            content: raw?.content ?? '',
-            source: reconstructSource(turns, raw?.sourceTurns),
-          })
+          if (!mergeFragments) {
+            emitNote(raw)
+            continue
+          }
+          for (const ready of merger.push(raw)) emitNote(ready)
         }
       },
     })
+    if (mergeFragments) {
+      for (const ready of merger.flush()) emitNote(ready)
+    }
     if (!conversationTitleEmitted) {
       emitConversationTitle(extractConversationTitleFromPartial(outputText))
     }
