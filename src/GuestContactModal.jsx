@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import CountryCodeCombobox from "./CountryCodeCombobox.jsx"
+import { COUNTRY_CODES } from "./countryCallingCodes.js"
 import SlideModalShell from "./SlideModalShell.jsx"
 
 const PRIVACY_POLICY_HREF = "/privacy-policy"
@@ -22,16 +23,28 @@ const INITIAL_FORM = {
   message: "",
 }
 
+function isValidEmail(value) {
+  const email = String(value || "").trim()
+  // Practical address check: local@domain.tld (no spaces / angle brackets).
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+}
+
+function getPhoneCountryCode(countryIso) {
+  return COUNTRY_CODES.find((item) => item.iso === countryIso)?.code || ""
+}
+
 export default function GuestContactModal({ open, onClose }) {
   const [form, setForm] = useState(INITIAL_FORM)
   const [error, setError] = useState("")
   const [submitted, setSubmitted] = useState(false)
+  const [sending, setSending] = useState(false)
 
   useEffect(() => {
     if (!open) return
     setForm(INITIAL_FORM)
     setError("")
     setSubmitted(false)
+    setSending(false)
   }, [open])
 
   function updateField(field) {
@@ -41,10 +54,16 @@ export default function GuestContactModal({ open, onClose }) {
     }
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
+    if (sending) return
 
-    if (!form.name.trim()) {
+    const name = form.name.trim()
+    const email = form.email.trim()
+    const phone = form.phone.trim()
+    const message = form.message.trim()
+
+    if (!name) {
       setError("Enter your name.")
       return
     }
@@ -52,13 +71,41 @@ export default function GuestContactModal({ open, onClose }) {
       setError("Select a job title.")
       return
     }
-    if (!form.email.trim()) {
+    if (!email) {
       setError("Enter your email ID.")
       return
     }
+    if (!isValidEmail(email)) {
+      setError("Enter a valid email address.")
+      return
+    }
 
-    // TODO: wire to contact API / form endpoint when available.
-    setSubmitted(true)
+    setSending(true)
+    setError("")
+
+    try {
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          jobTitle: form.jobTitle,
+          email,
+          phoneCountryCode: getPhoneCountryCode(form.countryIso),
+          phone,
+          message,
+        }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw new Error(data?.error || "Failed to send message. Please try again.")
+      }
+      setSubmitted(true)
+    } catch (submitError) {
+      setError(submitError?.message || "Failed to send message. Please try again.")
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -98,9 +145,9 @@ export default function GuestContactModal({ open, onClose }) {
                 </h2>
                 <a
                   className="guest-contact-modal-email"
-                  href="mailto:lorem@ipsum.com"
+                  href="mailto:hello@goprism.io"
                 >
-                  lorem@ipsum.com
+                  hello@goprism.io
                 </a>
               </div>
 
@@ -202,8 +249,9 @@ export default function GuestContactModal({ open, onClose }) {
               <button
                 type="submit"
                 className="guest-pricing-card__cta guest-pricing-card__cta--primary guest-contact-submit"
+                disabled={sending}
               >
-                Send
+                {sending ? "Sending..." : "Send"}
               </button>
 
               <p className="guest-contact-legal">
