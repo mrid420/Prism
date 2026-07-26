@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import LottieImport from "lottie-react"
-import feature1Artwork from "../assets/features/1.png"
+import feature1Artwork from "../assets/JSONs/f1.webp"
 import aynAni from "../assets/JSONs/ayn_ani.json"
 import clusterAni from "../assets/JSONs/cluster_ani.json"
 import controlsAni from "../assets/JSONs/controls_ani.json"

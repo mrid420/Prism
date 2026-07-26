@@ -1,7 +1,23 @@
 import { next } from '@vercel/functions'
 import { GATE_COOKIE_NAME, gateToken } from './lib/api/siteGate.js'
 
-const PUBLIC_PATHS = new Set(['/api/dev-unlock', '/favicon.ico'])
+const PUBLIC_PATHS = new Set([
+  '/api/dev-unlock',
+  '/favicon.ico',
+  '/favicon.svg',
+  '/og.png',
+  '/sitemap.xml',
+  '/robots.txt',
+])
+
+/** Link-preview crawlers need the real HTML + og image without the password gate. */
+const SOCIAL_CRAWLER_UA =
+  /Twitterbot|facebookexternalhit|Facebot|LinkedInBot|Slackbot|Discordbot|TelegramBot|WhatsApp|redditbot|Pinterest|Embedly|Quora Link Preview|SkypeUriPreview|vkShare|Iframely/i
+
+const OG_TITLE = 'Prism | Remember everything'
+const OG_DESCRIPTION =
+  'Prism turns AI conversations into clean, organised notes. Paste a chat or share link from Claude, ChatGPT, Gemini, and more — no more infinite scrolling.'
+const OG_IMAGE = 'https://goprism.io/og.png'
 
 function getPassword() {
   return process.env.DEV_SITE_PASSWORD?.trim() || ''
@@ -13,6 +29,11 @@ function isPublicAsset(pathname) {
 
 function isPublicPath(pathname) {
   return PUBLIC_PATHS.has(pathname) || isPublicAsset(pathname)
+}
+
+function isSocialCrawler(request) {
+  const ua = request.headers.get('user-agent') || ''
+  return SOCIAL_CRAWLER_UA.test(ua)
 }
 
 /** Supabase PKCE / OAuth return — must reach the SPA or the session is never created. */
@@ -55,7 +76,17 @@ function gatePage(errorMessage = '', returnPath = '/') {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Prism</title>
+    <title>${OG_TITLE}</title>
+    <meta name="description" content="${OG_DESCRIPTION}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://goprism.io/" />
+    <meta property="og:title" content="${OG_TITLE}" />
+    <meta property="og:description" content="${OG_DESCRIPTION}" />
+    <meta property="og:image" content="${OG_IMAGE}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${OG_TITLE}" />
+    <meta name="twitter:description" content="${OG_DESCRIPTION}" />
+    <meta name="twitter:image" content="${OG_IMAGE}" />
     <style>
       * { box-sizing: border-box; }
       body {
@@ -190,7 +221,11 @@ export default async function middleware(request) {
   }
 
   const url = new URL(request.url)
-  if (isPublicPath(url.pathname) || isAuthCallback(request)) {
+  if (
+    isPublicPath(url.pathname) ||
+    isAuthCallback(request) ||
+    isSocialCrawler(request)
+  ) {
     return next()
   }
 
