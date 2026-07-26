@@ -9394,6 +9394,12 @@ export default function App() {
     const pendingLinks = pendingSourceAttachments.filter(item => item.type === "link")
     const inputText = pasteInput.trim()
     const fileText = combineUploadedFileTexts(uploadedFileAttachments)
+    // Guests keep transcript in session state (no conversation id). Reuse it for
+    // re-splits with a new mode/detail level, matching hasContinuingTranscript.
+    const canReuseStoredTranscript = Boolean(
+      continuingConversationId ||
+      (!user && transcript.trim() && (notes.length > 0 || sessionSourceAttachments.length > 0)),
+    )
     let text = ""
     let textToRefract = ""
     let hasNewContent = Boolean(inputText || pendingLinks.length > 0 || uploadedFileAttachments.length > 0)
@@ -9404,7 +9410,7 @@ export default function App() {
       textToRefract = continued.refractText
       hasNewContent = continued.hasNewContent || uploadedFileAttachments.length > 0
     } else {
-      text = inputText || fileText || (continuingConversationId ? transcript.trim() : "")
+      text = inputText || fileText || (canReuseStoredTranscript ? transcript.trim() : "")
       textToRefract = text
     }
 
@@ -11307,7 +11313,7 @@ export default function App() {
           </button>
         </form>
           )}
-        {!user && (
+        {!user && !isMobileViewport && (
           <div className="notes-header-secondary-actions">
             <button
               type="button"

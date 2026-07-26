@@ -663,6 +663,19 @@ export default function PasteInputBox({
                   placeholder={textareaPlaceholder}
                   aria-label={textareaAriaLabel}
                 />
+                {guestMode && guestCaptchaEnabled && !mobileComposer && !guestCaptchaReady && (
+                  <div className="guest-captcha-row">
+                    <GuestTurnstile
+                      key={guestCaptchaResetKey}
+                      onToken={onGuestCaptchaToken}
+                      onExpired={onGuestCaptchaExpired}
+                      onError={onGuestCaptchaError}
+                    />
+                    {guestCaptchaBlocking && canRefract && (
+                      <p className="guest-captcha-hint">Complete the check to split.</p>
+                    )}
+                  </div>
+                )}
                 {showPasteCopyButton && !mobileComposer && (
                   <button
                     className={`input-textarea-copy${copiedPasteChat ? " input-textarea-copy-copied" : ""}`}
@@ -677,20 +690,6 @@ export default function PasteInputBox({
               </div>
             </div>
           </div>
-
-          {guestMode && guestCaptchaEnabled && !mobileComposer && !guestCaptchaReady && (
-            <div className="guest-captcha-row">
-              <GuestTurnstile
-                key={guestCaptchaResetKey}
-                onToken={onGuestCaptchaToken}
-                onExpired={onGuestCaptchaExpired}
-                onError={onGuestCaptchaError}
-              />
-              {guestCaptchaBlocking && canRefract && (
-                <p className="guest-captcha-hint">Complete the check to split.</p>
-              )}
-            </div>
-          )}
 
           {!mobileComposer && (
           <div className="input-footer">
