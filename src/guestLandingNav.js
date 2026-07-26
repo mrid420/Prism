@@ -1,5 +1,8 @@
-export const GUEST_HOME_PATH = "/home"
+export const GUEST_HOME_PATH = "/"
 export const GUEST_SIGN_IN_PATH = "/sign-in"
+
+/** Old bookmark / share links; normalized to `/` in the address bar. */
+const LEGACY_HOME_PATH = "/home"
 
 export const GUEST_NAV_SECTIONS = [
   { label: "What", href: "/what", sectionId: "what-is-prism" },
@@ -30,13 +33,18 @@ const LEGACY_HASH_TO_PATH = {
 }
 
 const GUEST_LANDING_PATHS = new Set([
-  "/",
   GUEST_HOME_PATH,
+  LEGACY_HOME_PATH,
   GUEST_SIGN_IN_PATH,
   ...GUEST_NAV_SECTIONS.map((section) => section.href),
 ])
 
 export const GUEST_LANDING_NAV_CLICK_EVENT = "guest-landing-nav-click"
+
+function normalizeGuestLandingPath(path) {
+  if (!path || path === LEGACY_HOME_PATH) return GUEST_HOME_PATH
+  return path
+}
 
 export function isGuestLandingPath(pathname = window.location.pathname) {
   return GUEST_LANDING_PATHS.has(pathname)
@@ -48,7 +56,7 @@ export function getGuestLandingPathFromLocation(
 ) {
   if (hash && LEGACY_HASH_TO_PATH[hash]) return LEGACY_HASH_TO_PATH[hash]
   if (pathname === GUEST_SIGN_IN_PATH) return GUEST_SIGN_IN_PATH
-  if (pathname === "/" || pathname === GUEST_HOME_PATH) return GUEST_HOME_PATH
+  if (pathname === GUEST_HOME_PATH || pathname === LEGACY_HOME_PATH) return GUEST_HOME_PATH
   if (SECTION_BY_PATH[pathname]) return pathname
   return ""
 }
@@ -118,7 +126,7 @@ export function resolveActiveGuestNavHref() {
 }
 
 export function setGuestLandingPath(path, { replace = false } = {}) {
-  const nextPath = path || GUEST_HOME_PATH
+  const nextPath = normalizeGuestLandingPath(path)
   if (!isGuestLandingPath(nextPath)) return
 
   const currentPath = window.location.pathname
@@ -150,7 +158,7 @@ export function scrollGuestSectionIntoView(pathOrHash) {
     path = LEGACY_HASH_TO_PATH[pathOrHash] ?? ""
   }
 
-  if (path === GUEST_HOME_PATH || path === "/") {
+  if (path === GUEST_HOME_PATH || path === LEGACY_HOME_PATH) {
     window.scrollTo({ top: 0, left: 0, behavior: "smooth" })
     return true
   }

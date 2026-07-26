@@ -1055,7 +1055,6 @@ body.modal-open {
 
 .guest-features-card--wide .guest-features-card__text {
   max-width: 48ch;
-  font-size: clamp(15px, 1.5vw, 20px);
 }
 
 .guest-features-card__text--lead {
@@ -1067,6 +1066,11 @@ body.modal-open {
   line-height: 1.2;
   text-align: left;
   opacity: 1;
+}
+
+/* Keep wide lead titles on the same size as the other feature cards. */
+.guest-features-card--wide .guest-features-card__text--lead {
+  font-size: clamp(15px, 1.5vw, 20px);
 }
 
 .guest-features-card--wide {
@@ -1210,11 +1214,6 @@ body.modal-open {
   font-weight: 400;
   font-variation-settings: "wght" 400;
   color: rgba(255, 255, 255, 0.72);
-}
-
-.guest-features-card--wide .guest-features-card__back-text {
-  font-size: clamp(18px, 2.4vw, 26px);
-  line-height: 1.45;
 }
 
 @media (hover: hover) and (pointer: fine) {
