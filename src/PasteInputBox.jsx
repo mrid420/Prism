@@ -527,7 +527,11 @@ export default function PasteInputBox({
 
   const isCollapsed = mobileComposer ? false : pasteBoxCollapsed
 
+  const showGuestCaptcha =
+    guestMode && guestCaptchaEnabled && !mobileComposer && !guestCaptchaReady
+
   return (
+    <>
     <div className={`input-box input-box-has-paste${guestPasteTutorialActive ? " input-box--tutorial" : ""}${mobileComposer ? " input-box-mobile-composer" : ""}${!showExtractionAnimation && hasAttachments ? " input-box-has-attachments" : ""}${isCollapsed ? " input-box-collapsed" : ""}${showExtractionAnimation ? " input-box-extracting" : ""}`}>
       {showExtractionAnimation ? (
         <div className="input-box-extracting-body" role="status" aria-live="polite">
@@ -663,19 +667,6 @@ export default function PasteInputBox({
                   placeholder={textareaPlaceholder}
                   aria-label={textareaAriaLabel}
                 />
-                {guestMode && guestCaptchaEnabled && !mobileComposer && !guestCaptchaReady && (
-                  <div className="guest-captcha-row">
-                    <GuestTurnstile
-                      key={guestCaptchaResetKey}
-                      onToken={onGuestCaptchaToken}
-                      onExpired={onGuestCaptchaExpired}
-                      onError={onGuestCaptchaError}
-                    />
-                    {guestCaptchaBlocking && canRefract && (
-                      <p className="guest-captcha-hint">Complete the check to split.</p>
-                    )}
-                  </div>
-                )}
                 {showPasteCopyButton && !mobileComposer && (
                   <button
                     className={`input-textarea-copy${copiedPasteChat ? " input-textarea-copy-copied" : ""}`}
@@ -742,5 +733,19 @@ export default function PasteInputBox({
         </>
       )}
     </div>
+    {showGuestCaptcha && (
+      <div className="guest-captcha-row">
+        <GuestTurnstile
+          key={guestCaptchaResetKey}
+          onToken={onGuestCaptchaToken}
+          onExpired={onGuestCaptchaExpired}
+          onError={onGuestCaptchaError}
+        />
+        {guestCaptchaBlocking && canRefract && (
+          <p className="guest-captcha-hint">Complete the check to split.</p>
+        )}
+      </div>
+    )}
+    </>
   )
 }
