@@ -4,6 +4,7 @@ import {
   handleGuestLimitError,
   sendError,
 } from '../lib/api/guestRequest.js'
+import { attachCaptchaSessionHeader } from '../lib/api/guestCaptchaSession.js'
 import { consumeGuestSplit, enforceGuestImportCharLimit } from '../lib/api/guestUsage.js'
 import {
   buildAuthenticatedUsageSnapshot,
@@ -50,6 +51,8 @@ export default async function handler(req, res) {
     if (handlePlanLimitError(res, error)) return
     return sendError(res, error)
   }
+
+  attachCaptchaSessionHeader(res, _authResult?.captchaSession)
 
   if (!wantsStream) {
     try {

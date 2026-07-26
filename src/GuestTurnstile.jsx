@@ -24,6 +24,13 @@ function loadTurnstileScript() {
 export default function GuestTurnstile({ onToken, onExpired, onError }) {
   const containerRef = useRef(null)
   const widgetIdRef = useRef(null)
+  const onTokenRef = useRef(onToken)
+  const onExpiredRef = useRef(onExpired)
+  const onErrorRef = useRef(onError)
+
+  onTokenRef.current = onToken
+  onExpiredRef.current = onExpired
+  onErrorRef.current = onError
 
   useEffect(() => {
     const siteKey = getTurnstileSiteKey()
@@ -38,12 +45,12 @@ export default function GuestTurnstile({ onToken, onExpired, onError }) {
         widgetIdRef.current = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
           theme: "auto",
-          callback: (token) => onToken?.(token),
-          "expired-callback": () => onExpired?.(),
-          "error-callback": () => onError?.(),
+          callback: (token) => onTokenRef.current?.(token),
+          "expired-callback": () => onExpiredRef.current?.(),
+          "error-callback": () => onErrorRef.current?.(),
         })
       })
-      .catch((error) => onError?.(error))
+      .catch((error) => onErrorRef.current?.(error))
 
     return () => {
       cancelled = true
@@ -52,7 +59,7 @@ export default function GuestTurnstile({ onToken, onExpired, onError }) {
         widgetIdRef.current = null
       }
     }
-  }, [onToken, onExpired, onError])
+  }, [])
 
   return (
     <div

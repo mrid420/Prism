@@ -4,6 +4,7 @@ import {
   handleGuestLimitError,
   sendError,
 } from '../lib/api/guestRequest.js'
+import { attachCaptchaSessionHeader } from '../lib/api/guestCaptchaSession.js'
 import {
   buildAuthenticatedUsageSnapshot,
   enforceUserSearch,
@@ -35,6 +36,8 @@ export default async function handler(req, res) {
     if (handlePlanLimitError(res, error)) return
     return sendError(res, error)
   }
+
+  attachCaptchaSessionHeader(res, _authResult?.captchaSession)
 
   try {
     const result = await searchNotes(question, notes)

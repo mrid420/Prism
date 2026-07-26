@@ -7,6 +7,7 @@ import {
   handleGuestLimitError,
   sendError,
 } from '../lib/api/guestRequest.js'
+import { attachCaptchaSessionHeader } from '../lib/api/guestCaptchaSession.js'
 import { createPostHogClient, resolveDistinctId, resolveSessionId } from '../lib/api/posthog.js'
 import {
   isChatGptShareUrl,
@@ -2159,6 +2160,8 @@ export default async function handler(req, res) {
     if (handleGuestLimitError(res, error)) return
     return sendError(res, error)
   }
+
+  attachCaptchaSessionHeader(res, _authResult?.captchaSession)
 
   const _distinctId = resolveDistinctId(req, _authResult?.user, _authResult?.fingerprintHash)
   const _sessionId = resolveSessionId(req)

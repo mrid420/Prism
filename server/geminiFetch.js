@@ -5,6 +5,7 @@ import {
   handleGuestLimitError,
   sendError,
 } from '../lib/api/guestRequest.js'
+import { attachCaptchaSessionHeader } from '../lib/api/guestCaptchaSession.js'
 import { isGeminiShareUrl } from './geminiUrl.js'
 
 function normalizeText(text) {
@@ -339,12 +340,15 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Only Gemini share links are supported on this endpoint.' })
   }
 
+  let authResult
   try {
-    await enforceGuestRequestLimits(req, res)
+    authResult = await enforceGuestRequestLimits(req, res)
   } catch (error) {
     if (handleGuestLimitError(res, error)) return
     return sendError(res, error)
   }
+
+  attachCaptchaSessionHeader(res, authResult?.captchaSession)
 
   try {
     const { messages, debug } = await fetchGeminiConversation(url)

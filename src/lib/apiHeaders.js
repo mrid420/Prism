@@ -1,7 +1,11 @@
 import { supabase } from './supabase.js'
 import { getDeviceFingerprint } from './guestFingerprint.js'
 
-export async function buildPrismApiHeaders({ guest = false, captchaToken = '' } = {}) {
+export async function buildPrismApiHeaders({
+  guest = false,
+  captchaToken = '',
+  captchaSession = '',
+} = {}) {
   const headers = {}
 
   if (!guest) {
@@ -14,8 +18,12 @@ export async function buildPrismApiHeaders({ guest = false, captchaToken = '' } 
 
   // Guests (and signed-out callers) must send a device id for rate-limited routes.
   headers['X-Prism-Device-Id'] = await getDeviceFingerprint()
+  const trimmedSession = String(captchaSession || '').trim()
+  if (guest && trimmedSession) {
+    headers['X-Prism-Captcha-Session'] = trimmedSession
+  }
   const trimmedCaptchaToken = String(captchaToken || '').trim()
-  if (guest && trimmedCaptchaToken) {
+  if (guest && trimmedCaptchaToken && !trimmedSession) {
     headers['X-Prism-Captcha-Token'] = trimmedCaptchaToken
   }
   return headers

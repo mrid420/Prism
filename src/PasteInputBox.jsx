@@ -678,7 +678,7 @@ export default function PasteInputBox({
             </div>
           </div>
 
-          {guestMode && guestCaptchaEnabled && !mobileComposer && (
+          {guestMode && guestCaptchaEnabled && !mobileComposer && !guestCaptchaReady && (
             <div className="guest-captcha-row">
               <GuestTurnstile
                 key={guestCaptchaResetKey}

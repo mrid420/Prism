@@ -7940,6 +7940,8 @@ export default function App() {
   const [guestPasteTutorialStep, setGuestPasteTutorialStep] = useState(0)
   const guestPasteBlockRef = useRef(null)
   const guestCaptchaTokenRef = useRef("")
+  const guestCaptchaSessionRef = useRef("")
+  const guestCaptchaExpiryTimeoutRef = useRef(null)
   const [guestCaptchaReady, setGuestCaptchaReady] = useState(false)
   const [guestCaptchaResetKey, setGuestCaptchaResetKey] = useState(0)
   const guestCaptchaEnabled = isGuestCaptchaEnabled()
@@ -9282,24 +9284,110 @@ export default function App() {
     setPasteInputRevision(revision => revision + 1)
   }, [])
 
+  const clearGuestCaptchaExpiryTimeout = useCallback(() => {
+    if (guestCaptchaExpiryTimeoutRef.current != null) {
+      window.clearTimeout(guestCaptchaExpiryTimeoutRef.current)
+      guestCaptchaExpiryTimeoutRef.current = null
+    }
+  }, [])
+
   const resetGuestCaptcha = useCallback(() => {
+    clearGuestCaptchaExpiryTimeout()
     guestCaptchaTokenRef.current = ""
+    guestCaptchaSessionRef.current = ""
     setGuestCaptchaReady(false)
     setGuestCaptchaResetKey(key => key + 1)
-  }, [])
+  }, [clearGuestCaptchaExpiryTimeout])
 
-  const handleGuestCaptchaToken = useCallback((token) => {
-    guestCaptchaTokenRef.current = token || ""
-    setGuestCaptchaReady(Boolean(token))
-  }, [])
+  const applyGuestCaptchaSession = useCallback((sessionToken, expiresIn, expiresAt) => {
+    const token = String(sessionToken || "").trim()
+    if (!token) return false
+
+    guestCaptchaSessionRef.current = token
+    guestCaptchaTokenRef.current = ""
+    setGuestCaptchaReady(true)
+
+    clearGuestCaptchaExpiryTimeout()
+    let ttlMs = 0
+    if (Number.isFinite(Number(expiresAt))) {
+      ttlMs = Math.max(Number(expiresAt) - Date.now(), 0)
+    } else if (Number.isFinite(Number(expiresIn))) {
+      ttlMs = Math.max(Number(expiresIn) * 1000, 0)
+    } else {
+      ttlMs = 10 * 60 * 1000
+    }
+    if (ttlMs > 0) {
+      guestCaptchaExpiryTimeoutRef.current = window.setTimeout(() => {
+        guestCaptchaSessionRef.current = ""
+        setGuestCaptchaReady(false)
+        setGuestCaptchaResetKey(key => key + 1)
+      }, ttlMs)
+    }
+    return true
+  }, [clearGuestCaptchaExpiryTimeout])
+
+  const handleGuestCaptchaToken = useCallback(async (token) => {
+    const trimmed = String(token || "").trim()
+    if (!trimmed) {
+      resetGuestCaptcha()
+      return
+    }
+
+    guestCaptchaTokenRef.current = trimmed
+    try {
+      const headers = await buildPrismApiHeaders({
+        guest: true,
+        captchaToken: trimmed,
+      })
+      const response = await fetch("/api/guest/captcha", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...headers,
+        },
+        body: "{}",
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw Object.assign(
+          new Error(data.error || "Verification failed. Please try the check again."),
+          { code: data.code, status: response.status },
+        )
+      }
+
+      const sessionFromHeader = response.headers.get("X-Prism-Captcha-Session")
+      const sessionToken = data.sessionToken || sessionFromHeader
+      if (!applyGuestCaptchaSession(sessionToken, data.expiresIn, data.expiresAt)) {
+        throw new Error("Verification failed. Please try the check again.")
+      }
+    } catch (error) {
+      resetGuestCaptcha()
+      if (error?.message) setError(error.message)
+    }
+  }, [applyGuestCaptchaSession, resetGuestCaptcha])
 
   const handleGuestCaptchaExpired = useCallback(() => {
+    if (guestCaptchaSessionRef.current) return
     resetGuestCaptcha()
   }, [resetGuestCaptcha])
 
   const handleGuestCaptchaError = useCallback(() => {
+    if (guestCaptchaSessionRef.current) return
     resetGuestCaptcha()
   }, [resetGuestCaptcha])
+
+  useEffect(() => {
+    if (user) {
+      clearGuestCaptchaExpiryTimeout()
+      guestCaptchaTokenRef.current = ""
+      guestCaptchaSessionRef.current = ""
+      setGuestCaptchaReady(false)
+    }
+  }, [user, clearGuestCaptchaExpiryTimeout])
+
+  useEffect(() => () => {
+    clearGuestCaptchaExpiryTimeout()
+  }, [clearGuestCaptchaExpiryTimeout])
 
   async function handleRefract({ input: pasteInput, pendingSourceAttachments }) {
     const continuingConversationId = activeConversationId
@@ -9332,7 +9420,11 @@ export default function App() {
         setGuestLimitModalOpen(true)
         return
       }
-      if (guestCaptchaEnabled && !guestCaptchaTokenRef.current) {
+      if (
+        guestCaptchaEnabled &&
+        !guestCaptchaSessionRef.current &&
+        !guestCaptchaTokenRef.current
+      ) {
         setError("Complete the verification check before splitting.")
         setInputCollapsed(false)
         return
@@ -9361,10 +9453,22 @@ export default function App() {
     let completedDisplayResult = null
 
     try {
-      const apiRequestHeaders = await buildPrismApiHeaders({
+      let apiRequestHeaders = await buildPrismApiHeaders({
         guest: !user,
         captchaToken: guestCaptchaTokenRef.current,
+        captchaSession: guestCaptchaSessionRef.current,
       })
+      const syncCaptchaSessionFromResponse = (response) => {
+        if (user || !response?.headers) return
+        const sessionToken = response.headers.get("X-Prism-Captcha-Session")
+        if (!sessionToken) return
+        applyGuestCaptchaSession(sessionToken)
+        apiRequestHeaders = {
+          ...apiRequestHeaders,
+          "X-Prism-Captcha-Session": sessionToken,
+        }
+        delete apiRequestHeaders["X-Prism-Captcha-Token"]
+      }
       let sourceType = uploadedFileAttachments.length === 1 && !pendingLinks.length && !inputText
         ? "file"
         : "paste"
@@ -9398,6 +9502,7 @@ export default function App() {
             },
             body: JSON.stringify({ url: link.url }),
           })
+          syncCaptchaSessionFromResponse(res)
           const data = await readJsonResponse(res)
           if (!res.ok) {
             const fetchError = new Error(`${data?.error || "Failed to fetch conversation"}${formatFetchChatDebug(data?.debug)}`)
@@ -9439,6 +9544,7 @@ export default function App() {
             },
             body: JSON.stringify({ url: text }),
           })
+          syncCaptchaSessionFromResponse(res)
           const data = await readJsonResponse(res)
           if (!res.ok) {
             const fetchError = new Error(`${data?.error || "Failed to fetch conversation"}${formatFetchChatDebug(data?.debug)}`)
@@ -9782,12 +9888,18 @@ export default function App() {
 
   const fetchLinkTranscript = useCallback(async (url) => {
     if (!url) return ""
-    if (!user && guestCaptchaEnabled && !guestCaptchaTokenRef.current) {
+    if (
+      !user &&
+      guestCaptchaEnabled &&
+      !guestCaptchaSessionRef.current &&
+      !guestCaptchaTokenRef.current
+    ) {
       throw new Error("Complete the verification check before fetching links.")
     }
     const apiRequestHeaders = await buildPrismApiHeaders({
       guest: !user,
       captchaToken: guestCaptchaTokenRef.current,
+      captchaSession: guestCaptchaSessionRef.current,
     })
     const res = await fetch(fetchChatApiPath(url), {
       method: "POST",
@@ -9797,12 +9909,16 @@ export default function App() {
       },
       body: JSON.stringify({ url }),
     })
+    const sessionToken = res.headers.get("X-Prism-Captcha-Session")
+    if (!user && sessionToken) {
+      applyGuestCaptchaSession(sessionToken)
+    }
     const data = await readJsonResponse(res)
     if (!res.ok) {
       throw new Error(data?.error || "Failed to fetch conversation.")
     }
     return typeof data?.transcript === "string" ? data.transcript : ""
-  }, [guestCaptchaEnabled, user])
+  }, [applyGuestCaptchaSession, guestCaptchaEnabled, user])
 
   function handleNewChat() {
     closeMobileSidebar()
