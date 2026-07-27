@@ -898,7 +898,11 @@ function PrivacySettingsPanel({ onExportData }) {
         </SettingsField>
 
         <SettingsField label="Privacy policy" className="settings-field-align-center">
-          <button type="button" className="btn-ghost settings-action-button">
+          <button
+            type="button"
+            className="btn-ghost settings-action-button"
+            onClick={() => window.open("/privacy-policy", "_blank", "noopener,noreferrer")}
+          >
             View privacy policy
           </button>
         </SettingsField>

@@ -103,9 +103,10 @@ export default function AuthForm({ active = true }) {
             <br className="auth-modal-legal__br auth-modal-legal__br--desktop" />
             {" "}
             <a
-              href="#privacy-notice"
+              href="/privacy-policy"
               className="auth-modal-legal__link"
-              onClick={(event) => event.preventDefault()}
+              target="_blank"
+              rel="noopener noreferrer"
             >
               Privacy Notice
             </a>

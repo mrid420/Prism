@@ -1,4 +1,3 @@
-// TODO: point at privacy policy page or file download when available.
 const PRIVACY_POLICY_HREF = "/privacy-policy"
 
 export default function GuestPrivacy() {
@@ -21,7 +20,6 @@ export default function GuestPrivacy() {
           <a
             href={PRIVACY_POLICY_HREF}
             className="guest-privacy-policy-link guest-what-is-prism-lead"
-            onClick={(event) => event.preventDefault()}
           >
             Read the full privacy policy
           </a>

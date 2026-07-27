@@ -573,6 +573,22 @@ export default function PasteInputBox({
           </div>
         )}
         <div className="input-header-actions">
+          {!isCollapsed && (
+            <div
+              className="input-header-split-mode"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <SplitModeMenu
+                mode={splitMode}
+                customKeywords={customKeywords}
+                onModeChange={handleSplitModeChange}
+                onCustomKeywordsChange={onCustomKeywordsChange}
+                disabled={loading}
+                tutorialGlow={guestPasteTutorialStep === 3}
+                tutorialAwaitingSelection={guestPasteTutorialStep === 3}
+              />
+            </div>
+          )}
           {inputCollapseEnabled && (
             <button
               className="input-collapse-button"
@@ -593,20 +609,6 @@ export default function PasteInputBox({
               />
             </button>
           )}
-          <div
-            className="input-header-split-mode"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <SplitModeMenu
-              mode={splitMode}
-              customKeywords={customKeywords}
-              onModeChange={handleSplitModeChange}
-              onCustomKeywordsChange={onCustomKeywordsChange}
-              disabled={loading}
-              tutorialGlow={guestPasteTutorialStep === 3}
-              tutorialAwaitingSelection={guestPasteTutorialStep === 3}
-            />
-          </div>
         </div>
       </div>
       )}

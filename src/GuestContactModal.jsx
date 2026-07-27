@@ -259,7 +259,8 @@ export default function GuestContactModal({ open, onClose }) {
                 <a
                   href={PRIVACY_POLICY_HREF}
                   className="guest-contact-legal__link"
-                  onClick={(event) => event.preventDefault()}
+                  target="_blank"
+                  rel="noopener noreferrer"
                 >
                   privacy policy
                 </a>
