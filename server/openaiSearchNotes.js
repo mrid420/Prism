@@ -5,6 +5,7 @@ import {
   sendError,
 } from '../lib/api/guestRequest.js'
 import { attachCaptchaSessionHeader } from '../lib/api/guestCaptchaSession.js'
+import { consumeGuestSearch } from '../lib/api/guestUsage.js'
 import {
   buildAuthenticatedUsageSnapshot,
   enforceUserSearch,
@@ -24,12 +25,15 @@ export default async function handler(req, res) {
   const notes = Array.isArray(body?.notes) ? body.notes : []
 
   let _authResult
+  let guestSearchUsage = null
 
   try {
     _authResult = await enforceGuestRequestLimits(req, res, { consumeSplit: false })
 
     if (_authResult.user) {
       await enforceUserSearch(_authResult.user)
+    } else {
+      guestSearchUsage = await consumeGuestSearch(_authResult.fingerprintHash, { req })
     }
   } catch (error) {
     if (handleGuestLimitError(res, error)) return
@@ -65,8 +69,10 @@ export default async function handler(req, res) {
     return res.status(200).json({
       ...result,
       ...(planUsage ? { planUsage } : {}),
+      ...(guestSearchUsage ? { guestSearchUsage } : {}),
     })
   } catch (error) {
+    if (handleGuestLimitError(res, error)) return
     if (handlePlanLimitError(res, error)) return
     const statusCode = error.message?.includes('Enter a question') ||
       error.message?.includes('do not have any saved notes')

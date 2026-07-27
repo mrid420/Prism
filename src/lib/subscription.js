@@ -60,6 +60,7 @@ export function getSubscriptionTierLabel(tier) {
 }
 
 export function canExportForAccount(user, profile) {
+  // UI hint only — local downloads must also call /api/export/authorize.
   return canUseFeature(resolveAccountAccess(user, profile), 'export')
 }
 

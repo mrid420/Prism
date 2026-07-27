@@ -41,7 +41,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Guest device identification is required.' })
     }
 
-    const usage = await getGuestSplitUsage(fingerprintHash)
+    const usage = await getGuestSplitUsage(fingerprintHash, { req })
     return res.status(200).json({
       guest: true,
       useCount: usage.useCount,

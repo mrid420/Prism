@@ -44,7 +44,7 @@ export default async function handler(req, res) {
       await enforceUserImport(_authResult.user, transcript)
     } else {
       enforceGuestImportCharLimit(transcript)
-      guestUsage = await consumeGuestSplit(_authResult.fingerprintHash)
+      guestUsage = await consumeGuestSplit(_authResult.fingerprintHash, { req })
     }
   } catch (error) {
     if (handleGuestLimitError(res, error)) return

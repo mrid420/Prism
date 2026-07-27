@@ -5225,6 +5225,7 @@ html[data-theme="light"] .note-card-modal-overlay .note-card-footer-menu .nav-sh
 }
 
 .hero-title-guest-line2-accent {
+  font-weight: 600;
   background: linear-gradient(
     90deg,
     #8b6ad4,

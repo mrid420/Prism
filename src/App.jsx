@@ -140,8 +140,8 @@ import { DEFAULT_SPLIT_MODE } from "./lib/pasteDefaults.js"
 import { isExportDestinationEnabled } from "./lib/exportDestinations.js"
 import { applyCardDensityToFeedNotes } from "./lib/noteFeedLayout.js"
 import { exportPrismDataToMarkdown } from "./lib/dataExport.js"
+import { authorizeExportFromServer } from "./lib/exportAuthorize.js"
 import {
-  canExportForAccount,
   DEFAULT_PLAN_ID,
   getAccountLimits,
   getPlanLimit,
@@ -930,6 +930,7 @@ function SearchSessionItem({
   rowCapacity,
   onViewConversation,
   onExportDestination,
+  onAuthorizeExport,
 }) {
   const isMobileViewport = useIsMobileViewport()
   const expanded = session.isExpanded === true
@@ -993,6 +994,7 @@ function SearchSessionItem({
                     onColorChange={() => {}}
                     onViewConversation={() => onViewConversation(note)}
                     onExportDestination={(destination) => onExportDestination?.(note, destination)}
+                    onAuthorizeExport={onAuthorizeExport}
                   />
                 )}
               />
@@ -1019,6 +1021,7 @@ function SearchModalFlow({
   onSignIn,
   onViewConversation,
   onExportDestination,
+  onAuthorizeExport,
 }) {
   const titleId = useId()
   const rowCapacity = useNoteFeedRowCapacity("compact")
@@ -1087,6 +1090,7 @@ function SearchModalFlow({
                     rowCapacity={rowCapacity}
                     onViewConversation={onViewConversation}
                     onExportDestination={onExportDestination}
+                    onAuthorizeExport={onAuthorizeExport}
                   />
                 ))}
               </div>
@@ -2146,6 +2150,7 @@ function NoteCardExpandedModal({
   onColorChange,
   onViewConversation,
   onExportDestination,
+  onAuthorizeExport,
   onRename,
   onDelete,
 }) {
@@ -2216,6 +2221,10 @@ function NoteCardExpandedModal({
   async function handleExportSelect(destination) {
     setFooterMenu(null)
     if (destination === "png") {
+      if (onAuthorizeExport) {
+        const allowed = await onAuthorizeExport()
+        if (!allowed) return
+      }
       try {
         const { exportNoteCardAsPng } = await import("./lib/exportNoteCardPng.js")
         await exportNoteCardAsPng(modalCardRef.current, { title: note.title, number: displayNumber })
@@ -2356,6 +2365,7 @@ const NoteCard = memo(function NoteCard({
   onColorChange,
   onViewConversation,
   onExportDestination,
+  onAuthorizeExport,
   onRename,
   onDelete,
 }) {
@@ -2497,6 +2507,10 @@ const NoteCard = memo(function NoteCard({
   }, [isMobileViewport, isEditing, onToggleSelect, selectionMode, openExpandedView])
 
   async function handleExportPng() {
+    if (onAuthorizeExport) {
+      const allowed = await onAuthorizeExport()
+      if (!allowed) return
+    }
     try {
       const { exportNoteCardAsPng } = await import("./lib/exportNoteCardPng.js")
       await exportNoteCardAsPng(cardRef.current, { title, number })
@@ -2709,6 +2723,7 @@ const NotesFeedNoteCard = memo(function NotesFeedNoteCard({
       onColorChange={(nextColorIndex) => handlers.onColorChange(noteColorKey, nextColorIndex)}
       onViewConversation={() => handlers.onViewConversation(note)}
       onExportDestination={(destination) => handlers.onExportDestination(note, destination)}
+      onAuthorizeExport={handlers.onAuthorizeExport}
       onRename={(nextValues) => handlers.onRename(note, index, nextValues)}
       onDelete={() => handlers.onDelete(note, index)}
     />
@@ -8220,6 +8235,7 @@ export default function App() {
     onColorChange: (...args) => notesFeedHandlersRef.current.onColorChange?.(...args),
     onViewConversation: (...args) => notesFeedHandlersRef.current.onViewConversation?.(...args),
     onExportDestination: (...args) => notesFeedHandlersRef.current.onExportDestination?.(...args),
+    onAuthorizeExport: (...args) => notesFeedHandlersRef.current.onAuthorizeExport?.(...args),
     onRename: (...args) => notesFeedHandlersRef.current.onRename?.(...args),
     onDelete: (...args) => notesFeedHandlersRef.current.onDelete?.(...args),
   }), [])
@@ -8666,6 +8682,8 @@ export default function App() {
   }
 
   async function handleExportAllData() {
+    if (!(await ensureExportAllowed())) return
+
     if (user) {
       let exportConversations = await loadAllConversationsForExport()
 
@@ -10404,11 +10422,43 @@ export default function App() {
     setDeleteConfirm({ itemType: "note", mode: "permanent", item: note, index })
   }
 
+  async function ensureExportAllowed() {
+    if (!user) return true
+
+    if (planUsage && planUsage.guest === false && planUsage.features?.export === false) {
+      openPlanLimitModal(setPlanLimitModal, {
+        limitKey: "export",
+        limits: planUsage.limits ?? getAccountLimits(user, profile),
+      })
+      return false
+    }
+
+    try {
+      const data = await authorizeExportFromServer()
+      if (data?.planUsage) {
+        applyPlanUsageUpdate(setPlanUsage, data.planUsage)
+      }
+      return true
+    } catch (error) {
+      if (applyPlanLimitError(error, { setPlanLimitModal, setPlanUsage })) {
+        return false
+      }
+      openPlanLimitModal(setPlanLimitModal, {
+        limitKey: "export",
+        message: error.message,
+        limits: planUsage?.limits ?? getAccountLimits(user, profile),
+      })
+      return false
+    }
+  }
+
   async function handleShareConversation(conversation, destination) {
     setHistoryError("")
     try {
+      if (!(await ensureExportAllowed())) return null
+
       if (destination === "logseq") {
-        await openLogseqExport(conversation)
+        await openLogseqExport(conversation, { skipAuthorize: true })
         return null
       }
 
@@ -10561,9 +10611,11 @@ export default function App() {
     }
   }
 
-  async function openLogseqExport(conversation, { selectedEntries = null } = {}) {
+  async function openLogseqExport(conversation, { selectedEntries = null, skipAuthorize = false } = {}) {
     setHistoryError("")
     try {
+      if (!skipAuthorize && !(await ensureExportAllowed())) return
+
       let context = buildLogseqExportContext(conversation, { selectedEntries })
 
       if (!context) {
@@ -10590,9 +10642,11 @@ export default function App() {
     }
   }
 
-  async function openObsidianExport(conversation, { selectedEntries = null } = {}) {
+  async function openObsidianExport(conversation, { selectedEntries = null, skipAuthorize = false } = {}) {
     setHistoryError("")
     try {
+      if (!skipAuthorize && !(await ensureExportAllowed())) return
+
       let context = buildObsidianExportContext(conversation, { selectedEntries })
 
       if (!context) {
@@ -10623,6 +10677,8 @@ export default function App() {
       openAuthModal()
       return
     }
+
+    if (!(await ensureExportAllowed())) return
 
     setHistoryError("")
     try {
@@ -10661,6 +10717,8 @@ export default function App() {
       openAuthModal()
       return
     }
+
+    if (!(await ensureExportAllowed())) return
 
     setHistoryError("")
     try {
@@ -10719,6 +10777,8 @@ export default function App() {
       return
     }
 
+    if (!(await ensureExportAllowed())) return
+
     setHistoryError("")
     try {
       const title = conversation?.title || "Prism notes"
@@ -10758,6 +10818,8 @@ export default function App() {
       return
     }
 
+    if (!(await ensureExportAllowed())) return
+
     if (!conversation?.id || conversation.id === activeConversationId) {
       const context = buildNotionExportContextForActiveConversation(conversation)
       if (!context.notes.length) {
@@ -10785,6 +10847,8 @@ export default function App() {
       setHistoryError("This chat has no notes to share yet.")
       return
     }
+
+    if (!(await ensureExportAllowed())) return
 
     if (!conversation?.id || conversation.id === activeConversationId) {
       const context = buildNotionExportContextForActiveConversation(conversation)
@@ -10815,6 +10879,8 @@ export default function App() {
       return
     }
 
+    if (!(await ensureExportAllowed())) return
+
     const selectedEntries = selectedNoteEntries.length > 0 ? selectedNoteEntries : null
 
     if (!conversation?.id || conversation.id === activeConversationId) {
@@ -10828,7 +10894,7 @@ export default function App() {
       return
     }
 
-    await openLogseqExport(conversation, { selectedEntries })
+    await openLogseqExport(conversation, { selectedEntries, skipAuthorize: true })
   }
 
   async function handleNavObsidianExport(conversation) {
@@ -10843,6 +10909,8 @@ export default function App() {
       return
     }
 
+    if (!(await ensureExportAllowed())) return
+
     const selectedEntries = selectedNoteEntries.length > 0 ? selectedNoteEntries : null
 
     if (!conversation?.id || conversation.id === activeConversationId) {
@@ -10856,7 +10924,7 @@ export default function App() {
       return
     }
 
-    await openObsidianExport(conversation, { selectedEntries })
+    await openObsidianExport(conversation, { selectedEntries, skipAuthorize: true })
   }
 
   async function handleExportSingleNote(note, destination) {
@@ -10869,13 +10937,7 @@ export default function App() {
 
     if (!isExportDestinationEnabled(destination, exportPreferences)) return
 
-    if (user && !canExportForAccount(user, profile)) {
-      openPlanLimitModal(setPlanLimitModal, {
-        limitKey: "export",
-        limits: getAccountLimits(user, profile),
-      })
-      return
-    }
+    if (!(await ensureExportAllowed())) return
 
     if (destination === "notion") {
       if (!user) {
@@ -11227,6 +11289,7 @@ export default function App() {
     },
     onViewConversation: handleViewNoteConversation,
     onExportDestination: handleExportSingleNote,
+    onAuthorizeExport: ensureExportAllowed,
     onRename: handleRenameNote,
     onDelete: requestDeleteNote,
   }
@@ -11494,6 +11557,7 @@ export default function App() {
           }}
           onViewConversation={() => handleViewNoteConversation(expandedFeedEntry.note)}
           onExportDestination={(destination) => handleExportSingleNote(expandedFeedEntry.note, destination)}
+          onAuthorizeExport={ensureExportAllowed}
           onRename={(nextValues) => handleRenameNote(expandedFeedEntry.note, expandedFeedEntry.index, nextValues)}
           onDelete={() => requestDeleteNote(expandedFeedEntry.note, expandedFeedEntry.index)}
         />,
@@ -11626,6 +11690,7 @@ export default function App() {
         }}
         onViewConversation={handleViewNoteConversation}
         onExportDestination={handleExportSingleNote}
+        onAuthorizeExport={ensureExportAllowed}
       />
 
       <div
@@ -11844,17 +11909,17 @@ export default function App() {
                 ? authenticatedHeroTitle
                 : (
                   <span className="hero-title-guest-line2">
-                    Remember{" "}
                     <span className="hero-title-guest-line2-accent">
-                      Ever<span className="hero-title-guest-line2-accent-kerning-y">y</span>
-                      <span className="hero-title-guest-line2-accent-kerning-yt">thing</span>
+                      Stop losing
                     </span>
+                    <br />
+                    good ideas in AI chats
                   </span>
                 )}
           </h1>
           {!activeConversationId && !activeCluster && !sessionHeroTitle && (
             <p className="hero-subtitle">
-              {user ? "What do you want to remember today?" : "Paste it. Prism splits it."}
+              {user ? "What do you want to remember today?" : "No more infinite scrolling."}
             </p>
           )}
         </div>

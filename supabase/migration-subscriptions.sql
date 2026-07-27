@@ -13,7 +13,8 @@ where subscription_tier is null or trim(subscription_tier) = '';
 
 -- Admin role is not granted from application source. Set it with the service role:
 --   update public.profiles set role = 'admin' where email = 'you@example.com';
--- Or list admin emails in the ADMIN_EMAILS environment variable.
+-- Or list admin emails in the server-only ADMIN_EMAILS environment variable
+-- (never VITE_ADMIN_EMAILS — that would expose admins in the client bundle).
 
 create table if not exists public.user_usage (
   user_id uuid not null references public.profiles(id) on delete cascade,
