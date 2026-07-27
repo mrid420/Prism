@@ -593,6 +593,20 @@ export default function PasteInputBox({
               />
             </button>
           )}
+          <div
+            className="input-header-split-mode"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <SplitModeMenu
+              mode={splitMode}
+              customKeywords={customKeywords}
+              onModeChange={handleSplitModeChange}
+              onCustomKeywordsChange={onCustomKeywordsChange}
+              disabled={loading}
+              tutorialGlow={guestPasteTutorialStep === 3}
+              tutorialAwaitingSelection={guestPasteTutorialStep === 3}
+            />
+          </div>
         </div>
       </div>
       )}
@@ -716,15 +730,6 @@ export default function PasteInputBox({
                   {getSplitButtonLabel(loading, loadingMessage)}
                 </span>
               </button>
-              <SplitModeMenu
-                mode={splitMode}
-                customKeywords={customKeywords}
-                onModeChange={handleSplitModeChange}
-                onCustomKeywordsChange={onCustomKeywordsChange}
-                disabled={loading}
-                tutorialGlow={guestPasteTutorialStep === 3}
-                tutorialAwaitingSelection={guestPasteTutorialStep === 3}
-              />
             </div>
           </div>
           )}
