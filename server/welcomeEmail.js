@@ -102,29 +102,33 @@ function extractSignupRecord(body) {
 function buildWelcomeBodies({ name, appOrigin }) {
   const displayName = name || 'there'
   const ctaUrl = appOrigin.replace(/\/$/, '')
+  const tutorialBase = /localhost|127\.0\.0\.1/.test(ctaUrl) ? 'https://goprism.io' : ctaUrl
+  const tutorialUrl = `${tutorialBase}/chats?tutorial=1`
 
   const text = [
-    `Hi ${displayName},`,
+    `Hello ${displayName},`,
     '',
-    'Welcome to Prism — glad you are here.',
+    'Welcome!',
+    'My name is Mridul Bhagat and I am the founder of Prism.',
+    'We started Prism because we wanted a better way to organise AI conversations.',
+    'Prism lets you split your long chat threads into manageable chunks.',
+    `Follow this tutorial ${tutorialUrl}`,
     '',
-    'Prism helps you turn long transcripts and research into clear, searchable notes.',
-    `Open Prism whenever you are ready: ${ctaUrl}`,
     '',
-    '— The Prism team',
+    '',
+    'Thank you.',
   ].join('\n')
-
   const html = `
     <div style="font-family: ui-sans-serif, system-ui, sans-serif; line-height: 1.55; color: #111; max-width: 560px;">
-      <p style="margin: 0 0 16px;">Hi ${escapeHtml(displayName)},</p>
-      <p style="margin: 0 0 16px;">Welcome to Prism — glad you are here.</p>
-      <p style="margin: 0 0 16px;">Prism helps you turn long transcripts and research into clear, searchable notes.</p>
+      <p style="margin: 0 0 16px;">Hello ${escapeHtml(displayName)},</p>
+      <p style="margin: 0 0 16px;">Welcome!</p>
+      <p style="margin: 0 0 16px;">My name is Mridul Bhagat and I am the founder of Prism.</p>
+      <p style="margin: 0 0 16px;">We started Prism because we wanted a better way to organise AI conversations.</p>
+      <p style="margin: 0 0 16px;">Prism lets you split your long chat threads into manageable chunks.</p>
       <p style="margin: 0 0 24px;">
-        <a href="${escapeHtml(ctaUrl)}" style="display: inline-block; padding: 10px 16px; background: #111; color: #fff; text-decoration: none; border-radius: 6px;">
-          Open Prism
-        </a>
+        <a href="${escapeHtml(tutorialUrl)}" style="color: #111; text-decoration: underline;">Follow this tutorial</a>
       </p>
-      <p style="margin: 0; color: #555;">— The Prism team</p>
+      <p style="margin: 0;">Thank you.</p>
     </div>
   `.trim()
 

@@ -11133,6 +11133,20 @@ export default function App() {
   }, [pasteTutorialAvailable])
 
   useEffect(() => {
+    if (!pasteTutorialAvailable) return
+
+    const params = new URLSearchParams(window.location.search)
+    const tutorial = params.get("tutorial")
+    if (tutorial !== "1" && tutorial !== "paste") return
+
+    params.delete("tutorial")
+    const nextSearch = params.toString()
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash || ""}`
+    window.history.replaceState({}, "", nextUrl)
+    setGuestPasteTutorialStep(1)
+  }, [pasteTutorialAvailable])
+
+  useEffect(() => {
     if (!guestPasteTutorialStep) return undefined
 
     const handlePointerDown = (event) => {
