@@ -30,6 +30,7 @@ import googleIcon from "../assets/google.svg"
 import obsidianIcon from "../assets/obsidian logo.svg"
 import logseqIcon from "../assets/logseq logo.png"
 import picIcon from "../assets/pic.svg"
+import aiStarIcon from "../assets/aistar.svg"
 import txtIcon from "../assets/txt.svg"
 import PasteInputBox from "./PasteInputBox.jsx"
 import SlideModalShell from "./SlideModalShell.jsx"
@@ -11362,6 +11363,12 @@ export default function App() {
             className={`input-box notes-search-form notes-search-form-inline${conversationQuery.trim() || conversationSearchFocused ? " notes-search-form-inline--expanded" : ""}`}
             onSubmit={handleConversationNotesSearch}
           >
+          <img
+            className="notes-search-input-icon"
+            src={aiStarIcon}
+            alt=""
+            aria-hidden="true"
+          />
           <input
             className="notes-search-input"
             value={conversationQuery}

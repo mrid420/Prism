@@ -8140,8 +8140,22 @@ html[data-theme="light"] .app:not(.app-guest) .notes-batch-color-filter-button-o
   border-radius: 0;
   background: transparent;
   padding: var(--input-header-padding);
+  padding-left: 0;
   outline: none;
   box-shadow: none;
+}
+
+.notes-search-form-inline.input-box .notes-search-input-icon {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  align-self: center;
+  margin-left: 16px;
+  margin-right: 8px;
+  pointer-events: none;
+  opacity: var(--input-textarea-hint-opacity);
 }
 
 .notes-search-form-inline.input-box .notes-search-input::placeholder {
