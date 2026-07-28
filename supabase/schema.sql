@@ -13,8 +13,12 @@ create table if not exists public.profiles (
   last_login_at timestamptz,
   subscription_tier text not null default 'free',
   role text not null default 'user',
+  welcome_email_sent_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+alter table if exists public.profiles
+  add column if not exists welcome_email_sent_at timestamptz;
 
 create table if not exists public.conversations (
   id uuid primary key default gen_random_uuid(),
