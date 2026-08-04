@@ -144,6 +144,79 @@ export async function signInWithPassword({ email, password }) {
   return data
 }
 
+function usernameFromEmail(email) {
+  const local = String(email || "").split("@")[0]?.trim()
+  return local || "user"
+}
+
+function isAlreadyRegisteredError(error) {
+  const message = String(error?.message || "").toLowerCase()
+  return (
+    error?.status === 422 ||
+    message.includes("already registered") ||
+    message.includes("already been registered") ||
+    message.includes("user already exists")
+  )
+}
+
+async function signInExistingEmailUser({ email, password }) {
+  try {
+    const data = await signInWithPassword({ email, password })
+    return { kind: "session", data }
+  } catch (error) {
+    const message = String(error?.message || "").toLowerCase()
+    if (message.includes("invalid login") || message.includes("invalid credentials")) {
+      throw new Error(
+        "This email is already in use. Continue with Google, or enter the correct password.",
+      )
+    }
+    throw error
+  }
+}
+
+/**
+ * Email auth for the guest modal: create an account, or sign in if it already exists.
+ * Username is derived from the email local-part; the DB trigger unique-ifies collisions.
+ */
+export async function continueWithEmail({ email, password }) {
+  const cleanEmail = email.trim()
+  if (!cleanEmail) throw new Error("Enter your email address.")
+  if (!password) throw new Error("Enter a password.")
+  if (password.length < 6) throw new Error("Password must be at least 6 characters.")
+
+  const username = usernameFromEmail(cleanEmail)
+
+  const { data, error } = await supabase.auth.signUp({
+    email: cleanEmail,
+    password,
+    options: {
+      data: { username },
+      emailRedirectTo: getAuthRedirectTo(),
+    },
+  })
+
+  if (!error) {
+    const identities = data.user?.identities ?? []
+    // Empty identities = Supabase anti-enumeration response for an existing email.
+    if (data.user && identities.length === 0) {
+      return signInExistingEmailUser({ email: cleanEmail, password })
+    }
+    if (data.session) {
+      return { kind: "session", data }
+    }
+    if (data.user) {
+      return { kind: "confirm_email", data }
+    }
+    return { kind: "session", data }
+  }
+
+  if (isAlreadyRegisteredError(error)) {
+    return signInExistingEmailUser({ email: cleanEmail, password })
+  }
+
+  throw error
+}
+
 export async function changePassword({ email, currentPassword, newPassword }) {
   const cleanEmail = email.trim()
   const cleanCurrent = currentPassword

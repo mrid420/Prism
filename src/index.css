@@ -10639,6 +10639,14 @@ html[data-theme="light"] :is(.note-card, .note-card-modal-card).note-card-png-ex
   color: #c07070;
 }
 
+.modal-auth .auth-modal-notice {
+  margin: 0;
+  font-family: Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(186, 164, 235, 0.92);
+}
+
 /* Continue button */
 .modal-auth .auth-modal-submit {
   width: 100%;

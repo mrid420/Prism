@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import {
+  continueWithEmail,
   signInWithGoogle,
-  signInWithPassword,
 } from "./lib/supabase.js"
 
 export default function AuthForm({ active = true }) {
@@ -11,6 +11,7 @@ export default function AuthForm({ active = true }) {
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [err, setErr] = useState("")
+  const [notice, setNotice] = useState("")
   const passwordRef = useRef(null)
 
   useEffect(() => {
@@ -20,6 +21,7 @@ export default function AuthForm({ active = true }) {
     setPassword("")
     setPasswordVisible(false)
     setErr("")
+    setNotice("")
     setLoading(false)
     setGoogleLoading(false)
   }, [active])
@@ -31,6 +33,7 @@ export default function AuthForm({ active = true }) {
   async function handleGoogleSignIn() {
     setGoogleLoading(true)
     setErr("")
+    setNotice("")
 
     try {
       await signInWithGoogle()
@@ -43,6 +46,7 @@ export default function AuthForm({ active = true }) {
   async function handleSubmit(e) {
     e.preventDefault()
     setErr("")
+    setNotice("")
 
     if (!passwordVisible) {
       if (!email.trim()) {
@@ -55,8 +59,13 @@ export default function AuthForm({ active = true }) {
 
     setLoading(true)
     try {
-      await signInWithPassword({ email, password })
-      // Modal closes from App once onAuthStateChange confirms the session.
+      const result = await continueWithEmail({ email, password })
+      if (result.kind === "confirm_email") {
+        setNotice("Check your email to confirm your account, then sign in.")
+        setLoading(false)
+        return
+      }
+      // Session path: modal closes from App once onAuthStateChange confirms.
     } catch (error) {
       setErr(error.message)
       setLoading(false)
@@ -145,6 +154,7 @@ export default function AuthForm({ active = true }) {
         </div>
 
         {err && <p className="auth-modal-error">{err}</p>}
+        {notice && <p className="auth-modal-notice">{notice}</p>}
 
         <button className="auth-modal-submit" type="submit" disabled={authBusy}>
           {loading ? "Working…" : "Continue with your Email"}
