@@ -257,6 +257,7 @@ function FeatureCard({ feature }) {
     <article
       className={[
         "guest-features-card",
+        feature.id === "clustering" ? "guest-features-card--clustering" : "",
         feature.wide ? "guest-features-card--wide" : "",
         hasArt ? "guest-features-card--has-art" : "",
         canFlip ? "guest-features-card--flippable" : "",

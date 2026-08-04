@@ -6,6 +6,7 @@ import {
   sendError,
 } from '../lib/api/guestRequest.js'
 import { attachCaptchaSessionHeader } from '../lib/api/guestCaptchaSession.js'
+import { INVALID_SHARE_LINK_MESSAGE } from '../lib/api/shareUrls.js'
 import { isGeminiShareUrl } from './geminiUrl.js'
 
 function normalizeText(text) {
@@ -358,7 +359,7 @@ export default async function handler(req, res) {
     }
 
     return res.status(400).json({
-      error: 'Could not extract messages from this Gemini link. The conversation may be private, deleted, or unavailable. Try opening the link and pasting the transcript directly.',
+      error: INVALID_SHARE_LINK_MESSAGE,
       debug,
     })
   } catch (err) {

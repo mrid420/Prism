@@ -10,6 +10,7 @@ import {
 import { attachCaptchaSessionHeader } from '../lib/api/guestCaptchaSession.js'
 import { createPostHogClient, resolveDistinctId, resolveSessionId } from '../lib/api/posthog.js'
 import {
+  INVALID_SHARE_LINK_MESSAGE,
   isChatGptShareUrl,
   isClaudeShareUrl,
   isDeepSeekShareUrl,
@@ -846,7 +847,7 @@ async function fetchMetaShareSnapshot(url) {
       messages: [],
       debug: {
         urlType: 'unsupported-meta-url',
-        detail: 'Expected a public Meta AI share URL like https://www.meta.ai/share/c/{id}.',
+        detail: INVALID_SHARE_LINK_MESSAGE,
       },
     }
   }
@@ -1640,7 +1641,7 @@ async function fetchChatGptShareJson(url) {
       messages: [],
       debug: {
         urlType: 'private-conversation',
-        detail: 'ChatGPT /c/ links require the owner session. Create a public share link or upload/paste the transcript.',
+        detail: INVALID_SHARE_LINK_MESSAGE,
       },
     }
   }
@@ -1650,7 +1651,7 @@ async function fetchChatGptShareJson(url) {
       messages: [],
       debug: {
         urlType: 'unsupported-chatgpt-url',
-        detail: 'Expected a public ChatGPT share URL like https://chatgpt.com/share/{id}.',
+        detail: INVALID_SHARE_LINK_MESSAGE,
       },
     }
   }
@@ -1724,7 +1725,7 @@ async function fetchClaudeSnapshotJson(url) {
       messages: [],
       debug: {
         urlType: 'unsupported-claude-url',
-        detail: 'Expected a public Claude share URL like https://claude.ai/share/{id}.',
+        detail: INVALID_SHARE_LINK_MESSAGE,
       },
     }
   }
@@ -1805,9 +1806,7 @@ async function fetchGrokShareJson(url) {
       messages: [],
       debug: {
         urlType: prompt ? 'prompt-link' : 'unsupported-grok-url',
-        detail: prompt
-          ? 'Grok prompt links prefill a new chat but do not contain a saved conversation. Use a public Grok share URL like https://grok.com/share/{id} or https://x.com/i/grok/share/{id}.'
-          : 'Expected a public Grok share URL like https://grok.com/share/{id} or https://x.com/i/grok/share/{id}.',
+        detail: INVALID_SHARE_LINK_MESSAGE,
       },
     }
   }
@@ -1934,7 +1933,7 @@ async function fetchDeepSeekShareContent(url) {
       messages: [],
       debug: {
         urlType: 'unsupported-deepseek-url',
-        detail: 'Expected a public DeepSeek share URL like https://chat.deepseek.com/share/{id}.',
+        detail: INVALID_SHARE_LINK_MESSAGE,
       },
     }
   }
@@ -2214,7 +2213,7 @@ export default async function handler(req, res) {
 
       if (isXGrokShareUrl(url)) {
         return res.status(400).json({
-          error: 'Could not extract messages from this X.com Grok share link. The conversation may be private or unavailable. Try pasting the transcript directly instead.',
+          error: INVALID_SHARE_LINK_MESSAGE,
           debug,
         })
       }
@@ -2256,9 +2255,7 @@ export default async function handler(req, res) {
 
       const snapshotPresent = snapshotDebug?.hasConversationSnapshot || browserDebug?.hasConversationSnapshot
       const snapshotPopulated = snapshotDebug?.snapshotPopulated || browserDebug?.snapshotPopulated
-      const error = snapshotPresent && !snapshotPopulated
-        ? 'Meta AI returned an empty share snapshot for this link. The conversation may be private, deleted, or no longer shared. Try pasting the transcript directly instead.'
-        : 'Could not extract messages from this Meta AI link. The conversation may be private, deleted, or unavailable. Try pasting the transcript directly instead.'
+      const error = INVALID_SHARE_LINK_MESSAGE
 
       return res.status(400).json({
         error,
@@ -2283,7 +2280,7 @@ export default async function handler(req, res) {
       return res.status(400).json({
         error: blockedBySecurity
           ? 'Perplexity blocked this link with a CAPTCHA/security verification page, so Prism could not import it automatically. Open the link in your browser and paste or upload the transcript instead.'
-          : 'Could not extract messages from this Perplexity link. The conversation may be private, deleted, or unavailable. Try pasting the transcript directly instead.',
+          : INVALID_SHARE_LINK_MESSAGE,
         debug: {
           perplexityReaderExtraction: readerDebug,
           perplexityBrowserExtraction: browserDebug,
@@ -2323,7 +2320,7 @@ export default async function handler(req, res) {
       }
 
       return res.status(400).json({
-        error: 'Could not extract messages from this DeepSeek link. The conversation may be private, deleted, or unavailable. Try pasting the transcript directly instead.',
+        error: INVALID_SHARE_LINK_MESSAGE,
         debug: { deepseekShare: shareDebug, deepseekBrowserExtraction: browserDebug },
       })
     }
@@ -2339,7 +2336,7 @@ export default async function handler(req, res) {
       }
 
       return res.status(400).json({
-        error: 'Could not extract messages from this Gemini link. The conversation may be private, deleted, or unavailable. Try opening the link and pasting the transcript directly.',
+        error: INVALID_SHARE_LINK_MESSAGE,
         debug,
       })
     }
@@ -2352,7 +2349,7 @@ export default async function handler(req, res) {
     })
 
     if (!response.ok) {
-      return res.status(400).json({ error: 'Could not fetch the conversation. Make sure the link is public.' })
+      return res.status(400).json({ error: INVALID_SHARE_LINK_MESSAGE })
     }
 
     const html = await response.text()
@@ -2420,7 +2417,7 @@ export default async function handler(req, res) {
 
     if (messages.length === 0) {
       return res.status(400).json({
-        error: 'Could not extract messages from this link. The conversation may be private or the format has changed. Try pasting the transcript directly instead.',
+        error: INVALID_SHARE_LINK_MESSAGE,
         debug,
       })
     }

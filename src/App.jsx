@@ -7933,6 +7933,7 @@ export default function App() {
   const [expandedFeedIndex, setExpandedFeedIndex] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [pasteBoxLinkError, setPasteBoxLinkError] = useState(null)
   const [conversationQuery, setConversationQuery] = useState("")
   const [conversationSearchFocused, setConversationSearchFocused] = useState(false)
   const [conversationSearchLoading, setConversationSearchLoading] = useState(false)
@@ -9300,6 +9301,7 @@ export default function App() {
 
   const resetPasteInput = useCallback((nextInput = "") => {
     setPasteInputSeed(nextInput)
+    setPasteBoxLinkError(null)
     setPasteInputRevision(revision => revision + 1)
   }, [])
 
@@ -9466,6 +9468,7 @@ export default function App() {
     const existingNoteColors = isContinuingSession ? noteColors : {}
     setLoading(true)
     setError(null)
+    setPasteBoxLinkError(null)
     if (!isContinuingSession) {
       setNotes([])
       setNoteColors({})
@@ -9533,6 +9536,8 @@ export default function App() {
             const fetchError = new Error(`${data?.error || "Failed to fetch conversation"}${formatFetchChatDebug(data?.debug)}`)
             fetchError.code = data?.code
             fetchError.status = res.status
+            fetchError.isLinkFetchError = true
+            fetchError.linkErrorMessage = data?.error || "Failed to fetch conversation."
             throw fetchError
           }
           if (!data?.transcript) throw new Error("The chat link response did not include a transcript.")
@@ -9575,6 +9580,8 @@ export default function App() {
             const fetchError = new Error(`${data?.error || "Failed to fetch conversation"}${formatFetchChatDebug(data?.debug)}`)
             fetchError.code = data?.code
             fetchError.status = res.status
+            fetchError.isLinkFetchError = true
+            fetchError.linkErrorMessage = data?.error || "Failed to fetch conversation."
             throw fetchError
           }
           if (!data?.transcript) throw new Error("The chat link response did not include a transcript.")
@@ -9835,6 +9842,8 @@ export default function App() {
       } else if (isGuestCaptchaError(err)) {
         resetGuestCaptcha()
         setError(err.message)
+      } else if (err?.isLinkFetchError) {
+        setPasteBoxLinkError(err.linkErrorMessage || err.message)
       } else {
         setError(err.message)
       }
@@ -9860,6 +9869,7 @@ export default function App() {
     setLoading(true)
     setLoadingMessage("Importing file...")
     setError(null)
+    setPasteBoxLinkError(null)
 
     try {
       const text = await extractTextFromUpload(file)
@@ -9958,6 +9968,7 @@ export default function App() {
     setNoteColors({})
     clearConversationSearch()
     setError(null)
+    setPasteBoxLinkError(null)
     setActiveConversationId(null)
     setSessionHeroTitle("")
     clusterLoadSeqRef.current += 1
@@ -11929,18 +11940,21 @@ export default function App() {
               : user
                 ? authenticatedHeroTitle
                 : (
-                  <span className="hero-title-guest-line2">
-                    <span className="hero-title-guest-line2-accent">
-                      Stop losing
-                    </span>
-                    <br />
-                    good ideas in AI chats
+                  <span className="hero-title-guest-line2 hero-title-guest-line2--semibold">
+                    Remember{" "}
+                    <span className="hero-title-guest-line2-accent">Everything</span>
                   </span>
                 )}
           </h1>
           {!activeConversationId && !activeCluster && !sessionHeroTitle && (
             <p className="hero-subtitle">
-              {user ? "What do you want to remember today?" : "No more infinite scrolling."}
+              {user ? "What do you want to remember today?" : (
+                <>
+                  Split your long AI chats to manageable, structured notes.
+                  <br />
+                  Try below.
+                </>
+              )}
             </p>
           )}
         </div>
@@ -11995,6 +12009,8 @@ export default function App() {
             onGuestCaptchaToken={handleGuestCaptchaToken}
             onGuestCaptchaExpired={handleGuestCaptchaExpired}
             onGuestCaptchaError={handleGuestCaptchaError}
+            linkError={pasteBoxLinkError}
+            onLinkErrorClear={() => setPasteBoxLinkError(null)}
             {...(pasteTutorialAvailable ? {
               guestPasteTutorialStep,
               onGuestPasteTutorialStart: () => setGuestPasteTutorialStep(1),
@@ -12019,7 +12035,7 @@ export default function App() {
               </p>
               <p className="guest-what-is-prism-text guest-what-is-prism-text--secondary">
                 <span className="guest-what-is-prism-lead">
-                  <span className="guest-what-is-prism-emphasis">Prism turns</span> every scattered conversations
+                  <span className="guest-what-is-prism-emphasis">Prism turns</span> every scattered conversation
                   <br className="guest-what-is-br guest-what-is-br--mobile" />
                   {" "}into <span className="guest-what-is-prism-emphasis">structured</span>,
                   <br className="guest-what-is-br guest-what-is-br--desktop" />

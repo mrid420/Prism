@@ -5,6 +5,7 @@ import P1SequenceLoader from "./P1SequenceLoader.jsx"
 import GuestTurnstile from "./GuestTurnstile.jsx"
 import { ChatLinkAttachments, MAX_LINK_ATTACHMENTS } from "./ChatLinkCard.jsx"
 import { getUrlHost, isUrl } from "./lib/platformFromUrl.js"
+import { getShareLinkPasteError } from "../lib/api/shareUrls.js"
 import Tooltip from "./Tooltip.jsx"
 import { DetailSlider, SplitModeMenu, CopyIcon, getSplitButtonLabel } from "./pasteInputUi.jsx"
 
@@ -218,9 +219,12 @@ export default function PasteInputBox({
   onGuestCaptchaToken,
   onGuestCaptchaExpired,
   onGuestCaptchaError,
+  linkError = null,
+  onLinkErrorClear,
 }) {
   const [input, setInput] = useState(initialInput)
   const [pendingSourceAttachments, setPendingSourceAttachments] = useState([])
+  const [localLinkError, setLocalLinkError] = useState(null)
   const [copiedPasteChat, setCopiedPasteChat] = useState(false)
   const [isTextareaFocused, setIsTextareaFocused] = useState(false)
   const fileInputRef = useRef(null)
@@ -247,8 +251,11 @@ export default function PasteInputBox({
     setPendingSourceAttachments([])
     setCopiedPasteChat(false)
     setIsTextareaFocused(false)
+    setLocalLinkError(null)
     resetTextareaHeight()
   }, [revision, initialInput, resetTextareaHeight])
+
+  const displayedLinkError = localLinkError || linkError
 
   const pendingLinkAttachments = useMemo(
     () => pendingSourceAttachments.filter(item => item.type === "link"),
@@ -432,7 +439,8 @@ export default function PasteInputBox({
     !guestPasteTutorialActive &&
     !input.trim() &&
     !showCompactAddMoreField &&
-    !isTextareaFocused
+    !isTextareaFocused &&
+    !displayedLinkError
 
   const characterCount = useMemo(
     () => buildPasteBoxCharacterCount({
@@ -455,8 +463,18 @@ export default function PasteInputBox({
 
   const handlePasteBoxInputChange = useCallback((event) => {
     const value = event.target.value
+    onLinkErrorClear?.()
+
     if (isOnlyUrlInput(value)) {
       const url = value.trim()
+      const pasteError = getShareLinkPasteError(url)
+      if (pasteError) {
+        setLocalLinkError(pasteError)
+        setInput(url)
+        return
+      }
+
+      setLocalLinkError(null)
       setPendingSourceAttachments(prev => {
         if (prev.some(item => item.type === "link" && item.url === url)) return prev
         const linkCount = prev.filter(item => item.type === "link").length
@@ -466,13 +484,16 @@ export default function PasteInputBox({
       setInput("")
       if (pasteBoxCollapsed) onExpand?.()
     } else {
+      setLocalLinkError(null)
       setInput(value)
     }
-  }, [pasteBoxCollapsed, onExpand])
+  }, [pasteBoxCollapsed, onExpand, onLinkErrorClear])
 
   const removePendingSourceAttachment = useCallback((url) => {
     setPendingSourceAttachments(prev => prev.filter(item => !(item.type === "link" && item.url === url)))
-  }, [])
+    setLocalLinkError(null)
+    onLinkErrorClear?.()
+  }, [onLinkErrorClear])
 
   const handleCopyPasteChat = useCallback(async () => {
     const text = transcript?.trim() || input?.trim()
@@ -532,7 +553,7 @@ export default function PasteInputBox({
 
   return (
     <>
-    <div className={`input-box input-box-has-paste${guestPasteTutorialActive ? " input-box--tutorial" : ""}${mobileComposer ? " input-box-mobile-composer" : ""}${!showExtractionAnimation && hasAttachments ? " input-box-has-attachments" : ""}${isCollapsed ? " input-box-collapsed" : ""}${showExtractionAnimation ? " input-box-extracting" : ""}`}>
+    <div className={`input-box input-box-has-paste${displayedLinkError ? " input-box-has-link-error" : ""}${guestPasteTutorialActive ? " input-box--tutorial" : ""}${mobileComposer ? " input-box-mobile-composer" : ""}${!showExtractionAnimation && hasAttachments ? " input-box-has-attachments" : ""}${isCollapsed ? " input-box-collapsed" : ""}${showExtractionAnimation ? " input-box-extracting" : ""}`}>
       {showExtractionAnimation ? (
         <div className="input-box-extracting-body" role="status" aria-live="polite">
           <P1SequenceLoader className="input-textarea-extraction-lottie" />
@@ -649,7 +670,7 @@ export default function PasteInputBox({
             </div>
             )}
 
-            <div className={`input-textarea-wrap${showPasteCopyButton && !mobileComposer ? " input-textarea-wrap-has-copy" : ""}${mobileComposer ? " input-textarea-wrap-mobile-composer" : ""}${guestPasteTutorialStep === 1 ? " guest-paste-tutorial-textarea-glow" : ""}`}>
+            <div className={`input-textarea-wrap${showPasteCopyButton && !mobileComposer ? " input-textarea-wrap-has-copy" : ""}${mobileComposer ? " input-textarea-wrap-mobile-composer" : ""}${guestPasteTutorialStep === 1 ? " guest-paste-tutorial-textarea-glow" : ""}${displayedLinkError ? " input-textarea-wrap-has-link-error" : ""}`}>
               {showTutorialStep2AboveTextarea && (
                 <div className="input-paste-step-hint-above-textarea">
                   <GuestPasteTutorialHintStep2 />
@@ -672,6 +693,11 @@ export default function PasteInputBox({
                     <span className="input-textarea-hint-text">{inputPlaceholder}</span>
                   </div>
                 )}
+                {!mobileComposer && displayedLinkError && !input.trim() && !hasAttachments && (
+                  <div className="input-textarea-hint input-textarea-hint--error" role="alert">
+                    <span className="input-textarea-hint-text">{displayedLinkError}</span>
+                  </div>
+                )}
                 {showTutorialHintStep1 && <GuestPasteTutorialHintStep1 />}
                 <textarea
                   ref={textareaRef}
@@ -682,7 +708,14 @@ export default function PasteInputBox({
                   onBlur={() => setIsTextareaFocused(false)}
                   placeholder={textareaPlaceholder}
                   aria-label={textareaAriaLabel}
+                  aria-invalid={displayedLinkError ? true : undefined}
+                  aria-describedby={displayedLinkError ? "paste-link-error" : undefined}
                 />
+                {displayedLinkError && (input.trim() || hasAttachments) && (
+                  <p className="input-textarea-inline-error" id="paste-link-error" role="alert">
+                    {displayedLinkError}
+                  </p>
+                )}
                 {showPasteCopyButton && !mobileComposer && (
                   <button
                     className={`input-textarea-copy${copiedPasteChat ? " input-textarea-copy-copied" : ""}`}

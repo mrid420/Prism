@@ -7,7 +7,6 @@ const PRICING_TIERS = [
     cta: "Continue",
     features: [
       { text: "10 imports per month", emphasis: "10 imports" },
-      { text: "Maximum of 50,000 characters per import", emphasis: "Maximum of 50,000" },
       { text: "5 clusters", emphasis: "5 clusters" },
       { text: "5 semantic searches per month", emphasis: "5 semantic searches" },
       { text: "5 exports", emphasis: "5 exports" },
