@@ -7,7 +7,6 @@ import {
 export default function AuthForm({ active = true }) {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [passwordVisible, setPasswordVisible] = useState(false)
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [awaitingVerify, setAwaitingVerify] = useState(false)
@@ -15,12 +14,10 @@ export default function AuthForm({ active = true }) {
   const [notice, setNotice] = useState("")
   const passwordRef = useRef(null)
 
+  // Reset status only — keep email/password so the browser can autofill & remember them.
   useEffect(() => {
     if (!active) return
 
-    setEmail("")
-    setPassword("")
-    setPasswordVisible(false)
     setErr("")
     setNotice("")
     setAwaitingVerify(false)
@@ -29,9 +26,7 @@ export default function AuthForm({ active = true }) {
   }, [active])
 
   function handleEmailChange(event) {
-    const next = event.target.value
-    setEmail(next)
-    if (next.length > 0) setPasswordVisible(true)
+    setEmail(event.target.value)
     if (awaitingVerify) setAwaitingVerify(false)
   }
 
@@ -60,11 +55,6 @@ export default function AuthForm({ active = true }) {
       return
     }
 
-    if (!passwordVisible) {
-      setPasswordVisible(true)
-      return
-    }
-
     if (!password) {
       setErr("Enter a password.")
       passwordRef.current?.focus()
@@ -80,6 +70,7 @@ export default function AuthForm({ active = true }) {
         return
       }
       // Session path: App closes the modal via onAuthStateChange.
+      // Leave credentials in the fields so the browser can offer to save them.
     } catch (error) {
       setErr(error.message || "Could not continue with email.")
     } finally {
@@ -148,29 +139,40 @@ export default function AuthForm({ active = true }) {
         <span>or</span>
       </div>
 
-      <form className="auth-modal-form" onSubmit={handleSubmit}>
+      <form
+        className="auth-modal-form"
+        method="post"
+        action="/auth/email"
+        autoComplete="on"
+        onSubmit={handleSubmit}
+      >
         <div className="auth-modal-fields">
           <input
             className="auth-modal-input"
+            id="prism-auth-email"
+            name="email"
             type="email"
+            inputMode="email"
+            autoComplete="username"
             required
             placeholder="Enter your Email address...."
             value={email}
             onChange={handleEmailChange}
             autoFocus
           />
-          {passwordVisible && (
-            <input
-              ref={passwordRef}
-              className="auth-modal-input auth-modal-input--password"
-              type="password"
-              required
-              minLength={6}
-              placeholder="Enter your password...."
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          )}
+          <input
+            ref={passwordRef}
+            className="auth-modal-input auth-modal-input--password"
+            id="prism-auth-password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+            minLength={6}
+            placeholder="Enter your password...."
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
         </div>
 
         {err && <p className="auth-modal-error">{err}</p>}

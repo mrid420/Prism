@@ -159,25 +159,14 @@ function isAlreadyRegisteredError(error) {
   )
 }
 
-async function signInExistingEmailUser({ email, password }) {
-  try {
-    const data = await signInWithPassword({ email, password })
-    if (!data?.session) {
-      return { kind: "confirm_email", data }
-    }
-    return { kind: "session", data }
-  } catch (error) {
-    const message = String(error?.message || "").toLowerCase()
-    if (message.includes("email not confirmed") || message.includes("not confirmed")) {
-      return { kind: "confirm_email", data: null }
-    }
-    if (message.includes("invalid login") || message.includes("invalid credentials")) {
-      throw new Error(
-        "This email is already in use. Continue with Google, or enter the correct password.",
-      )
-    }
-    throw error
-  }
+function isInvalidCredentialsError(error) {
+  const message = String(error?.message || "").toLowerCase()
+  return message.includes("invalid login") || message.includes("invalid credentials")
+}
+
+function isEmailNotConfirmedError(error) {
+  const message = String(error?.message || "").toLowerCase()
+  return message.includes("email not confirmed") || message.includes("not confirmed")
 }
 
 const EMAIL_AUTH_TIMEOUT_MS = 20_000
@@ -198,8 +187,9 @@ function withTimeout(promise, ms, message) {
 }
 
 /**
- * Email auth for the guest modal: create an account, or sign in if it already exists.
- * Username is derived from the email local-part; the DB trigger unique-ifies collisions.
+ * Email auth for the guest modal:
+ * 1. Sign in if the account already exists
+ * 2. Otherwise create the account (username from email local-part)
  */
 export async function continueWithEmail({ email, password }) {
   const cleanEmail = email.trim()
@@ -210,6 +200,21 @@ export async function continueWithEmail({ email, password }) {
   const username = usernameFromEmail(cleanEmail)
 
   return withTimeout((async () => {
+    // Existing email → sign in with the password they entered.
+    try {
+      const data = await signInWithPassword({ email: cleanEmail, password })
+      if (data?.session) return { kind: "session", data }
+      return { kind: "confirm_email", data }
+    } catch (signInError) {
+      if (isEmailNotConfirmedError(signInError)) {
+        return { kind: "confirm_email", data: null }
+      }
+      // Invalid credentials means wrong password OR no account yet — try signup next.
+      if (!isInvalidCredentialsError(signInError)) {
+        throw signInError
+      }
+    }
+
     const { data, error } = await supabase.auth.signUp({
       email: cleanEmail,
       password,
@@ -225,21 +230,17 @@ export async function continueWithEmail({ email, password }) {
       }
 
       const identities = data.user?.identities ?? []
-      // Empty identities = Supabase anti-enumeration response for an existing email.
-      if (data.user && identities.length === 0) {
-        return signInExistingEmailUser({ email: cleanEmail, password })
-      }
-
-      // New signup with email confirmation enabled (no session until link is clicked).
-      if (data.user) {
+      // New signup awaiting email confirmation.
+      if (data.user && identities.length > 0) {
         return { kind: "confirm_email", data }
       }
 
-      throw new Error("Could not create your account. Try again.")
+      // Anti-enumeration / repeated signup: account exists, password was wrong.
+      throw new Error("Incorrect password. Try again.")
     }
 
     if (isAlreadyRegisteredError(error)) {
-      return signInExistingEmailUser({ email: cleanEmail, password })
+      throw new Error("Incorrect password. Try again.")
     }
 
     const message = String(error?.message || "").toLowerCase()
