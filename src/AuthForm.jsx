@@ -77,12 +77,12 @@ export default function AuthForm({ active = true }) {
       if (result.kind === "confirm_email") {
         setNotice("Check your email to confirm your account, then sign in.")
         setAwaitingVerify(true)
-        setLoading(false)
         return
       }
-      // Session path: modal closes from App once onAuthStateChange confirms.
+      // Session path: App closes the modal via onAuthStateChange.
     } catch (error) {
-      setErr(error.message)
+      setErr(error.message || "Could not continue with email.")
+    } finally {
       setLoading(false)
     }
   }

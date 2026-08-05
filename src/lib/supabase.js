@@ -162,9 +162,15 @@ function isAlreadyRegisteredError(error) {
 async function signInExistingEmailUser({ email, password }) {
   try {
     const data = await signInWithPassword({ email, password })
+    if (!data?.session) {
+      return { kind: "confirm_email", data }
+    }
     return { kind: "session", data }
   } catch (error) {
     const message = String(error?.message || "").toLowerCase()
+    if (message.includes("email not confirmed") || message.includes("not confirmed")) {
+      return { kind: "confirm_email", data: null }
+    }
     if (message.includes("invalid login") || message.includes("invalid credentials")) {
       throw new Error(
         "This email is already in use. Continue with Google, or enter the correct password.",
@@ -172,6 +178,23 @@ async function signInExistingEmailUser({ email, password }) {
     }
     throw error
   }
+}
+
+const EMAIL_AUTH_TIMEOUT_MS = 20_000
+
+function withTimeout(promise, ms, message) {
+  let timeoutId
+  const timeout = new Promise((_, reject) => {
+    timeoutId = window.setTimeout(() => {
+      const error = new Error(message)
+      error.code = "AUTH_TIMEOUT"
+      reject(error)
+    }, ms)
+  })
+
+  return Promise.race([promise, timeout]).finally(() => {
+    window.clearTimeout(timeoutId)
+  })
 }
 
 /**
@@ -186,40 +209,46 @@ export async function continueWithEmail({ email, password }) {
 
   const username = usernameFromEmail(cleanEmail)
 
-  const { data, error } = await supabase.auth.signUp({
-    email: cleanEmail,
-    password,
-    options: {
-      data: { username },
-      emailRedirectTo: getAuthRedirectTo(),
-    },
-  })
+  return withTimeout((async () => {
+    const { data, error } = await supabase.auth.signUp({
+      email: cleanEmail,
+      password,
+      options: {
+        data: { username },
+        emailRedirectTo: getAuthRedirectTo(),
+      },
+    })
 
-  if (!error) {
-    const identities = data.user?.identities ?? []
-    // Empty identities = Supabase anti-enumeration response for an existing email.
-    if (data.user && identities.length === 0) {
+    if (!error) {
+      if (data.session) {
+        return { kind: "session", data }
+      }
+
+      const identities = data.user?.identities ?? []
+      // Empty identities = Supabase anti-enumeration response for an existing email.
+      if (data.user && identities.length === 0) {
+        return signInExistingEmailUser({ email: cleanEmail, password })
+      }
+
+      // New signup with email confirmation enabled (no session until link is clicked).
+      if (data.user) {
+        return { kind: "confirm_email", data }
+      }
+
+      throw new Error("Could not create your account. Try again.")
+    }
+
+    if (isAlreadyRegisteredError(error)) {
       return signInExistingEmailUser({ email: cleanEmail, password })
     }
-    if (data.session) {
-      return { kind: "session", data }
+
+    const message = String(error?.message || "").toLowerCase()
+    if (message.includes("rate limit") || error?.code === "over_email_send_rate_limit") {
+      throw new Error("Too many confirmation emails sent. Wait a bit, then try again.")
     }
-    if (data.user) {
-      return { kind: "confirm_email", data }
-    }
-    return { kind: "session", data }
-  }
 
-  if (isAlreadyRegisteredError(error)) {
-    return signInExistingEmailUser({ email: cleanEmail, password })
-  }
-
-  const message = String(error?.message || "").toLowerCase()
-  if (message.includes("rate limit") || error?.code === "over_email_send_rate_limit") {
-    throw new Error("Too many confirmation emails sent. Wait a bit, then try again.")
-  }
-
-  throw error
+    throw error
+  })(), EMAIL_AUTH_TIMEOUT_MS, "Email signup is taking too long. Check that Resend auth email is configured, then try again.")
 }
 
 export async function changePassword({ email, currentPassword, newPassword }) {
