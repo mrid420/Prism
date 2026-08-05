@@ -8,7 +8,8 @@ function readJsonBody(req) {
     req.on('data', chunk => { raw += chunk })
     req.on('end', () => {
       try {
-        resolve(raw ? JSON.parse(raw) : {})
+        const json = raw ? JSON.parse(raw) : {}
+        resolve({ raw, json })
       } catch (error) {
         reject(error)
       }
@@ -105,7 +106,9 @@ function localApiPlugin() {
       const res = createResponseAdapter(nodeRes)
 
       if (req.method === 'POST') {
-        req.body = await readJsonBody(nodeReq)
+        const { raw, json } = await readJsonBody(nodeReq)
+        req.body = json
+        req.rawBody = raw
       }
 
       await handler(req, res)

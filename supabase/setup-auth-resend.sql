@@ -1,0 +1,28 @@
+-- Production auth emails via Resend (same provider as contact + welcome).
+--
+-- Preferred path for this repo: HTTPS Send Email hook → /api/auth/send-email
+-- (implemented in server/authSendEmail.js).
+--
+-- Dashboard steps:
+-- 1. Deploy Prism so https://goprism.io/api/auth/send-email is live.
+-- 2. Supabase → Authentication → Hooks → Add hook → Send Email
+--      Type: HTTPS
+--      URL:  https://goprism.io/api/auth/send-email
+--      Click Generate secret
+-- 3. Vercel env (Production + Preview) + local .env:
+--      SEND_EMAIL_HOOK_SECRET=v1,whsec_<paste secret>
+--      AUTH_FROM_EMAIL=Prism <hello@goprism.io>   -- optional
+--      RESEND_API_KEY=re_...                      -- already required for contact
+-- 4. Supabase → Authentication → Rate Limits:
+--      Raise "Emails sent" above the default built-in SMTP cap (2/hour).
+--
+-- Alternate (SMTP only, no hook):
+--   Authentication → Email → SMTP Settings
+--   Host: smtp.resend.com
+--   Port: 465
+--   Username: resend
+--   Password: <RESEND_API_KEY>
+--   Sender: Prism / hello@goprism.io
+--
+-- No SQL migration is required for either path.
+select 1;

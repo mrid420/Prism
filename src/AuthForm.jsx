@@ -10,6 +10,7 @@ export default function AuthForm({ active = true }) {
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
+  const [awaitingVerify, setAwaitingVerify] = useState(false)
   const [err, setErr] = useState("")
   const [notice, setNotice] = useState("")
   const passwordRef = useRef(null)
@@ -22,18 +23,23 @@ export default function AuthForm({ active = true }) {
     setPasswordVisible(false)
     setErr("")
     setNotice("")
+    setAwaitingVerify(false)
     setLoading(false)
     setGoogleLoading(false)
   }, [active])
 
-  useEffect(() => {
-    if (passwordVisible) passwordRef.current?.focus()
-  }, [passwordVisible])
+  function handleEmailChange(event) {
+    const next = event.target.value
+    setEmail(next)
+    if (next.length > 0) setPasswordVisible(true)
+    if (awaitingVerify) setAwaitingVerify(false)
+  }
 
   async function handleGoogleSignIn() {
     setGoogleLoading(true)
     setErr("")
     setNotice("")
+    setAwaitingVerify(false)
 
     try {
       await signInWithGoogle()
@@ -47,13 +53,21 @@ export default function AuthForm({ active = true }) {
     e.preventDefault()
     setErr("")
     setNotice("")
+    setAwaitingVerify(false)
+
+    if (!email.trim()) {
+      setErr("Enter your email address.")
+      return
+    }
 
     if (!passwordVisible) {
-      if (!email.trim()) {
-        setErr("Enter your email address.")
-        return
-      }
       setPasswordVisible(true)
+      return
+    }
+
+    if (!password) {
+      setErr("Enter a password.")
+      passwordRef.current?.focus()
       return
     }
 
@@ -62,6 +76,7 @@ export default function AuthForm({ active = true }) {
       const result = await continueWithEmail({ email, password })
       if (result.kind === "confirm_email") {
         setNotice("Check your email to confirm your account, then sign in.")
+        setAwaitingVerify(true)
         setLoading(false)
         return
       }
@@ -73,6 +88,11 @@ export default function AuthForm({ active = true }) {
   }
 
   const authBusy = loading || googleLoading
+  const submitLabel = awaitingVerify
+    ? "Verify your mail..."
+    : loading
+      ? "Working…"
+      : "Continue with your Email"
 
   return (
     <>
@@ -136,7 +156,7 @@ export default function AuthForm({ active = true }) {
             required
             placeholder="Enter your Email address...."
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={handleEmailChange}
             autoFocus
           />
           {passwordVisible && (
@@ -157,7 +177,7 @@ export default function AuthForm({ active = true }) {
         {notice && <p className="auth-modal-notice">{notice}</p>}
 
         <button className="auth-modal-submit" type="submit" disabled={authBusy}>
-          {loading ? "Working…" : "Continue with your Email"}
+          {submitLabel}
         </button>
       </form>
     </>

@@ -53,9 +53,21 @@ export default async function handler(req, res) {
     return res.status(404).json({ error: 'API route not found.' })
   }
 
-  if (req.method === 'POST' && (!req.body || typeof req.body !== 'object')) {
+  if (req.method === 'POST') {
     try {
-      req.body = await readJsonBody(req)
+      if (typeof req.rawBody === 'string') {
+        if (!req.body || typeof req.body !== 'object') {
+          req.body = req.rawBody ? JSON.parse(req.rawBody) : {}
+        }
+      } else if (Buffer.isBuffer(req.body)) {
+        req.rawBody = req.body.toString('utf8')
+        req.body = req.rawBody ? JSON.parse(req.rawBody) : {}
+      } else if (typeof req.body === 'string') {
+        req.rawBody = req.body
+        req.body = req.rawBody ? JSON.parse(req.rawBody) : {}
+      } else if (!req.body || typeof req.body !== 'object') {
+        req.body = await readJsonBody(req)
+      }
     } catch {
       return res.status(400).json({ error: 'Invalid JSON body.' })
     }

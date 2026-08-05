@@ -214,6 +214,11 @@ export async function continueWithEmail({ email, password }) {
     return signInExistingEmailUser({ email: cleanEmail, password })
   }
 
+  const message = String(error?.message || "").toLowerCase()
+  if (message.includes("rate limit") || error?.code === "over_email_send_rate_limit") {
+    throw new Error("Too many confirmation emails sent. Wait a bit, then try again.")
+  }
+
   throw error
 }
 
